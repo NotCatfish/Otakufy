@@ -270,11 +270,11 @@ export default function DashboardClient({ initialProfile }) {
             <h2 className="text-[22px] font-semibold text-[var(--foreground)] tracking-wide">
               <RevealText text={t("study_modules")} baseDelay={2.0} />
             </h2>
-            <span className="text-xs tracking-wide px-3 py-1 rounded-full border border-[var(--strong-border)] bg-[var(--surface)] text-[var(--muted-text)] self-start sm:self-auto">
-              {profile?.id
-                ? (lang === 'ja' ? 'ライブモード：全問解放' : 'Live Mode: Full Access Unlocked')
-                : (lang === 'ja' ? 'デモモード：30問セット制限中（ログインで全問解放）' : 'Demo Mode: Limited to 30-question set — Sign in to unlock all access')}
-            </span>
+            {!profile?.id && (
+              <span className="text-xs tracking-wide px-3 py-1 rounded-full border border-[var(--strong-border)] bg-[var(--surface)] text-[var(--muted-text)] self-start sm:self-auto">
+                {lang === 'ja' ? 'デモモード：30問セット制限中（ログインで全問解放）' : 'Demo Mode: Limited to 30-question set — Sign in to unlock all access'}
+              </span>
+            )}
           </div>
           <div className="grid grid-cols-2 md:grid-cols-3 gap-4 md:gap-6">
             {[

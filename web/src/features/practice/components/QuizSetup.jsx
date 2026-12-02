@@ -198,15 +198,11 @@ export default function QuizSetup({ category, currentTheme, engineState }) {
             {lang === 'ja' ? '' : ' '}{category === 'vocabulary' ? tLocal('questions') : tLocal('cards')}. {tLocal("How many would you like to study?")}
           </SmoothFade>
 
-          {level !== 'SRS' && (
+          {level !== 'SRS' && engineState.isGuest && (
             <span className="inline-block text-xs tracking-wide px-4 py-1.5 rounded-full border border-[var(--strong-border)] bg-[var(--surface)] text-[var(--muted-text)]">
-              {engineState.isGuest
-                ? (lang === 'ja'
-                    ? 'デモモード：30問セットに制限中 — ログインで全問解放'
-                    : 'Demo Mode: Limited to 30-question set — Sign in to unlock all access')
-                : (lang === 'ja'
-                    ? 'ライブモード：全問アクセス解放済み'
-                    : 'Live Mode: Full access unlocked')}
+              {lang === 'ja'
+                ? 'デモモード：30問セットに制限中 — ログインで全問解放'
+                : 'Demo Mode: Limited to 30-question set — Sign in to unlock all access'}
             </span>
           )}
 

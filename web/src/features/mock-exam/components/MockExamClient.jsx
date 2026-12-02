@@ -423,11 +423,11 @@ export default function MockExamClient() {
           JLPT Mock Exam
         </h1>
 
-        <p className="text-xs tracking-wide px-4 py-1.5 rounded-full border border-[var(--strong-border)] bg-[var(--surface)] text-[var(--muted-text)] mb-12">
-          {isSignedIn
-            ? 'Live Mode: Full access unlocked'
-            : 'Demo Mode: Limited to 30-question set — Sign in to unlock all access'}
-        </p>
+        {!isSignedIn && (
+          <p className="text-xs tracking-wide px-4 py-1.5 rounded-full border border-[var(--strong-border)] bg-[var(--surface)] text-[var(--muted-text)] mb-12">
+            Demo Mode: Limited to 30-question set — Sign in to unlock all access
+          </p>
+        )}
 
         <div className="flex flex-wrap justify-center gap-5 w-full max-w-5xl">
           {MOCK_LEVELS.map((lvl) => (

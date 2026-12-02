@@ -52,15 +52,13 @@ export default function LevelSelector({ category, currentTheme, engineState }) {
         <p className="text-xl md:text-2xl font-medium opacity-60 mb-6 text-white">
           <RevealText text={lang === 'ja' ? '開始するレベルを選択してください' : 'Select a proficiency level to begin'} baseDelay={0.3} charDelay={0.02} />
         </p>
-        <span className="text-xs tracking-wide px-4 py-1.5 rounded-full border border-white/15 bg-white/5 text-white/75 mb-12">
-          {isGuest
-            ? (lang === 'ja'
-                ? 'デモモード：各レベル30問セットに制限中 — ログインで全問解放'
-                : 'Demo Mode: Limited to 30-question set per level — Sign in to unlock all access')
-            : (lang === 'ja'
-                ? 'ライブモード：全問アクセス解放済み'
-                : 'Live Mode: Full access unlocked')}
-        </span>
+        {isGuest && (
+          <span className="text-xs tracking-wide px-4 py-1.5 rounded-full border border-white/15 bg-white/5 text-white/75 mb-12">
+            {lang === 'ja'
+              ? 'デモモード：各レベル30問セットに制限中 — ログインで全問解放'
+              : 'Demo Mode: Limited to 30-question set per level — Sign in to unlock all access'}
+          </span>
+        )}
       </SmoothFade>
 
       <SmoothFade delay={0.4} className="flex flex-wrap justify-center gap-5 w-full max-w-[1440px] mt-4">
