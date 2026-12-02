@@ -254,15 +254,6 @@ export default function DashboardClient({ initialProfile }) {
                   ? 'N5〜N1およびランダムの公式形式模擬試験。筆記（語彙・文法・読解）と聴解の2部構成。'
                   : 'Simulate the official JLPT across N5–N1 or Random. Split into Part 1 (Written) and Part 2 (Listening).'}
               </p>
-              <p className="text-xs tracking-wide mt-2 text-[var(--muted-text)]">
-                {profile?.id
-                  ? (lang === 'ja'
-                      ? 'ライブモード：全問題バンクが解放されています'
-                      : `Live Mode: Full access unlocked${practiceMeta?.category_totals?.random ? ` (${toKanji(practiceMeta.category_totals.random.toLocaleString())} total questions)` : ''}`)
-                  : (lang === 'ja'
-                      ? 'デモモード：各レベル30問セットに制限中 — ログインで全問解放'
-                      : 'Demo Mode: Limited to 30-question set per module — Sign in to unlock all access')}
-              </p>
             </div>
             <Link
               href="/mock-exam"
@@ -293,9 +284,7 @@ export default function DashboardClient({ initialProfile }) {
               { text: "Reading", path: "comprehension", Icon: BookText },
               { text: "Listening", path: "listening", Icon: Headphones },
               { text: "Random", path: "random", Icon: Shuffle }
-            ].map((item, i) => {
-              const totalCount = practiceMeta?.category_totals?.[item.path];
-              return (
+            ].map((item, i) => (
               <TransitionLink 
                 href={`/practice/${item.path}`}
                 key={i} 
@@ -306,16 +295,8 @@ export default function DashboardClient({ initialProfile }) {
                 <span className="text-[19px] font-medium text-[var(--foreground)] group-hover:text-[var(--muted-text)] transition-colors">
                   <RevealText text={t(item.text)} baseDelay={2.2 + (0.1 * i)} />
                 </span>
-                {typeof totalCount === 'number' && totalCount > 0 && (
-                  <span className="text-[11px] tracking-wider uppercase text-[var(--muted-text)]">
-                    {profile?.id
-                      ? `${toKanji(totalCount.toLocaleString())} ${lang === 'ja' ? '問' : 'questions'}`
-                      : `${toKanji(totalCount.toLocaleString())} ${lang === 'ja' ? '問（デモ30問）' : 'total · 30 in demo'}`}
-                  </span>
-                )}
               </TransitionLink>
-              );
-            })}
+            ))}
           </div>
         </SmoothFade>
 

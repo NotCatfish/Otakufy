@@ -425,8 +425,8 @@ export default function MockExamClient() {
 
         <p className="text-xs tracking-wide px-4 py-1.5 rounded-full border border-[var(--strong-border)] bg-[var(--surface)] text-[var(--muted-text)] mb-12">
           {isSignedIn
-            ? 'Live Mode: Full access unlocked — Complete both sections to unlock a fresh randomized exam'
-            : 'Demo Mode: Limited to 30-question demo set per module — Sign in to unlock all full exams'}
+            ? 'Live Mode: Full access unlocked'
+            : 'Demo Mode: Limited to 30-question set — Sign in to unlock all access'}
         </p>
 
         <div className="flex flex-wrap justify-center gap-5 w-full max-w-5xl">
@@ -463,14 +463,9 @@ export default function MockExamClient() {
         </button>
       </div>
 
-      <h1 className="text-4xl md:text-5xl font-bold text-[var(--foreground)] mb-4">
+      <h1 className="text-4xl md:text-5xl font-bold text-[var(--foreground)] mb-8">
         {selectedLevel} Mock Exam
       </h1>
-      <p className="text-xs tracking-wide text-[var(--muted-text)] mb-8">
-        {isSignedIn
-          ? 'Live Mode: Full access unlocked — Exam locks to your active set until both Part 1 and Part 2 are submitted.'
-          : 'Demo Mode: Limited to the 30-question set per module — Sign in to unlock full randomized mock exams.'}
-      </p>
 
       {errorMsg && (
         <div className="mb-6 p-4 rounded-xl border border-red-500/40 bg-red-500/10 text-red-400 text-sm">

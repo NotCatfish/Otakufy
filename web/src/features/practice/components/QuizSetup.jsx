@@ -199,15 +199,15 @@ export default function QuizSetup({ category, currentTheme, engineState }) {
           </SmoothFade>
 
           {level !== 'SRS' && (
-            <p className="text-xs font-light tracking-wide text-[var(--muted-text)] border border-[var(--strong-border)] bg-[var(--surface)] rounded-lg px-4 py-2.5 max-w-xl">
+            <span className="inline-block text-xs tracking-wide px-4 py-1.5 rounded-full border border-[var(--strong-border)] bg-[var(--surface)] text-[var(--muted-text)]">
               {engineState.isGuest
                 ? (lang === 'ja'
-                    ? `デモモード：30問セットに制限されています（全 ${toKanji(engineState.totalDbCount || deckData?.length || 0)} 問）。ログインすると全問題にアクセスできます。`
-                    : `Demo Mode: Limited to a 30-question set (${Math.min(30, deckData?.length || 30)} / ${typeof engineState.totalDbCount === 'number' ? engineState.totalDbCount.toLocaleString() : deckData?.length || 0} unlocked). Sign in to unlock all access.`)
+                    ? 'デモモード：30問セットに制限中 — ログインで全問解放'
+                    : 'Demo Mode: Limited to 30-question set — Sign in to unlock all access')
                 : (lang === 'ja'
-                    ? `ライブモード：全問解放済み（全 ${toKanji(engineState.totalDbCount || deckData?.length || 0)} 問）。`
-                    : `Live Mode: Full access unlocked (${typeof engineState.totalDbCount === 'number' ? engineState.totalDbCount.toLocaleString() : deckData?.length || 0} total questions available).`)}
-            </p>
+                    ? 'ライブモード：全問アクセス解放済み'
+                    : 'Live Mode: Full access unlocked')}
+            </span>
           )}
 
           <SmoothFade delay={0.4} className="flex items-center gap-6 mt-4">

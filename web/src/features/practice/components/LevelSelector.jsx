@@ -69,8 +69,6 @@ export default function LevelSelector({ category, currentTheme, engineState }) {
           const displayLvl = lang === 'ja'
             ? lvl.replace('N', 'Ｎ').replace('SRS', 'ＳＲＳ').replace(/[1-5]/g, s => kanjiMap[s] || s)
             : lvl;
-          const metaCat = category === 'random' ? 'all' : category;
-          const fullCount = lvl !== 'SRS' ? practiceMeta?.full_counts?.[`${metaCat}_${lvl}`] : null;
           return (
             <button
               key={lvl}
@@ -100,13 +98,6 @@ export default function LevelSelector({ category, currentTheme, engineState }) {
                   baseDelay={0.5 + (index * 0.05)}
                 />
               </span>
-              {typeof fullCount === 'number' && fullCount > 0 && (
-                <span className="text-[11px] tracking-wider text-white/55 mt-1.5 whitespace-nowrap">
-                  {isGuest
-                    ? `${fullCount.toLocaleString()} ${lang === 'ja' ? '問 · デモ30問' : 'total · 30 demo'}`
-                    : `${fullCount.toLocaleString()} ${lang === 'ja' ? '問' : 'questions'}`}
-                </span>
-              )}
             </button>
           )
         })}
