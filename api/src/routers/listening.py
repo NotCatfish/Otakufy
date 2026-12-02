@@ -37,8 +37,8 @@ _DEMO_BANK: Optional[dict] = None
 _ALLOWED_DEMO_LISTENING_IDS: Optional[set] = None
 _GUEST_QUESTIONS_BYTES_CACHE: dict[tuple[Optional[str], Optional[str]], bytes] = {}
 PUBLIC_LISTENING_CACHE_HEADERS = {
-    "Vary": "Authorization",
     "Cache-Control": "public, s-maxage=300, stale-while-revalidate=86400",
+    "CDN-Cache-Control": "public, s-maxage=300, stale-while-revalidate=86400",
 }
 
 

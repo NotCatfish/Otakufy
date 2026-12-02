@@ -38,8 +38,8 @@ _META_SUMMARY_CACHE: Optional[dict] = None
 _GUEST_DEMO_BYTES_CACHE: dict[tuple[str, str, Optional[str], int], bytes] = {}
 _GUEST_META_BYTES_CACHE: Optional[bytes] = None
 PUBLIC_CACHE_HEADERS = {
-    "Vary": "Authorization",
     "Cache-Control": "public, s-maxage=300, stale-while-revalidate=86400",
+    "CDN-Cache-Control": "public, s-maxage=300, stale-while-revalidate=86400",
 }
 
 

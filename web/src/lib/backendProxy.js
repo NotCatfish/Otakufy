@@ -60,10 +60,11 @@ export async function forwardToFastApi(request, { params }, servicePrefix, fallb
     if (etag) respHeaders.ETag = etag;
 
     const upstreamCache = upstream.headers.get('cache-control');
-    if (isPublicGet && upstreamCache) {
-      respHeaders['Cache-Control'] = upstreamCache;
-      respHeaders['CDN-Cache-Control'] = upstreamCache;
-      respHeaders['Vercel-CDN-Cache-Control'] = upstreamCache;
+    if (isPublicGet && upstream.ok && upstreamCache && !upstreamCache.includes('no-store')) {
+      const publicCdnHeader = 'public, s-maxage=300, stale-while-revalidate=86400';
+      respHeaders['Cache-Control'] = 'public, max-age=60, s-maxage=300, stale-while-revalidate=86400';
+      respHeaders['CDN-Cache-Control'] = publicCdnHeader;
+      respHeaders['Vercel-CDN-Cache-Control'] = publicCdnHeader;
     } else {
       respHeaders['Cache-Control'] = 'private, no-store';
     }

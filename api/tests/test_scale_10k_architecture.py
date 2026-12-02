@@ -69,7 +69,6 @@ def test_guest_cache_headers_and_demo_get_endpoint():
     r_meta = client.get("/api/v1/practice/meta")
     assert r_meta.status_code == 200
     assert "s-maxage=300" in r_meta.headers.get("cache-control", "")
-    assert "authorization" in r_meta.headers.get("vary", "").lower()
 
     r_demo = client.get("/api/v1/practice/demo?category=kanji&level=N1")
     assert r_demo.status_code == 200

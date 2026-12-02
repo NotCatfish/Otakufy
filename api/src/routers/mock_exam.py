@@ -23,8 +23,8 @@ DEMO_BANK_PATH = API_DATA_DIR / "demo_bank.json"
 _DEMO_BANK_CACHE: Optional[dict] = None
 _GUEST_DEMO_EXAM_BYTES: dict[tuple[str, str], bytes] = {}
 PUBLIC_MOCK_CACHE_HEADERS = {
-    "Vary": "Authorization",
     "Cache-Control": "public, s-maxage=300, stale-while-revalidate=86400",
+    "CDN-Cache-Control": "public, s-maxage=300, stale-while-revalidate=86400",
 }
 
 
