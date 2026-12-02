@@ -71,11 +71,11 @@ def apply_season(readme_path: Path, season: str) -> bool:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--season", choices=list(SEASONS.keys()), default=None)
+    parser.add_argument("--season", choices=["auto", *SEASONS.keys()], default="auto")
     parser.add_argument("--readme", type=Path, default=Path("README.md"))
     args = parser.parse_args()
 
-    season = args.season or detect_season()
+    season = detect_season() if args.season == "auto" else args.season
     changed = apply_season(args.readme, season)
     print(f"Season={season} palette={SEASONS[season]} changed={changed}")
 

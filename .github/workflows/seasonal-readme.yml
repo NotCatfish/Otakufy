@@ -10,9 +10,10 @@ on:
       season:
         description: 'Optional season override'
         required: false
+        default: 'auto'
         type: choice
         options:
-          - ''
+          - auto
           - spring
           - early_summer
           - late_summer
@@ -36,8 +37,8 @@ jobs:
 
       - name: Apply seasonal theme colors to README.md
         run: |
-          if [ -n "${{ inputs.season }}" ]; then
-            python .github/scripts/update_readme_season.py --season "${{ inputs.season }}"
+          if [ -n "${{ github.event.inputs.season }}" ] && [ "${{ github.event.inputs.season }}" != "auto" ]; then
+            python .github/scripts/update_readme_season.py --season "${{ github.event.inputs.season }}"
           else
             python .github/scripts/update_readme_season.py
           fi
