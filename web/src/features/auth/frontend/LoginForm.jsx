@@ -19,6 +19,7 @@ export default function LoginForm() {
   const [regStatus, setRegStatus] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [authMode, setAuthMode] = useState('');
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
 
   useEffect(() => {
     const { data: authListener } = supabase.auth.onAuthStateChange((event) => {
@@ -62,6 +63,11 @@ export default function LoginForm() {
           window.location.href = '/';
         }, 1000);
       } else {
+        if (!acceptedTerms) {
+          setErrorMsg("Please check the agreement box above to accept the Terms of Service and Privacy Policy before creating an account.");
+          setLoading(false);
+          return;
+        }
         if (!isPasswordValid(password)) {
           setErrorMsg("Please satisfy all green password requirements shown below before registering.");
           setLoading(false);
@@ -76,7 +82,7 @@ export default function LoginForm() {
             data: {
               username: emailHandle,
               terms_accepted_at: new Date().toISOString(),
-              terms_version: '2026-09'
+              terms_version: '2026-12'
             }
           }
         });
@@ -113,7 +119,18 @@ export default function LoginForm() {
   };
 
   const handleGoogleLogin = async () => {
+    setErrorMsg('');
+    if (!acceptedTerms) {
+      setErrorMsg("Please check the agreement box above to accept the Terms of Service and Privacy Policy before continuing with Google.");
+      return;
+    }
     try {
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(
+          'otakufy_terms_accepted',
+          JSON.stringify({ version: '2026-12', acceptedAt: new Date().toISOString() })
+        );
+      }
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
@@ -231,7 +248,7 @@ export default function LoginForm() {
                 <div className="font-semibold text-sm tracking-wide text-white">{t("Email Dispatched Successfully!")}</div>
               </div>
               <div className="text-xs text-emerald-200/90 leading-relaxed space-y-2">
-                <p>We've successfully sent your verification link to <span className="font-semibold text-white">{regStatus.email}</span>.</p>
+                <p>We&apos;ve successfully sent your verification link to <span className="font-semibold text-white">{regStatus.email}</span>.</p>
                 <div className="p-2.5 bg-black/40 rounded-xl border border-emerald-500/20 text-[11px] text-emerald-300/90 space-y-1.5">
                   <div className="flex items-center gap-1.5 font-medium text-emerald-200">
                     <span className="text-emerald-400">✓</span> Account created in secure Supabase database
@@ -250,6 +267,32 @@ export default function LoginForm() {
           ) : message ? (
             <AlertSuccess message={message} />
           ) : null}
+
+          {/* Clickwrap Agreement */}
+          <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[var(--surface)] border border-[var(--strong-border)] cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={acceptedTerms}
+              onChange={(e) => {
+                setAcceptedTerms(e.target.checked);
+                if (e.target.checked && errorMsg.includes('agreement box')) {
+                  setErrorMsg('');
+                }
+              }}
+              className="mt-0.5 h-4 w-4 rounded border-[var(--strong-border)] accent-[var(--theme-color)] shrink-0 cursor-pointer"
+            />
+            <span className="text-[11px] leading-relaxed text-white/75 font-sans">
+              {t("I have read and agree to the")}{" "}
+              <Link href="/terms" target="_blank" className="text-[var(--theme-color)] hover:underline font-medium">
+                {t("Terms of Service")}
+              </Link>{" "}
+              {t("and")}{" "}
+              <Link href="/privacy" target="_blank" className="text-[var(--theme-color)] hover:underline font-medium">
+                {t("Privacy Policy")}
+              </Link>{" "}
+              {t("(required for registration and Google sign-in; includes AS-IS warranty disclaimer and limitation of liability).")}
+            </span>
+          </label>
 
           <div className="flex gap-4 pt-2">
             <button 
