@@ -60,7 +60,7 @@ export async function forwardToFastApi(request, { params }, servicePrefix, fallb
     if (etag) respHeaders.ETag = etag;
 
     const upstreamCache = upstream.headers.get('cache-control');
-    if (isPublicGet && upstream.ok && upstreamCache && !upstreamCache.includes('no-store')) {
+    if (isPublicGet && upstream.status >= 200 && upstream.status < 400 && upstreamCache && !upstreamCache.includes('no-store')) {
       const publicCdnHeader = 'public, s-maxage=300, stale-while-revalidate=86400';
       respHeaders['Cache-Control'] = 'public, max-age=60, s-maxage=300, stale-while-revalidate=86400';
       respHeaders['CDN-Cache-Control'] = publicCdnHeader;
