@@ -6,11 +6,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response
 
 from src.config.security import get_optional_verified_user, verify_supabase_user
 from src.services.batch_store import BaseBatchStore, get_batch_store
-from src.services.data_loader import read_data_json, warm_data_files
+from src.services.data_loader import dumps_json_bytes, read_data_json, warm_data_files
 
 router = APIRouter(prefix="/practice", tags=["practice"])
 
@@ -34,6 +34,90 @@ VALID_LEVELS = ("N5", "N4", "N3", "N2", "N1", "Random", "Global")
 
 _DECK_CACHE: dict[str, list[dict]] = {}
 _DEMO_BANK_CACHE: Optional[dict] = None
+_META_SUMMARY_CACHE: Optional[dict] = None
+_GUEST_DEMO_BYTES_CACHE: dict[tuple[str, str, Optional[str], int], bytes] = {}
+_GUEST_META_BYTES_CACHE: Optional[bytes] = None
+PUBLIC_CACHE_HEADERS = {
+    "Vary": "Authorization",
+    "Cache-Control": "public, s-maxage=300, stale-while-revalidate=86400",
+}
+
+
+def _build_meta_summary() -> dict:
+    global _META_SUMMARY_CACHE
+    if _META_SUMMARY_CACHE is not None:
+        return _META_SUMMARY_CACHE
+
+    warm_data_files()
+    demo_bank = _load_demo_bank()
+    full_counts: dict[str, int] = {}
+    demo_counts: dict[str, int] = {}
+    category_totals: dict[str, int] = {}
+
+    for cat in VALID_CATEGORIES:
+        for lvl in VALID_LEVELS:
+            key = f"{cat}_{lvl}"
+            full_len = len(_load_practice_pool(cat, lvl))
+            demo_len = len(_get_demo_practice_items(demo_bank, cat, lvl))
+            full_counts[key] = full_len
+            demo_counts[key] = demo_len
+            if cat == "all":
+                alias_key = f"random_{lvl}"
+                full_counts[alias_key] = full_len
+                demo_counts[alias_key] = demo_len
+        global_len = full_counts.get(f"{cat}_Global", 0)
+        category_totals["random" if cat == "all" else cat] = global_len
+
+    _META_SUMMARY_CACHE = {
+        "full_counts": full_counts,
+        "demo_counts": demo_counts,
+        "category_totals": category_totals,
+    }
+    return _META_SUMMARY_CACHE
+
+
+def preload_practice_caches() -> None:
+    """Warm deck/demo caches and precomputed metadata summary at process startup."""
+    _build_meta_summary()
+
+
+def _apply_cache_headers(response: Response, is_public: bool) -> None:
+    response.headers["Vary"] = "Authorization"
+    if is_public:
+        response.headers["Cache-Control"] = "public, s-maxage=300, stale-while-revalidate=86400"
+    else:
+        response.headers["Cache-Control"] = "private, no-store"
+
+
+def _build_guest_demo_payload(cat: str, lvl: str, sub_type: Optional[str], requested: int) -> dict:
+    if requested > GUEST_DEMO_LIMIT:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "code": "GUEST_LIMIT",
+                "limit": GUEST_DEMO_LIMIT,
+                "requested": requested,
+                "message": "Guest demo is limited to 30 cards per module. Sign in to unlock full decks.",
+            },
+        )
+    demo_bank = _load_demo_bank()
+    demo_pool = _get_demo_practice_items(demo_bank, cat, lvl)
+    if sub_type and sub_type.lower() not in ("random", "all"):
+        st = sub_type.lower()
+        demo_pool = [r for r in demo_pool if (r.get("question_type") or "").lower() == st]
+    full_total = len(_load_practice_pool(cat, lvl, sub_type))
+    cards = demo_pool[: min(requested, GUEST_DEMO_LIMIT)]
+    return {
+        "mode": "guest_demo",
+        "mode_key": _build_mode_key(cat, lvl, sub_type),
+        "cards": cards,
+        "active_ids": [str(c["id"]) for c in cards if c.get("id") is not None],
+        "total_in_pool": full_total,
+        "full_total_in_pool": full_total,
+        "demo_pool_count": len(demo_pool),
+        "active_count": len(cards),
+        "is_rolling": False,
+    }
 
 
 def _now_utc() -> datetime:
@@ -181,11 +265,13 @@ def _get_demo_practice_items(demo_bank: dict, cat: str, lvl: str) -> list[dict]:
 
 @router.get("/meta")
 async def get_practice_meta(
+    response: Response,
     category: Optional[str] = Query(default=None),
     level: Optional[str] = Query(default=None),
     sub_type: Optional[str] = Query(default=None),
     user_id: Optional[str] = Depends(get_optional_verified_user),
 ):
+    _apply_cache_headers(response, is_public=(user_id is None))
     demo_bank = _load_demo_bank()
     if category and level:
         cat = _normalize_category(category)
@@ -204,36 +290,30 @@ async def get_practice_meta(
             "demo_count": demo_count,
         }
 
-    warm_files = ["demo_bank.json", "listening_questions.json"] + [
-        f"decks/{c}_{l}.json"
-        for c in ("kanji", "vocabulary", "grammar", "comprehension")
-        for l in ("N5", "N4", "N3", "N2", "N1")
-    ]
-    warm_data_files(warm_files)
+    summary = _build_meta_summary()
+    full_counts = summary["full_counts"]
+    demo_counts = summary["demo_counts"]
+    category_totals = summary["category_totals"]
+    counts = demo_counts if user_id is None else full_counts
 
-    counts: dict[str, int] = {}
-    full_counts: dict[str, int] = {}
-    demo_counts: dict[str, int] = {}
-    category_totals: dict[str, int] = {}
-    for cat in VALID_CATEGORIES:
-        for lvl in VALID_LEVELS:
-            key = f"{cat}_{lvl}"
-            full_len = len(_load_practice_pool(cat, lvl))
-            demo_len = len(_get_demo_practice_items(demo_bank, cat, lvl))
-            full_counts[key] = full_len
-            demo_counts[key] = demo_len
-            counts[key] = demo_len if user_id is None else full_len
-            if cat == "all":
-                alias_key = f"random_{lvl}"
-                full_counts[alias_key] = full_len
-                demo_counts[alias_key] = demo_len
-                counts[alias_key] = demo_len if user_id is None else full_len
-        global_len = full_counts.get(f"{cat}_Global", 0)
-        category_totals["random" if cat == "all" else cat] = global_len
+    if user_id is None:
+        global _GUEST_META_BYTES_CACHE
+        if _GUEST_META_BYTES_CACHE is None:
+            _GUEST_META_BYTES_CACHE = dumps_json_bytes(
+                {
+                    "mode": "guest_demo",
+                    "limit": GUEST_DEMO_LIMIT,
+                    "counts": demo_counts,
+                    "full_counts": full_counts,
+                    "demo_counts": demo_counts,
+                    "category_totals": category_totals,
+                }
+            )
+        return Response(content=_GUEST_META_BYTES_CACHE, media_type="application/json", headers=PUBLIC_CACHE_HEADERS)
 
     return {
-        "mode": "guest_demo" if user_id is None else "signed_in_sticky",
-        "limit": GUEST_DEMO_LIMIT if user_id is None else MAX_ACTIVE_BATCH,
+        "mode": "signed_in_sticky",
+        "limit": MAX_ACTIVE_BATCH,
         "counts": counts,
         "full_counts": full_counts,
         "demo_counts": demo_counts,
@@ -241,12 +321,39 @@ async def get_practice_meta(
     }
 
 
+@router.get("/demo")
+async def get_guest_demo_deck(
+    response: Response,
+    category: str = Query(default="kanji"),
+    level: str = Query(default="N5"),
+    sub_type: Optional[str] = Query(default=None),
+    amount: Optional[int] = Query(default=None),
+    user_id: Optional[str] = Depends(get_optional_verified_user),
+):
+    cat = _normalize_category(category)
+    lvl = _normalize_level(level)
+    requested = int(amount) if amount is not None else GUEST_DEMO_LIMIT
+    if requested <= 0:
+        raise HTTPException(status_code=400, detail="Requested card amount must be positive.")
+    if user_id is None and requested <= GUEST_DEMO_LIMIT:
+        cache_key = (cat, lvl, sub_type.lower() if sub_type else None, requested)
+        cached = _GUEST_DEMO_BYTES_CACHE.get(cache_key)
+        if cached is None:
+            cached = dumps_json_bytes(_build_guest_demo_payload(cat, lvl, sub_type, requested))
+            _GUEST_DEMO_BYTES_CACHE[cache_key] = cached
+        return Response(content=cached, media_type="application/json", headers=PUBLIC_CACHE_HEADERS)
+    _apply_cache_headers(response, is_public=(user_id is None))
+    return _build_guest_demo_payload(cat, lvl, sub_type, requested)
+
+
 @router.post("/session")
 async def start_or_resume_practice_session(
+    response: Response,
     payload: dict = Body(...),
     user_id: Optional[str] = Depends(get_optional_verified_user),
     store: BaseBatchStore = Depends(get_batch_store),
 ):
+    _apply_cache_headers(response, is_public=False)
     cat = _normalize_category(payload.get("category"))
     lvl = _normalize_level(payload.get("level"))
     sub_type = payload.get("sub_type")
@@ -258,34 +365,7 @@ async def start_or_resume_practice_session(
     mode_key = _build_mode_key(cat, lvl, sub_type)
 
     if user_id is None:
-        if requested > GUEST_DEMO_LIMIT:
-            raise HTTPException(
-                status_code=403,
-                detail={
-                    "code": "GUEST_LIMIT",
-                    "limit": GUEST_DEMO_LIMIT,
-                    "requested": requested,
-                    "message": "Guest demo is limited to 30 cards per module. Sign in to unlock full decks.",
-                },
-            )
-        demo_bank = _load_demo_bank()
-        demo_pool = _get_demo_practice_items(demo_bank, cat, lvl)
-        if sub_type and sub_type.lower() not in ("random", "all"):
-            st = sub_type.lower()
-            demo_pool = [r for r in demo_pool if (r.get("question_type") or "").lower() == st]
-        full_total = len(_load_practice_pool(cat, lvl, sub_type))
-        cards = demo_pool[: min(requested, GUEST_DEMO_LIMIT)]
-        return {
-            "mode": "guest_demo",
-            "mode_key": mode_key,
-            "cards": cards,
-            "active_ids": [str(c["id"]) for c in cards if c.get("id") is not None],
-            "total_in_pool": full_total,
-            "full_total_in_pool": full_total,
-            "demo_pool_count": len(demo_pool),
-            "active_count": len(cards),
-            "is_rolling": False,
-        }
+        return _build_guest_demo_payload(cat, lvl, sub_type, requested)
 
     pool = _load_practice_pool(cat, lvl, sub_type)
     by_id = _index_by_id(pool)

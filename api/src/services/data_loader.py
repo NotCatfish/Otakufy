@@ -4,10 +4,16 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import tempfile
+import threading
 from pathlib import Path
 from typing import Any
 
 import httpx
+
+try:
+    import orjson
+except ImportError:
+    orjson = None
 
 from src.config.settings import settings
 
@@ -16,21 +22,52 @@ LOCAL_DATA_DIR = API_ROOT / "data"
 TMP_DATA_DIR = Path(tempfile.gettempdir()) / "otakufy_data"
 BUCKET_NAME = "otakufy-data"
 
+ALL_DATA_FILES = [
+    "demo_bank.json",
+    "listening_questions.json",
+    *[
+        f"decks/{cat}_{lvl}.json"
+        for cat in ("kanji", "vocabulary", "grammar", "comprehension")
+        for lvl in ("N5", "N4", "N3", "N2", "N1")
+    ],
+]
+
 _HTTP_CLIENT: httpx.Client | None = None
+_CLIENT_LOCK = threading.Lock()
+_FILE_LOCKS: dict[str, threading.Lock] = {}
+_FILE_LOCKS_GUARD = threading.Lock()
+
+
+def _get_file_lock(norm: str) -> threading.Lock:
+    with _FILE_LOCKS_GUARD:
+        lock = _FILE_LOCKS.get(norm)
+        if lock is None:
+            lock = threading.Lock()
+            _FILE_LOCKS[norm] = lock
+        return lock
 
 
 def _get_client() -> httpx.Client:
     global _HTTP_CLIENT
-    if _HTTP_CLIENT is None:
-        _HTTP_CLIENT = httpx.Client(
-            timeout=30.0,
-            limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
-        )
-    return _HTTP_CLIENT
+    with _CLIENT_LOCK:
+        if _HTTP_CLIENT is None:
+            _HTTP_CLIENT = httpx.Client(
+                timeout=30.0,
+                limits=httpx.Limits(max_connections=32, max_keepalive_connections=16),
+            )
+        return _HTTP_CLIENT
+
+
+def close_data_client() -> None:
+    global _HTTP_CLIENT
+    with _CLIENT_LOCK:
+        if _HTTP_CLIENT is not None:
+            _HTTP_CLIENT.close()
+            _HTTP_CLIENT = None
 
 
 def resolve_data_file(rel_path: str) -> Path | None:
-    """Resolve a data file locally or fetch it once from private Supabase Storage."""
+    """Resolve a data file locally or fetch once from private Supabase Storage using single-flight locking."""
     norm = rel_path.lstrip("/")
     local_path = LOCAL_DATA_DIR / norm
     if local_path.exists():
@@ -45,24 +82,30 @@ def resolve_data_file(rel_path: str) -> Path | None:
     if not supa_url or not service_key:
         return None
 
-    url = f"{supa_url}/storage/v1/object/{BUCKET_NAME}/{norm}"
-    headers = {"Authorization": f"Bearer {service_key}", "apikey": service_key}
-    try:
-        resp = _get_client().get(url, headers=headers)
-        if resp.status_code == 200:
-            tmp_path.parent.mkdir(parents=True, exist_ok=True)
-            tmp_path.write_bytes(resp.content)
+    with _get_file_lock(norm):
+        if tmp_path.exists():
             return tmp_path
-    except Exception:
-        return None
+        url = f"{supa_url}/storage/v1/object/{BUCKET_NAME}/{norm}"
+        headers = {"Authorization": f"Bearer {service_key}", "apikey": service_key}
+        try:
+            resp = _get_client().get(url, headers=headers)
+            if resp.status_code == 200:
+                tmp_path.parent.mkdir(parents=True, exist_ok=True)
+                tmp_tmp = tmp_path.with_suffix(".tmp")
+                tmp_tmp.write_bytes(resp.content)
+                tmp_tmp.replace(tmp_path)
+                return tmp_path
+        except Exception:
+            return None
     return None
 
 
-def warm_data_files(rel_paths: list[str]) -> None:
-    """Fetch multiple data files in parallel on cold starts."""
+def warm_data_files(rel_paths: list[str] | None = None) -> None:
+    """Fetch multiple missing data files in parallel with single-flight protection."""
+    paths = rel_paths or ALL_DATA_FILES
     missing = [
         p.lstrip("/")
-        for p in rel_paths
+        for p in paths
         if not (LOCAL_DATA_DIR / p.lstrip("/")).exists() and not (TMP_DATA_DIR / p.lstrip("/")).exists()
     ]
     if not missing:
@@ -72,8 +115,18 @@ def warm_data_files(rel_paths: list[str]) -> None:
 
 
 def read_data_json(rel_path: str, default: Any = None) -> Any:
-    """Load and parse a JSON file from local data or private Supabase Storage."""
+    """Load and parse a JSON file quickly via orjson from local data or private Supabase Storage."""
     path = resolve_data_file(rel_path)
     if path is None or not path.exists():
         return default
-    return json.loads(path.read_text(encoding="utf-8"))
+    raw = path.read_bytes()
+    if orjson is not None:
+        return orjson.loads(raw)
+    return json.loads(raw.decode("utf-8"))
+
+
+def dumps_json_bytes(payload: Any) -> bytes:
+    """Fast serialization to UTF-8 JSON bytes via orjson (or stdlib fallback)."""
+    if orjson is not None:
+        return orjson.dumps(payload)
+    return json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")

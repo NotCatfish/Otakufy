@@ -6,11 +6,11 @@ from pathlib import Path
 from typing import Optional
 
 from datetime import datetime, timezone
-from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response
 
 from src.config.security import get_optional_verified_user, verify_supabase_user
 from src.services.batch_store import BaseBatchStore, get_batch_store
-from src.services.data_loader import read_data_json
+from src.services.data_loader import dumps_json_bytes, read_data_json
 
 router = APIRouter(prefix="/mock-exam", tags=["mock-exam"])
 
@@ -21,6 +21,11 @@ API_DATA_DIR = API_ROOT / "data"
 DEMO_BANK_PATH = API_DATA_DIR / "demo_bank.json"
 
 _DEMO_BANK_CACHE: Optional[dict] = None
+_GUEST_DEMO_EXAM_BYTES: dict[tuple[str, str], bytes] = {}
+PUBLIC_MOCK_CACHE_HEADERS = {
+    "Vary": "Authorization",
+    "Cache-Control": "public, s-maxage=300, stale-while-revalidate=86400",
+}
 
 
 def _load_demo_exams() -> dict:
@@ -230,6 +235,7 @@ def _build_exam_payload(lvl: str, exam_mode: str = "flexible") -> dict:
 
 @router.get("/generate")
 async def generate_mock_exam(
+    response: Response,
     level: Optional[str] = Query(default="N5"),
     mode: Optional[str] = Query(default="flexible"),
     user_id: Optional[str] = Depends(get_optional_verified_user),
@@ -237,17 +243,21 @@ async def generate_mock_exam(
 ):
     lvl = level if level in EXAM_CONFIG else "N5"
     exam_mode = "strict" if (mode or "").lower() == "strict" else "flexible"
+    response.headers["Vary"] = "Authorization"
 
     if user_id is None:
-        demo_exams = _load_demo_exams()
-        demo_payload = demo_exams.get(f"{lvl}_{exam_mode}")
-        if not demo_payload:
-            raise HTTPException(status_code=404, detail=f"Demo mock exam not found for {lvl} ({exam_mode}).")
-        return {
-            **demo_payload,
-            "mode": "guest_demo",
-            "exam_mode": exam_mode,
-        }
+        key = (lvl, exam_mode)
+        cached = _GUEST_DEMO_EXAM_BYTES.get(key)
+        if cached is None:
+            demo_exams = _load_demo_exams()
+            demo_payload = demo_exams.get(f"{lvl}_{exam_mode}")
+            if not demo_payload:
+                raise HTTPException(status_code=404, detail=f"Demo mock exam not found for {lvl} ({exam_mode}).")
+            cached = dumps_json_bytes({**demo_payload, "mode": "guest_demo", "exam_mode": exam_mode})
+            _GUEST_DEMO_EXAM_BYTES[key] = cached
+        return Response(content=cached, media_type="application/json", headers=PUBLIC_MOCK_CACHE_HEADERS)
+
+    response.headers["Cache-Control"] = "private, no-store"
 
     mode_key = f"mock_exam:{lvl}:{exam_mode}"
     existing = await store.get_batch(user_id, mode_key)

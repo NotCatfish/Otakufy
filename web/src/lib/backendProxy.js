@@ -33,11 +33,16 @@ export async function forwardToFastApi(request, { params }, servicePrefix, fallb
 
   try {
     const headers = buildCleanForwardHeaders(request);
+    const isPublicGet = (request.method === 'GET' || request.method === 'HEAD') && !headers.Authorization;
     const init = {
       method: request.method,
-      cache: 'no-store',
       headers,
+      redirect: 'manual',
     };
+
+    if (!isPublicGet) {
+      init.cache = 'no-store';
+    }
 
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       headers['Content-Type'] = 'application/json';
@@ -45,13 +50,29 @@ export async function forwardToFastApi(request, { params }, servicePrefix, fallb
     }
 
     const upstream = await fetch(targetUrl, init);
-    const contentType = upstream.headers.get('content-type') || 'application/octet-stream';
-    const respHeaders = { 'Content-Type': contentType };
+    const respHeaders = {};
 
-    const cacheControl = upstream.headers.get('cache-control');
-    if (cacheControl) respHeaders['Cache-Control'] = cacheControl;
+    const contentType = upstream.headers.get('content-type');
+    if (contentType) respHeaders['Content-Type'] = contentType;
+    const location = upstream.headers.get('location');
+    if (location) respHeaders.Location = location;
     const etag = upstream.headers.get('etag');
-    if (etag) respHeaders['ETag'] = etag;
+    if (etag) respHeaders.ETag = etag;
+
+    respHeaders.Vary = upstream.headers.get('vary') || 'Authorization';
+    const upstreamCache = upstream.headers.get('cache-control');
+    if (isPublicGet && upstreamCache) {
+      respHeaders['Cache-Control'] = upstreamCache;
+    } else {
+      respHeaders['Cache-Control'] = 'private, no-store';
+    }
+
+    if (upstream.status >= 300 && upstream.status < 400 && location) {
+      return new Response(null, {
+        status: upstream.status,
+        headers: respHeaders,
+      });
+    }
 
     const buffer = await upstream.arrayBuffer();
     return new Response(buffer, {
@@ -61,7 +82,7 @@ export async function forwardToFastApi(request, { params }, servicePrefix, fallb
   } catch {
     return new Response(JSON.stringify({ detail: fallbackErrorMessage }), {
       status: 502,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' },
     });
   }
 }

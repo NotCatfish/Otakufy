@@ -8,7 +8,8 @@ from urllib.parse import parse_qs, urlparse
 
 import edge_tts
 from fastapi import APIRouter, Body, HTTPException, Query
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, RedirectResponse, Response
+from src.config.settings import settings
 
 router = APIRouter(prefix="/listening", tags=["listening"])
 
@@ -30,10 +31,15 @@ DEMO_BANK_PATH = API_ROOT / "data" / "demo_bank.json"
 import json as _json
 from fastapi import Depends
 from src.config.security import get_optional_verified_user
-from src.services.data_loader import read_data_json
+from src.services.data_loader import dumps_json_bytes, read_data_json
 
 _DEMO_BANK: Optional[dict] = None
 _ALLOWED_DEMO_LISTENING_IDS: Optional[set] = None
+_GUEST_QUESTIONS_BYTES_CACHE: dict[tuple[Optional[str], Optional[str]], bytes] = {}
+PUBLIC_LISTENING_CACHE_HEADERS = {
+    "Vary": "Authorization",
+    "Cache-Control": "public, s-maxage=300, stale-while-revalidate=86400",
+}
 
 
 def _load_demo_bank() -> tuple[dict, set]:
@@ -99,23 +105,35 @@ def _filter_questions(level: Optional[str], question_type: Optional[str]) -> lis
 
 @router.get("/count")
 async def get_listening_count(
+    response: Response,
     level: Optional[str] = Query(default=None),
     question_type: Optional[str] = Query(default=None),
     user_id: Optional[str] = Depends(get_optional_verified_user),
 ):
+    response.headers["Vary"] = "Authorization"
     if user_id is None:
+        response.headers["Cache-Control"] = "public, s-maxage=300, stale-while-revalidate=86400"
         return {"count": len(_filter_demo_questions(level, question_type))}
+    response.headers["Cache-Control"] = "private, no-store"
     return {"count": len(_filter_questions(level, question_type))}
 
 
 @router.get("/questions")
 async def get_listening_questions(
+    response: Response,
     level: Optional[str] = Query(default=None),
     question_type: Optional[str] = Query(default=None),
     user_id: Optional[str] = Depends(get_optional_verified_user),
 ):
     if user_id is None:
-        return _filter_demo_questions(level, question_type)
+        key = (level.upper() if level else None, question_type.lower() if question_type else None)
+        cached = _GUEST_QUESTIONS_BYTES_CACHE.get(key)
+        if cached is None:
+            cached = dumps_json_bytes(_filter_demo_questions(level, question_type))
+            _GUEST_QUESTIONS_BYTES_CACHE[key] = cached
+        return Response(content=cached, media_type="application/json", headers=PUBLIC_LISTENING_CACHE_HEADERS)
+    response.headers["Vary"] = "Authorization"
+    response.headers["Cache-Control"] = "private, no-store"
     return _filter_questions(level, question_type)
 
 
@@ -152,6 +170,37 @@ async def _synthesize_text(text: str, voice: str) -> bytes:
     return b""
 
 
+async def synthesize_question_audio(question: dict) -> bytes:
+    """Synthesize all dialogue and option turns for a single listening question into MP3 bytes."""
+    turns = list(question.get("dialogue") or [])
+    tasks = []
+    if question.get("hide_options_until_reveal"):
+        prompt_speaker = "F"
+        for turn in turns:
+            txt = (turn.get("text") or "").strip()
+            if not txt or re.match(r"^1[\.\、\s]", txt):
+                continue
+            spk = turn.get("speaker", "Narrator")
+            if spk in ("F", "M"):
+                prompt_speaker = spk
+            tasks.append(_synthesize_text(txt, VOICE_MAP.get(spk, "ja-JP-NanamiNeural")))
+
+        reply_voice = VOICE_MAP["M"] if prompt_speaker == "F" else VOICE_MAP["F"]
+        for idx, opt in enumerate(question.get("options") or [], start=1):
+            spoken_opt = f"{idx}。 {opt}"
+            tasks.append(_synthesize_text(spoken_opt, reply_voice))
+    else:
+        for turn in turns:
+            txt = (turn.get("text") or "").strip()
+            if not txt:
+                continue
+            spk = turn.get("speaker", "Narrator")
+            tasks.append(_synthesize_text(txt, VOICE_MAP.get(spk, "ja-JP-NanamiNeural")))
+
+    audio_parts = await asyncio.gather(*tasks) if tasks else []
+    return b"".join(audio_parts)
+
+
 @router.get("/audio/{question_id}")
 async def get_listening_audio(
     question_id: str,
@@ -166,40 +215,15 @@ async def get_listening_audio(
     if not question:
         raise HTTPException(status_code=404, detail="Listening question not found")
 
+    cdn_base = (settings.listening_audio_cdn_url or "").strip().rstrip("/")
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     cache_file = CACHE_DIR / f"{question_id}.mp3"
 
+    if cdn_base and not cache_file.exists():
+        return RedirectResponse(url=f"{cdn_base}/{question_id}.mp3", status_code=307, headers=AUDIO_CACHE_HEADERS)
+
     if not cache_file.exists() or cache_file.stat().st_size == 0:
-        turns = list(question.get("dialogue") or [])
-        tasks = []
-        if question.get("hide_options_until_reveal"):
-            # Speak prompt/situation lines first (skip any combined "1. ... 2. ..." turn)
-            prompt_speaker = "F"
-            for turn in turns:
-                txt = (turn.get("text") or "").strip()
-                if not txt or re.match(r"^1[\.\、\s]", txt):
-                    continue
-                spk = turn.get("speaker", "Narrator")
-                if spk in ("F", "M"):
-                    prompt_speaker = spk
-                tasks.append(_synthesize_text(txt, VOICE_MAP.get(spk, "ja-JP-NanamiNeural")))
-
-            # Speak options 1..N in exact button order using the opposite speaker voice
-            reply_voice = VOICE_MAP["M"] if prompt_speaker == "F" else VOICE_MAP["F"]
-            for idx, opt in enumerate(question.get("options") or [], start=1):
-                spoken_opt = f"{idx}。 {opt}"
-                tasks.append(_synthesize_text(spoken_opt, reply_voice))
-        else:
-            for turn in turns:
-                txt = (turn.get("text") or "").strip()
-                if not txt:
-                    continue
-                spk = turn.get("speaker", "Narrator")
-                tasks.append(_synthesize_text(txt, VOICE_MAP.get(spk, "ja-JP-NanamiNeural")))
-
-        audio_parts = await asyncio.gather(*tasks) if tasks else []
-
-        combined = b"".join(audio_parts)
+        combined = await synthesize_question_audio(question)
         if not combined:
             raise HTTPException(status_code=500, detail="Failed to synthesize listening audio")
 

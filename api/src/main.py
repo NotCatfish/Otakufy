@@ -1,18 +1,88 @@
+import asyncio
+from collections import OrderedDict, deque
+from contextlib import asynccontextmanager
+import hashlib
+import hmac
+import os
+import time
+from typing import Optional
+
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
-import hashlib
-import hmac
-import time
-from collections import defaultdict, deque
+import httpx
+
+from src.config.security import close_security_http_client
 from src.config.settings import settings
 from src.routers import health, score_submissions, avatar_uploads, listening, mock_exam, practice
+from src.services.batch_store import close_batch_store
+from src.services.data_loader import LOCAL_DATA_DIR, close_data_client
 
-# In-memory rate limiting keyed by salted IP hash (200 requests / minute)
-rate_limit_records: dict[str, deque] = defaultdict(deque)
+# Bounded LRU in-memory rate limiting keyed by salted IP hash (200 requests / minute)
+rate_limit_records: OrderedDict[str, deque] = OrderedDict()
 RATE_LIMIT = 200
+MAX_IP_BUCKETS = 50_000
 _last_prune_ts = 0.0
+_REDIS_CLIENT: Optional[httpx.AsyncClient] = None
+
+
+def _get_redis_client() -> Optional[httpx.AsyncClient]:
+    global _REDIS_CLIENT
+    url = (settings.upstash_redis_rest_url or os.getenv("UPSTASH_REDIS_REST_URL") or "").strip()
+    token = (settings.upstash_redis_rest_token or os.getenv("UPSTASH_REDIS_REST_TOKEN") or "").strip()
+    if not url or not token:
+        return None
+    if _REDIS_CLIENT is None or _REDIS_CLIENT.is_closed:
+        _REDIS_CLIENT = httpx.AsyncClient(
+            base_url=url.rstrip("/"),
+            headers={"Authorization": f"Bearer {token}"},
+            timeout=1.5,
+            limits=httpx.Limits(max_connections=100, max_keepalive_connections=25),
+        )
+    return _REDIS_CLIENT
+
+
+async def _is_rate_limited(ip_key: str) -> bool:
+    redis_client = _get_redis_client()
+    if redis_client is not None:
+        window = int(time.time() // 60)
+        redis_key = f"rl:{ip_key}:{window}"
+        try:
+            resp = await redis_client.post("/pipeline", json=[["INCR", redis_key], ["EXPIRE", redis_key, 70]])
+            if resp.status_code == 200:
+                res = resp.json()
+                count = int((res[0] or {}).get("result") or 0)
+                return count > RATE_LIMIT
+        except Exception:
+            pass
+
+    global _last_prune_ts
+    now = time.time()
+    bucket = rate_limit_records.get(ip_key)
+    if bucket is None:
+        bucket = deque()
+        rate_limit_records[ip_key] = bucket
+    else:
+        rate_limit_records.move_to_end(ip_key)
+
+    while bucket and now - bucket[0] >= 60:
+        bucket.popleft()
+
+    if len(rate_limit_records) > MAX_IP_BUCKETS or now - _last_prune_ts >= 60:
+        _last_prune_ts = now
+        stale_keys = [k for k, dq in rate_limit_records.items() if not dq or now - dq[-1] >= 60]
+        for k in stale_keys:
+            rate_limit_records.pop(k, None)
+        while len(rate_limit_records) > MAX_IP_BUCKETS:
+            rate_limit_records.popitem(last=False)
+
+    if len(bucket) >= RATE_LIMIT:
+        return True
+
+    bucket.append(now)
+    return False
+
 
 class RouterRegistry:
     """OOP Registry responsible for consolidating and attaching API routers."""
@@ -27,6 +97,20 @@ class RouterRegistry:
         app.include_router(v1_router)
 
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    if LOCAL_DATA_DIR.exists():
+        await asyncio.to_thread(practice.preload_practice_caches)
+    yield
+    await close_batch_store()
+    await close_security_http_client()
+    close_data_client()
+    global _REDIS_CLIENT
+    if _REDIS_CLIENT is not None and not _REDIS_CLIENT.is_closed:
+        await _REDIS_CLIENT.aclose()
+        _REDIS_CLIENT = None
+
+
 def create_app() -> FastAPI:
     """Application factory initializing FastAPI, middleware, and routers."""
     app = FastAPI(
@@ -34,6 +118,7 @@ def create_app() -> FastAPI:
         version=settings.version,
         docs_url="/api/docs",
         openapi_url="/api/openapi.json",
+        lifespan=lifespan,
     )
 
     @app.middleware("http")
@@ -46,24 +131,10 @@ def create_app() -> FastAPI:
         else:
             raw_ip = request.client.host if request.client else "unknown"
 
-        global _last_prune_ts
         ip_key = hashlib.sha256(f"{raw_ip}:{settings.proxy_shared_secret}".encode("utf-8")).hexdigest()[:16]
-        now = time.time()
-
-        bucket = rate_limit_records[ip_key]
-        while bucket and now - bucket[0] >= 60:
-            bucket.popleft()
-
-        if now - _last_prune_ts >= 60:
-            _last_prune_ts = now
-            stale_keys = [k for k, dq in rate_limit_records.items() if not dq or now - dq[-1] >= 60]
-            for k in stale_keys:
-                del rate_limit_records[k]
-
-        if len(bucket) >= RATE_LIMIT:
+        if await _is_rate_limited(ip_key):
             return JSONResponse(status_code=429, content={"detail": "Too Many Requests"})
 
-        bucket.append(now)
         return await call_next(request)
 
     app.add_middleware(GZipMiddleware, minimum_size=500)

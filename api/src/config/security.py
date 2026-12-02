@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import hashlib
 import json
@@ -5,6 +6,9 @@ import time
 import uuid
 from typing import Optional
 
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa, utils as asym_utils
 import httpx
 from fastapi import Depends, Header, HTTPException, Request
 
@@ -79,19 +83,126 @@ def get_secure_deps(rate_limiter: RateLimiter) -> list:
 _VERIFIED_TOKEN_CACHE: dict[str, tuple[str, float]] = {}
 _MAX_TOKEN_CACHE = 5000
 _HTTP_CLIENT: Optional[httpx.AsyncClient] = None
+_JWKS_CACHE: dict[str, dict] = {}
+_JWKS_EXPIRES_AT = 0.0
+_JWKS_LOCK: Optional[asyncio.Lock] = None
+
+
+def _get_jwks_lock() -> asyncio.Lock:
+    global _JWKS_LOCK
+    if _JWKS_LOCK is None:
+        _JWKS_LOCK = asyncio.Lock()
+    return _JWKS_LOCK
 
 
 def _get_http_client() -> httpx.AsyncClient:
     global _HTTP_CLIENT
     if _HTTP_CLIENT is None or _HTTP_CLIENT.is_closed:
-        _HTTP_CLIENT = httpx.AsyncClient(timeout=5.0)
+        _HTTP_CLIENT = httpx.AsyncClient(
+            timeout=5.0,
+            limits=httpx.Limits(max_connections=100, max_keepalive_connections=50),
+        )
     return _HTTP_CLIENT
 
 
-def _decode_b64url_json(segment: str) -> dict:
+async def close_security_http_client() -> None:
+    global _HTTP_CLIENT
+    if _HTTP_CLIENT is not None and not _HTTP_CLIENT.is_closed:
+        await _HTTP_CLIENT.aclose()
+        _HTTP_CLIENT = None
+
+
+def _b64url_decode(segment: str) -> bytes:
     pad = "=" * (-len(segment) % 4)
-    raw = base64.urlsafe_b64decode(segment + pad)
-    return json.loads(raw.decode("utf-8"))
+    return base64.urlsafe_b64decode(segment + pad)
+
+
+def _decode_b64url_json(segment: str) -> dict:
+    return json.loads(_b64url_decode(segment).decode("utf-8"))
+
+
+async def _get_jwks(sb_url: str, force_refresh: bool = False) -> dict[str, dict]:
+    global _JWKS_CACHE, _JWKS_EXPIRES_AT
+    now = time.time()
+    if not force_refresh and _JWKS_CACHE and now < _JWKS_EXPIRES_AT:
+        return _JWKS_CACHE
+
+    async with _get_jwks_lock():
+        now = time.time()
+        if not force_refresh and _JWKS_CACHE and now < _JWKS_EXPIRES_AT:
+            return _JWKS_CACHE
+        try:
+            client = _get_http_client()
+            resp = await client.get(f"{sb_url}/auth/v1/.well-known/jwks.json")
+            if resp.status_code == 200:
+                keys = resp.json().get("keys") or []
+                _JWKS_CACHE = {str(k["kid"]): k for k in keys if k.get("kid")}
+                _JWKS_EXPIRES_AT = time.time() + 6 * 3600
+        except Exception:
+            pass
+    return _JWKS_CACHE
+
+
+def _build_public_key_from_jwk(jwk: dict):
+    kty = (jwk.get("kty") or "").upper()
+    if kty == "EC" and jwk.get("crv") == "P-256":
+        x = int.from_bytes(_b64url_decode(jwk["x"]), "big")
+        y = int.from_bytes(_b64url_decode(jwk["y"]), "big")
+        return ec.EllipticCurvePublicNumbers(x, y, ec.SECP256R1()).public_key()
+    if kty == "RSA":
+        n = int.from_bytes(_b64url_decode(jwk["n"]), "big")
+        e = int.from_bytes(_b64url_decode(jwk["e"]), "big")
+        return rsa.RSAPublicNumbers(e, n).public_key()
+    return None
+
+
+def _verify_jws_locally(token: str, jwk: dict, sb_url: str) -> Optional[str]:
+    """Verify ES256 or RS256 JWS signature + claims locally using cached JWK.
+    Returns user_id on valid match, raises 401 on invalid signature/claims, or None if unsupported key type.
+    """
+    hdr_b64, pay_b64, sig_b64 = token.split(".")
+    header = _decode_b64url_json(hdr_b64)
+    claims = _decode_b64url_json(pay_b64)
+    alg = (header.get("alg") or "").upper()
+    pub_key = _build_public_key_from_jwk(jwk)
+    if pub_key is None:
+        return None
+
+    signing_input = f"{hdr_b64}.{pay_b64}".encode("ascii")
+    raw_sig = _b64url_decode(sig_b64)
+
+    try:
+        if alg == "ES256" and isinstance(pub_key, ec.EllipticCurvePublicKey):
+            if len(raw_sig) != 64:
+                raise InvalidSignature()
+            r = int.from_bytes(raw_sig[:32], "big")
+            s = int.from_bytes(raw_sig[32:], "big")
+            der_sig = asym_utils.encode_dss_signature(r, s)
+            pub_key.verify(der_sig, signing_input, ec.ECDSA(hashes.SHA256()))
+        elif alg == "RS256" and isinstance(pub_key, rsa.RSAPublicKey):
+            pub_key.verify(raw_sig, signing_input, padding.PKCS1v15(), hashes.SHA256())
+        else:
+            return None
+    except InvalidSignature:
+        raise HTTPException(status_code=401, detail="Invalid Supabase JWT signature.")
+
+    now = time.time()
+    nbf = claims.get("nbf")
+    if isinstance(nbf, (int, float)) and nbf > now + 30:
+        raise HTTPException(status_code=401, detail="JWT token not yet valid.")
+
+    iss = claims.get("iss")
+    expected_iss = f"{sb_url}/auth/v1"
+    if iss and str(iss).rstrip("/") != expected_iss:
+        raise HTTPException(status_code=401, detail="Invalid JWT issuer.")
+
+    aud = claims.get("aud")
+    if isinstance(aud, str) and aud != "authenticated":
+        raise HTTPException(status_code=401, detail="Invalid JWT audience.")
+    if isinstance(aud, list) and "authenticated" not in aud:
+        raise HTTPException(status_code=401, detail="Invalid JWT audience.")
+
+    return str(claims.get("sub"))
 
 
 def _precheck_jwt_structure(authorization: str) -> tuple[str, float]:
@@ -128,8 +239,8 @@ def _precheck_jwt_structure(authorization: str) -> tuple[str, float]:
 
 async def verify_supabase_token(authorization: str) -> str:
     """
-    Cryptographically verify a Supabase Bearer JWT via Supabase Auth /auth/v1/user.
-    Never trusts unsigned tokens, client headers, or request-body user_ids.
+    Cryptographically verify a Supabase Bearer JWT locally via cached JWKS (ES256/RS256)
+    with fallback to /auth/v1/user if needed.
     """
     token, token_exp = _precheck_jwt_structure(authorization)
     token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
@@ -141,7 +252,28 @@ async def verify_supabase_token(authorization: str) -> str:
 
     sb_url = (settings.next_public_supabase_url or "").rstrip("/")
     sb_key = settings.next_public_supabase_anon_key or settings.supabase_service_role_key
-    if not sb_url or not sb_key:
+    if not sb_url:
+        raise HTTPException(status_code=503, detail="Auth verification service not configured.")
+
+    header = _decode_b64url_json(token.split(".", 1)[0])
+    kid = header.get("kid")
+    alg = (header.get("alg") or "").upper()
+    if kid and alg in ("ES256", "RS256"):
+        jwks = await _get_jwks(sb_url)
+        jwk = jwks.get(str(kid))
+        if jwk is None:
+            jwks = await _get_jwks(sb_url, force_refresh=True)
+            jwk = jwks.get(str(kid))
+        if jwk is not None:
+            local_uid = _verify_jws_locally(token, jwk, sb_url)
+            if local_uid:
+                if len(_VERIFIED_TOKEN_CACHE) >= _MAX_TOKEN_CACHE:
+                    for old_k in list(_VERIFIED_TOKEN_CACHE.keys())[:1000]:
+                        _VERIFIED_TOKEN_CACHE.pop(old_k, None)
+                _VERIFIED_TOKEN_CACHE[token_hash] = (local_uid, min(token_exp, now + 300.0))
+                return local_uid
+
+    if not sb_key:
         raise HTTPException(status_code=503, detail="Auth verification service not configured.")
 
     try:

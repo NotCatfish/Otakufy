@@ -19,6 +19,11 @@ class Settings(BaseSettings):
     next_public_supabase_anon_key: Optional[str] = None
     supabase_service_role_key: Optional[str] = None
 
+    # Optional Distributed Rate Limiting & Audio CDN
+    upstash_redis_rest_url: Optional[str] = None
+    upstash_redis_rest_token: Optional[str] = None
+    listening_audio_cdn_url: Optional[str] = None
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def parse_cors_origins(cls, v):

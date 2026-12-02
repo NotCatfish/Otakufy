@@ -107,12 +107,23 @@ export async function fetchPracticeMeta({ category = null, level = null, subType
 }
 
 export async function startOrResumePracticeSession({ category, level, subType = null, amount = null }) {
-  const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
-  const res = await fetch('/api/practice/session', {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({ category, level, sub_type: subType, amount }),
-  });
+  const headers = await getAuthHeaders();
+  let res;
+  if (!headers.Authorization) {
+    const params = new URLSearchParams({
+      category: category || 'kanji',
+      level: level || 'N5',
+    });
+    if (subType) params.set('sub_type', subType);
+    if (amount !== null && amount !== undefined) params.set('amount', String(amount));
+    res = await fetch(`/api/practice/demo?${params.toString()}`, { headers });
+  } else {
+    res = await fetch('/api/practice/session', {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ category, level, sub_type: subType, amount }),
+    });
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const err = new Error(data?.detail?.message || data?.detail || `Practice session error (${res.status})`);
