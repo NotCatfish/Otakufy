@@ -19,12 +19,12 @@ A modern, full-stack Japanese learning platform engineered to help students conq
 
 ## $\color{#8B5CF6}{\textsf{\textbf{Table of Contents}}}$
 - [System Architecture](#system-architecture)
+- [Engineering Decisions and Measured Benchmarks](#engineering-decisions)
 - [Tech Stack](#tech-stack)
 - [Core Learning Modules](#core-learning-modules)
 - [14,528 Verified Curriculum Breakdown](#curriculum-breakdown)
 - [Security and Anti-Cheat Architecture](#security-anti-cheat-architecture)
 - [Repository Structure](#repository-structure)
-- [Getting Started and Local Setup](#getting-started-local-setup)
 - [Author and Connect](#author-connect)
 - [License](#license)
 
@@ -50,6 +50,15 @@ flowchart TD
     API -->|"Single-Flight /tmp Cache"| PrivateStore
     API -->|"307 Cached Redirect"| AudioCDN
 ```
+
+---
+
+## <a id="engineering-decisions"></a>$\color{#8B5CF6}{\textsf{\textbf{Engineering Decisions and Measured Benchmarks}}}$
+
+- $\color{#38BDF8}{\textsf{\textbf{Why Decouple API and Private Storage:}}}$ Moving `22` JSON decks (**13.77 MB**) out of `web/public/` into private Supabase Storage (`otakufy-data`) fetched via single-flight locking + `orjson` pre-serialization eliminates full-bank scraping and keeps `SUPABASE_SERVICE_ROLE_KEY` strictly off the frontend.
+- $\color{#38BDF8}{\textsf{\textbf{Why Cacheable GETs and Audio CDN:}}}$ Splitting guest demos onto cacheable `GET` routes (`s-maxage=300`) and offloading `446` MP3s to public CDN storage (`307` redirects) cut live 25-concurrent tail latency by **64x (`11,888 ms` to `184 ms` max)** while keeping signed-in routes strictly `private, no-store` (`BYPASS`).
+- $\color{#38BDF8}{\textsf{\textbf{Why Local JWKS and Connection Pooling:}}}$ Verifying `ES256`/`RS256` JWTs in-memory against cached JWKS keys (`cryptography`) and pooling `httpx.AsyncClient` (`200` max, `50` keep-alive) removes per-request Auth round-trips and redundant TLS handshakes on `user_active_batches` writes.
+- $\color{#38BDF8}{\textsf{\textbf{Empirical Capacity and Honest Bounds:}}}$ Local 4-worker Uvicorn sustained **10,000 / 10,000 HTTP 200 (`0` errors)** at `300` concurrency; live free-tier uncached origin routes cleanly handle **25–50 concurrent users (`0` errors, `1,311–5,769 ms` p50)** before Vercel/Supabase free-tier limits appear at `100` concurrent (`16%` timeouts).
 
 ---
 
@@ -127,34 +136,7 @@ otakufy/
 
 ---
 
-## <a id="getting-started-local-setup"></a>$\color{#8B5CF6}{\textsf{\textbf{Getting Started and Local Setup}}}$
-
-### $\color{#A78BFA}{\textsf{\textbf{Prerequisites}}}$
-- Node.js (v18+) & npm
-- Python 3.12+
-- A [Supabase](https://supabase.com/) project
-
-### $\color{#A78BFA}{\textsf{\textbf{1. Clone and Configure Environment}}}$
-```bash
-git clone https://github.com/NotCatfish/Otakufy.git
-cd otakufy
-cp .env.example .env
-```
-Populate `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `BACKEND_INTERNAL_URL`, `PROXY_SHARED_SECRET`, and `CORS_ORIGINS` in `.env` (and `web/.env.local`).
-
-### $\color{#A78BFA}{\textsf{\textbf{2. Run the FastAPI Backend}}}$
-```bash
-cd api
-pip install -r requirements.txt
-uvicorn src.main:app --reload --port 8000
-```
-
-### $\color{#A78BFA}{\textsf{\textbf{3. Run the Next.js Frontend}}}$
-```bash
-npm install
-npm --workspace=web run dev
-```
-*Open [http://localhost:3000](http://localhost:3000) in your browser.*
+> **Live Platform & Dataset Notice:** Otakufy runs live at [otakufy.vercel.app](https://otakufy.vercel.app/). To protect curated curriculum data against automated scraping, the `22` sharded JSON decks and pre-rendered audio assets are hosted privately on Supabase Storage rather than committed to this public repository.
 
 ---
 
