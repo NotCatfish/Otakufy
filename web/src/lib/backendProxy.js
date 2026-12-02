@@ -59,10 +59,11 @@ export async function forwardToFastApi(request, { params }, servicePrefix, fallb
     const etag = upstream.headers.get('etag');
     if (etag) respHeaders.ETag = etag;
 
-    respHeaders.Vary = upstream.headers.get('vary') || 'Authorization';
     const upstreamCache = upstream.headers.get('cache-control');
     if (isPublicGet && upstreamCache) {
       respHeaders['Cache-Control'] = upstreamCache;
+      respHeaders['CDN-Cache-Control'] = upstreamCache;
+      respHeaders['Vercel-CDN-Cache-Control'] = upstreamCache;
     } else {
       respHeaders['Cache-Control'] = 'private, no-store';
     }
