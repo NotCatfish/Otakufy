@@ -1,4 +1,5 @@
 from pathlib import Path
+import tempfile
 from typing import Optional
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -33,7 +34,7 @@ class Settings(BaseSettings):
 
     # File Upload Security Settings
     max_file_size: int = 2 * 1024 * 1024  # Strict 2MB Limit
-    upload_dir: Path = Path(__file__).resolve().parents[3] / "secure_uploads"
+    upload_dir: Path = Path(tempfile.gettempdir()) / "otakufy_uploads"
     allowed_signatures: dict[bytes, str] = {
         b"\xFF\xD8\xFF": "jpg",
         b"\x89PNG\x0D\x0A\x1A\x0A": "png",
