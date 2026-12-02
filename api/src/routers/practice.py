@@ -10,7 +10,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 
 from src.config.security import get_optional_verified_user, verify_supabase_user
 from src.services.batch_store import BaseBatchStore, get_batch_store
-from src.services.data_loader import read_data_json
+from src.services.data_loader import read_data_json, warm_data_files
 
 router = APIRouter(prefix="/practice", tags=["practice"])
 
@@ -203,6 +203,13 @@ async def get_practice_meta(
             "full_count": full_count,
             "demo_count": demo_count,
         }
+
+    warm_files = ["demo_bank.json", "listening_questions.json"] + [
+        f"decks/{c}_{l}.json"
+        for c in ("kanji", "vocabulary", "grammar", "comprehension")
+        for l in ("N5", "N4", "N3", "N2", "N1")
+    ]
+    warm_data_files(warm_files)
 
     counts: dict[str, int] = {}
     full_counts: dict[str, int] = {}
