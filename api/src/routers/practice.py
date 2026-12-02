@@ -10,6 +10,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 
 from src.config.security import get_optional_verified_user, verify_supabase_user
 from src.services.batch_store import BaseBatchStore, get_batch_store
+from src.services.data_loader import read_data_json
 
 router = APIRouter(prefix="/practice", tags=["practice"])
 
@@ -73,19 +74,17 @@ def _normalize_level(level: Optional[str]) -> str:
 def _load_demo_bank() -> dict:
     global _DEMO_BANK_CACHE
     if _DEMO_BANK_CACHE is None:
-        if DEMO_BANK_PATH.exists():
-            _DEMO_BANK_CACHE = json.loads(DEMO_BANK_PATH.read_text(encoding="utf-8"))
+        data = read_data_json("demo_bank.json")
+        if data is not None:
+            _DEMO_BANK_CACHE = data
         else:
             _DEMO_BANK_CACHE = {"demo_limit": GUEST_DEMO_LIMIT, "practice": {}, "demo_exams": {}}
     return _DEMO_BANK_CACHE
 
 
-def _load_json_cached(key: str, path: Path) -> list[dict]:
+def _load_json_cached(key: str, rel_path: str) -> list[dict]:
     if key not in _DECK_CACHE:
-        if path.exists():
-            _DECK_CACHE[key] = json.loads(path.read_text(encoding="utf-8"))
-        else:
-            _DECK_CACHE[key] = []
+        _DECK_CACHE[key] = read_data_json(rel_path, default=[]) or []
     return _DECK_CACHE[key]
 
 
@@ -101,7 +100,7 @@ def _load_practice_pool(category: str, level: str, sub_type: Optional[str] = Non
         return items
 
     if cat == "listening":
-        all_rows = _load_json_cached("listening_all", LISTENING_PATH)
+        all_rows = _load_json_cached("listening_all", "listening_questions.json")
         if lvl not in ("Random", "Global"):
             items = [r for r in all_rows if r.get("jlpt_level") == lvl]
         else:
@@ -109,7 +108,7 @@ def _load_practice_pool(category: str, level: str, sub_type: Optional[str] = Non
     else:
         items = []
         for l_code in levels_to_load:
-            rows = _load_json_cached(f"{cat}_{l_code}", DECKS_DIR / f"{cat}_{l_code}.json")
+            rows = _load_json_cached(f"{cat}_{l_code}", f"decks/{cat}_{l_code}.json")
             items.extend(rows)
 
     if sub_type and sub_type.lower() not in ("random", "all"):

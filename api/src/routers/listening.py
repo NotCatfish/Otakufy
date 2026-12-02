@@ -30,6 +30,7 @@ DEMO_BANK_PATH = API_ROOT / "data" / "demo_bank.json"
 import json as _json
 from fastapi import Depends
 from src.config.security import get_optional_verified_user
+from src.services.data_loader import read_data_json
 
 _DEMO_BANK: Optional[dict] = None
 _ALLOWED_DEMO_LISTENING_IDS: Optional[set] = None
@@ -38,8 +39,9 @@ _ALLOWED_DEMO_LISTENING_IDS: Optional[set] = None
 def _load_demo_bank() -> tuple[dict, set]:
     global _DEMO_BANK, _ALLOWED_DEMO_LISTENING_IDS
     if _DEMO_BANK is None:
-        if DEMO_BANK_PATH.exists():
-            _DEMO_BANK = _json.loads(DEMO_BANK_PATH.read_text(encoding="utf-8"))
+        data = read_data_json("demo_bank.json")
+        if data is not None:
+            _DEMO_BANK = data
         else:
             _DEMO_BANK = {"demo_limit": 30, "practice": {}, "demo_exams": {}, "allowed_demo_listening_ids": []}
         _ALLOWED_DEMO_LISTENING_IDS = set(str(x) for x in (_DEMO_BANK.get("allowed_demo_listening_ids") or []))
@@ -74,12 +76,12 @@ VOICE_MAP = {
 def _load_questions() -> list[dict]:
     global _QUESTIONS_CACHE, _QUESTIONS_BY_ID
     if _QUESTIONS_CACHE is None:
-        if not DATA_PATH.exists():
+        rows = read_data_json("listening_questions.json")
+        if rows is None:
             _QUESTIONS_CACHE = []
             _QUESTIONS_BY_ID = {}
         else:
-            with open(DATA_PATH, "r", encoding="utf-8") as f:
-                _QUESTIONS_CACHE = json.load(f)
+            _QUESTIONS_CACHE = rows
             _QUESTIONS_BY_ID = {q["id"]: q for q in _QUESTIONS_CACHE}
     return _QUESTIONS_CACHE
 

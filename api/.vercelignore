@@ -1,0 +1,9 @@
+.cache
+.pytest_cache
+tests
+__pycache__
+*.pyc
+.env
+.env.*
+Dockerfile
+.dockerignore

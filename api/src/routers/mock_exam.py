@@ -10,6 +10,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 
 from src.config.security import get_optional_verified_user, verify_supabase_user
 from src.services.batch_store import BaseBatchStore, get_batch_store
+from src.services.data_loader import read_data_json
 
 router = APIRouter(prefix="/mock-exam", tags=["mock-exam"])
 
@@ -25,8 +26,9 @@ _DEMO_BANK_CACHE: Optional[dict] = None
 def _load_demo_exams() -> dict:
     global _DEMO_BANK_CACHE
     if _DEMO_BANK_CACHE is None:
-        if DEMO_BANK_PATH.exists():
-            _DEMO_BANK_CACHE = json.loads(DEMO_BANK_PATH.read_text(encoding="utf-8"))
+        data = read_data_json("demo_bank.json")
+        if data is not None:
+            _DEMO_BANK_CACHE = data
         else:
             _DEMO_BANK_CACHE = {"demo_exams": {}}
     return _DEMO_BANK_CACHE.get("demo_exams") or {}
@@ -46,22 +48,21 @@ EXAM_CONFIG = {
 
 def _load_file(filename: str) -> list[dict]:
     if filename not in _DATA_CACHE:
-        api_direct = API_DATA_DIR / filename
-        pipeline_path = JSON_DIR / filename
-        if api_direct.exists():
-            with open(api_direct, "r", encoding="utf-8") as f:
-                rows = json.load(f)
-        elif pipeline_path.exists():
-            with open(pipeline_path, "r", encoding="utf-8") as f:
-                rows = json.load(f)
+        direct_rows = read_data_json(filename)
+        if direct_rows is not None:
+            rows = direct_rows
         else:
-            deck_prefix = filename.replace("_questions.json", "")
-            rows = []
-            for lvl in ("N5", "N4", "N3", "N2", "N1"):
-                shard = API_DATA_DIR / "decks" / f"{deck_prefix}_{lvl}.json"
-                if shard.exists():
-                    with open(shard, "r", encoding="utf-8") as f:
-                        rows.extend(json.load(f))
+            pipeline_path = JSON_DIR / filename
+            if pipeline_path.exists():
+                with open(pipeline_path, "r", encoding="utf-8") as f:
+                    rows = json.load(f)
+            else:
+                deck_prefix = filename.replace("_questions.json", "")
+                rows = []
+                for lvl in ("N5", "N4", "N3", "N2", "N1"):
+                    shard_rows = read_data_json(f"decks/{deck_prefix}_{lvl}.json")
+                    if shard_rows:
+                        rows.extend(shard_rows)
         _DATA_CACHE[filename] = rows
 
         by_level: dict[str, list[dict]] = {}
