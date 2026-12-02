@@ -1,0 +1,357 @@
+import hashlib
+import json
+import random
+import uuid
+from pathlib import Path
+from typing import Optional
+
+from datetime import datetime, timezone
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
+
+from src.config.security import get_optional_verified_user, verify_supabase_user
+from src.services.batch_store import BaseBatchStore, get_batch_store
+
+router = APIRouter(prefix="/mock-exam", tags=["mock-exam"])
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+API_ROOT = Path(__file__).resolve().parents[2]
+JSON_DIR = REPO_ROOT / "data_pipeline" / "json"
+API_DATA_DIR = API_ROOT / "data"
+DEMO_BANK_PATH = API_DATA_DIR / "demo_bank.json"
+
+_DEMO_BANK_CACHE: Optional[dict] = None
+
+
+def _load_demo_exams() -> dict:
+    global _DEMO_BANK_CACHE
+    if _DEMO_BANK_CACHE is None:
+        if DEMO_BANK_PATH.exists():
+            _DEMO_BANK_CACHE = json.loads(DEMO_BANK_PATH.read_text(encoding="utf-8"))
+        else:
+            _DEMO_BANK_CACHE = {"demo_exams": {}}
+    return _DEMO_BANK_CACHE.get("demo_exams") or {}
+
+_DATA_CACHE: dict[str, list[dict]] = {}
+_INDEX_CACHE: dict[str, dict] = {}
+
+EXAM_CONFIG = {
+    "N1": {"part1_min": 110, "part2_min": 55, "break_min": 20, "pass_total": 100, "mode": "3sec", "lang_min": 19, "read_min": 19, "listen_min": 19, "include_writing": False},
+    "N2": {"part1_min": 105, "part2_min": 50, "break_min": 20, "pass_total": 90,  "mode": "3sec", "lang_min": 19, "read_min": 19, "listen_min": 19, "include_writing": False},
+    "N3": {"part1_min": 100, "part2_min": 40, "break_min": 15, "pass_total": 95,  "mode": "3sec", "lang_min": 19, "read_min": 19, "listen_min": 19, "include_writing": True},
+    "N4": {"part1_min": 80,  "part2_min": 35, "break_min": 15, "pass_total": 90,  "mode": "2sec", "lang_read_min": 38, "listen_min": 19, "include_writing": True},
+    "N5": {"part1_min": 70,  "part2_min": 30, "break_min": 15, "pass_total": 80,  "mode": "2sec", "lang_read_min": 38, "listen_min": 19, "include_writing": True},
+    "Random": {"part1_min": 90, "part2_min": 40, "break_min": 15, "pass_total": 95, "mode": "3sec", "lang_min": 19, "read_min": 19, "listen_min": 19, "include_writing": True},
+}
+
+
+def _load_file(filename: str) -> list[dict]:
+    if filename not in _DATA_CACHE:
+        api_direct = API_DATA_DIR / filename
+        pipeline_path = JSON_DIR / filename
+        if api_direct.exists():
+            with open(api_direct, "r", encoding="utf-8") as f:
+                rows = json.load(f)
+        elif pipeline_path.exists():
+            with open(pipeline_path, "r", encoding="utf-8") as f:
+                rows = json.load(f)
+        else:
+            deck_prefix = filename.replace("_questions.json", "")
+            rows = []
+            for lvl in ("N5", "N4", "N3", "N2", "N1"):
+                shard = API_DATA_DIR / "decks" / f"{deck_prefix}_{lvl}.json"
+                if shard.exists():
+                    with open(shard, "r", encoding="utf-8") as f:
+                        rows.extend(json.load(f))
+        _DATA_CACHE[filename] = rows
+
+        by_level: dict[str, list[dict]] = {}
+        by_qtype: dict[str, list[dict]] = {}
+        by_level_qtype: dict[tuple[str, str], list[dict]] = {}
+        by_id: dict[str, dict] = {}
+        for r in rows:
+            qid = r.get("id")
+            if qid:
+                by_id[qid] = r
+            rlvl = r.get("jlpt_level") or ""
+            rqtype = r.get("question_type") or ""
+            by_level.setdefault(rlvl, []).append(r)
+            by_qtype.setdefault(rqtype, []).append(r)
+            by_level_qtype.setdefault((rlvl, rqtype), []).append(r)
+
+        _INDEX_CACHE[filename] = {
+            "all": rows,
+            "by_level": by_level,
+            "by_qtype": by_qtype,
+            "by_level_qtype": by_level_qtype,
+            "by_id": by_id,
+        }
+    return _DATA_CACHE[filename]
+
+
+def _get_index(filename: str) -> dict:
+    if filename not in _INDEX_CACHE:
+        _load_file(filename)
+    return _INDEX_CACHE[filename]
+
+
+def _get_pool(filename: str, level: str, qtype: Optional[str] = None) -> list[dict]:
+    idx = _get_index(filename)
+    if level == "Random":
+        return idx["all"] if qtype is None else idx["by_qtype"].get(qtype, [])
+    if qtype is None:
+        return idx["by_level"].get(level, [])
+    return idx["by_level_qtype"].get((level, qtype), [])
+
+
+def _sample(items: list[dict], k: int) -> list[dict]:
+    if len(items) <= k:
+        copy = list(items)
+        random.shuffle(copy)
+        return copy
+    return random.sample(items, k)
+
+
+def _format_mcq(row: dict, section: str) -> dict:
+    opts = row.get("options") or []
+    if isinstance(opts, str):
+        opts = json.loads(opts)
+    shuffled_opts = list(opts)
+    random.shuffle(shuffled_opts)
+    return {
+        "id": row["id"],
+        "section": section,
+        "question_type": row.get("question_type"),
+        "jlpt_level": row.get("jlpt_level"),
+        "target_word": row.get("target_word"),
+        "question_text": row.get("question_text"),
+        "options": shuffled_opts,
+        "correct_answer": row.get("correct_answer"),
+    }
+
+
+def _build_exam_payload(lvl: str, exam_mode: str = "flexible") -> dict:
+    cfg = EXAM_CONFIG[lvl]
+
+    # Part 1: Written (Vocabulary -> Grammar -> Reading Comprehension) using O(1) pre-indexed buckets
+    part1_vocab = []
+    vocab_targets = [("kanji_reading", 6), ("paraphrase", 6), ("usage", 6)]
+    if cfg["include_writing"]:
+        vocab_targets.insert(1, ("kanji_writing", 6))
+    for qtype, count in vocab_targets:
+        pool = _get_pool("vocabulary_questions.json", lvl, qtype)
+        part1_vocab.extend(_format_mcq(r, "vocabulary") for r in _sample(pool, count))
+
+    part1_grammar = []
+    grammar_fitb_count = 17 if lvl in ("N1", "N2") else 10
+    for qtype, count in [("fill_in_the_blank", grammar_fitb_count), ("scramble", 5)]:
+        pool = _get_pool("grammar_questions.json", lvl, qtype)
+        part1_grammar.extend(_format_mcq(r, "grammar") for r in _sample(pool, count))
+
+    part1_reading = []
+    reading_passage_count = 6 if lvl in ("N1", "N2") else 4
+    sampled_passages = _sample(_get_pool("comprehension_questions.json", lvl), reading_passage_count)
+    for row in sampled_passages:
+        sub_q = row.get("options") or {}
+        sub_a = row.get("correct_answer") or {}
+        if isinstance(sub_q, str):
+            sub_q = json.loads(sub_q)
+        if isinstance(sub_a, str):
+            sub_a = json.loads(sub_a)
+        for key in sub_q:
+            q_obj = sub_q[key]
+            opts = list(q_obj.get("options") or [])
+            random.shuffle(opts)
+            part1_reading.append({
+                "id": f"{row['id']}_{key}",
+                "passage_id": row["id"],
+                "section": "reading",
+                "question_type": "comprehension",
+                "jlpt_level": row.get("jlpt_level"),
+                "title": row.get("target_word"),
+                "passage": row.get("question_text"),
+                "question_text": q_obj.get("text"),
+                "options": opts,
+                "correct_answer": sub_a.get(key),
+            })
+
+    # Part 2: Listening (ordered by official JLPT Mondai sequence & counts)
+    listening_targets_by_level = {
+        "N1": [("task_comprehension", 6), ("key_point", 7), ("outline", 6), ("quick_response", 14), ("integrated", 4)],
+        "N2": [("task_comprehension", 5), ("key_point", 6), ("outline", 5), ("quick_response", 12), ("integrated", 4)],
+        "N3": [("task_comprehension", 6), ("key_point", 6), ("outline", 3), ("utterance", 4), ("quick_response", 9)],
+        "N4": [("task_comprehension", 8), ("key_point", 7), ("utterance", 5), ("quick_response", 8)],
+        "N5": [("task_comprehension", 7), ("key_point", 6), ("utterance", 5), ("quick_response", 6)],
+        "Random": [("task_comprehension", 5), ("key_point", 6), ("outline", 5), ("utterance", 3), ("quick_response", 10), ("integrated", 3)],
+    }
+    sampled_listen = []
+    for qtype, count in listening_targets_by_level.get(lvl, listening_targets_by_level["N5"]):
+        pool = _get_pool("listening_questions.json", lvl, qtype)
+        sampled_listen.extend(_sample(pool, count))
+    part2_listening = []
+    for row in sampled_listen:
+        opts = list(row.get("options") or [])
+        if not row.get("hide_options_until_reveal"):
+            random.shuffle(opts)
+        part2_listening.append({
+            "id": row["id"],
+            "section": "listening",
+            "question_type": row.get("question_type"),
+            "jlpt_level": row.get("jlpt_level"),
+            "options": opts,
+            "correct_answer": row.get("answer"),
+            "hide_options_until_reveal": bool(row.get("hide_options_until_reveal")),
+            "audio_url": f"/api/listening/audio/{row['id']}",
+        })
+
+    exam_id = str(uuid.uuid4())
+    p1_questions = part1_vocab + part1_grammar + part1_reading
+    hash_input = exam_id + ":" + ",".join(q["id"] for q in p1_questions + part2_listening)
+    exam_hash = hashlib.sha256(hash_input.encode("utf-8")).hexdigest()[:16]
+
+    return {
+        "exam_id": exam_id,
+        "exam_hash": exam_hash,
+        "level": lvl,
+        "exam_mode": exam_mode,
+        "config": cfg,
+        "part1": {
+            "title": "Part 1: Written (Language Knowledge & Reading)",
+            "time_limit_seconds": cfg["part1_min"] * 60,
+            "questions": p1_questions,
+        },
+        "part2": {
+            "title": "Part 2: Listening Comprehension",
+            "time_limit_seconds": cfg["part2_min"] * 60,
+            "questions": part2_listening,
+        },
+    }
+
+
+@router.get("/generate")
+async def generate_mock_exam(
+    level: Optional[str] = Query(default="N5"),
+    mode: Optional[str] = Query(default="flexible"),
+    user_id: Optional[str] = Depends(get_optional_verified_user),
+    store: BaseBatchStore = Depends(get_batch_store),
+):
+    lvl = level if level in EXAM_CONFIG else "N5"
+    exam_mode = "strict" if (mode or "").lower() == "strict" else "flexible"
+
+    if user_id is None:
+        demo_exams = _load_demo_exams()
+        demo_payload = demo_exams.get(f"{lvl}_{exam_mode}")
+        if not demo_payload:
+            raise HTTPException(status_code=404, detail=f"Demo mock exam not found for {lvl} ({exam_mode}).")
+        return {
+            **demo_payload,
+            "mode": "guest_demo",
+            "exam_mode": exam_mode,
+        }
+
+    mode_key = f"mock_exam:{lvl}:{exam_mode}"
+    existing = await store.get_batch(user_id, mode_key)
+    if existing:
+        meta = existing.get("metadata") or {}
+        if not meta.get("completed", False) and meta.get("exam_payload"):
+            return {
+                **meta["exam_payload"],
+                "mode": "signed_in_sticky",
+                "resumed": True,
+                "part1_submitted": bool(meta.get("part1_submitted", False)),
+                "part2_submitted": bool(meta.get("part2_submitted", False)),
+            }
+
+    payload = _build_exam_payload(lvl, exam_mode)
+    p1_ids = [str(q["id"]) for q in payload["part1"]["questions"]]
+    p2_ids = [str(q["id"]) for q in payload["part2"]["questions"]]
+    all_ids = p1_ids + p2_ids
+    prior_seen = list(existing.get("seen_ids") or []) if existing else []
+    now_iso = datetime.now(timezone.utc).isoformat()
+
+    await store.upsert_batch(
+        user_id=user_id,
+        mode_key=mode_key,
+        active_ids=all_ids,
+        seen_ids=prior_seen,
+        batch_issued_at=now_iso,
+        metadata={
+            "completed": False,
+            "part1_submitted": False,
+            "part2_submitted": False,
+            "exam_payload": payload,
+        },
+    )
+    return {
+        **payload,
+        "mode": "signed_in_sticky",
+        "resumed": False,
+        "part1_submitted": False,
+        "part2_submitted": False,
+    }
+
+
+@router.post("/submit-part")
+async def submit_mock_exam_part(
+    payload: dict = Body(...),
+    user_id: str = Depends(verify_supabase_user),
+    store: BaseBatchStore = Depends(get_batch_store),
+):
+    lvl = payload.get("level") if payload.get("level") in EXAM_CONFIG else "N5"
+    exam_mode = "strict" if (payload.get("mode") or "").lower() == "strict" else "flexible"
+    part = payload.get("part")
+    if part not in (1, 2, "1", "2", "both"):
+        raise HTTPException(status_code=400, detail="part must be 1, 2, or 'both'.")
+
+    mode_key = f"mock_exam:{lvl}:{exam_mode}"
+    existing = await store.get_batch(user_id, mode_key)
+    if not existing:
+        raise HTTPException(status_code=404, detail="No active mock exam found to submit.")
+
+    meta = dict(existing.get("metadata") or {})
+    if part in (1, "1", "both"):
+        meta["part1_submitted"] = True
+    if part in (2, "2", "both"):
+        meta["part2_submitted"] = True
+
+    completed = bool(meta.get("part1_submitted") and meta.get("part2_submitted"))
+    meta["completed"] = completed
+
+    active_ids = list(existing.get("active_ids") or [])
+    seen_ids = list(existing.get("seen_ids") or [])
+    if completed:
+        seen_ids = list(dict.fromkeys([str(x) for x in seen_ids] + [str(x) for x in active_ids]))
+        active_ids = []
+        meta.pop("exam_payload", None)
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    await store.upsert_batch(
+        user_id=user_id,
+        mode_key=mode_key,
+        active_ids=active_ids,
+        seen_ids=seen_ids,
+        batch_issued_at=now_iso,
+        metadata=meta,
+    )
+    return {
+        "mode_key": mode_key,
+        "part1_submitted": bool(meta.get("part1_submitted")),
+        "part2_submitted": bool(meta.get("part2_submitted")),
+        "completed": completed,
+    }
+
+
+@router.post("/review-details")
+async def get_mock_review_details(payload: dict = Body(...)):
+    q_ids = payload.get("question_ids") or []
+    if not q_ids:
+        return {}
+    by_id = _get_index("listening_questions.json")["by_id"]
+    details = {}
+    for qid in q_ids:
+        row = by_id.get(qid)
+        if row:
+            details[qid] = {
+                "dialogue": row.get("dialogue") or [],
+                "explanation": row.get("explanation"),
+            }
+    return details

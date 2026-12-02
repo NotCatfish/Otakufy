@@ -1,0 +1,213 @@
+:root {
+  /* ===== Sakura Shiro: Cherry Blossom Light Mode ===== */
+  --theme-color: #D94676;
+  --theme-rgb: 217, 70, 118;
+  --background: #FFF5F7;
+  --foreground: #26161C;
+  --foreground-rgb: 38, 22, 28;
+
+  /* Japanese Seasons Palette */
+  --color-sakura: var(--theme-color);
+  --color-sakura-dark: var(--theme-color);
+  --color-spring: #D94676;
+  --color-summer: #0EA5E9;
+  --color-summer-dark: #0369A1;
+  --color-monsoon: #10B981;
+  --color-autumn: #F59E0B;
+  --color-autumn-dark: #B83660;
+  --color-winter: #8B5CF6;
+  --color-winter-dark: #6D28D9;
+
+  --color-red-500: #ef4444;
+  --color-green-500: #22c55e;
+  --color-yellow-500: #eab308;
+
+  /* Glassmorphism & Semantic Tokens */
+  --card-bg: #FFFFFF;
+  --card-border: rgba(var(--theme-rgb), 0.35);
+  --card-shadow: 0 16px 40px rgba(var(--theme-rgb), 0.2);
+  --card-blur: blur(12px);
+  --hover-bg: rgba(var(--theme-rgb), 0.12);
+  --hover-border: rgba(var(--theme-rgb), 0.6);
+  --ring-track: rgba(var(--theme-rgb), 0.2);
+  --ring-fill: url(#ring-gradient);
+  --badge-streak-bg: rgba(var(--theme-rgb), 0.12);
+  --badge-streak-border: rgba(var(--theme-rgb), 0.35);
+  --badge-streak-text: var(--theme-color);
+  --badge-xp-bg: rgba(var(--theme-rgb), 0.12);
+  --badge-xp-border: rgba(var(--theme-rgb), 0.35);
+  --badge-xp-text: var(--theme-color);
+  --xp-pill-border: rgba(var(--theme-rgb), 0.35);
+  --muted-text: rgba(var(--foreground-rgb), 0.65);
+  --label-text: var(--theme-color);
+  --divider: rgba(var(--theme-rgb), 0.25);
+  --scrollbar-thumb: rgba(var(--theme-rgb), 0.4);
+  --scrollbar-thumb-hover: rgba(var(--theme-rgb), 0.6);
+  --surface: rgba(var(--theme-rgb), 0.25);
+  --surface-hover: rgba(var(--theme-rgb), 0.35);
+  --strong-border: rgba(var(--theme-rgb), 0.3);
+  --error-surface: rgba(255, 245, 247, 0.8);
+  --input-bg: #FFFFFF;
+  --radius: 0.5rem;
+
+  -webkit-font-smoothing: auto;
+  -moz-osx-font-smoothing: auto;
+}
+
+:root.theme-early-summer {
+  --theme-color: #0EA5E9;
+  --theme-rgb: 14, 165, 233;
+  --background: #F0F9FF;
+  --foreground: #082f49;
+  --foreground-rgb: 8, 47, 73;
+  --error-surface: rgba(240, 249, 255, 0.8);
+}
+
+:root.theme-late-summer {
+  --theme-color: #10B981;
+  --theme-rgb: 16, 185, 129;
+  --background: #F0FDF4;
+  --foreground: #064e3b;
+  --foreground-rgb: 6, 78, 59;
+  --error-surface: rgba(236, 253, 245, 0.8);
+}
+
+:root.theme-autumn {
+  --theme-color: #F59E0B;
+  --theme-rgb: 245, 158, 11;
+  --background: #FFFBEB;
+  --foreground: #451a03;
+  --foreground-rgb: 69, 26, 3;
+  --error-surface: rgba(255, 251, 235, 0.8);
+}
+
+:root.theme-winter {
+  --theme-color: #8B5CF6;
+  --theme-rgb: 139, 92, 246;
+  --background: #F5F3FF;
+  --foreground: #2e1065;
+  --foreground-rgb: 46, 16, 101;
+  --error-surface: rgba(245, 243, 255, 0.8);
+}
+
+:root.dark {
+  --background: #000000;
+  --foreground: #FAFBFC;
+  --foreground-rgb: 250, 251, 252;
+
+  --card-bg: rgba(10, 10, 10, 0.6);
+  --card-border: rgba(255, 255, 255, 0.05);
+  --hover-bg: rgba(25, 25, 25, 0.7);
+  --hover-border: rgba(255, 255, 255, 0.12);
+  --ring-track: #111111;
+  --ring-fill: url(#ring-gradient);
+  --badge-streak-bg: rgba(var(--theme-rgb), 0.12);
+  --badge-streak-border: rgba(var(--theme-rgb), 0.28);
+  --badge-streak-text: var(--theme-color);
+  --badge-xp-bg: rgba(var(--theme-rgb), 0.12);
+  --badge-xp-border: rgba(var(--theme-rgb), 0.28);
+  --badge-xp-text: var(--theme-color);
+  --xp-pill-border: rgba(var(--theme-rgb), 0.28);
+  --muted-text: rgba(var(--foreground-rgb), 0.65);
+  --label-text: rgba(var(--foreground-rgb), 0.5);
+  --divider: rgba(var(--foreground-rgb), 0.15);
+  --scrollbar-thumb: rgba(255, 255, 255, 0.15);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.3);
+  --surface: #1E1E1E;
+  --surface-hover: #252526;
+  --strong-border: #454545;
+  --error-surface: #121212;
+  --input-bg: #1E1E1E;
+
+  --color-sakura: #ffb7c5;
+  --color-sakura-dark: #e88299;
+  --color-spring: #f472b6;
+  --color-summer: #22d3ee;
+  --color-summer-dark: #0891b2;
+  --color-monsoon: #10b981;
+  --color-autumn: #fb923c;
+  --color-autumn-dark: #ea580c;
+  --color-winter: #818cf8;
+  --color-winter-dark: #4f46e5;
+
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+:root.dark.theme-spring {
+  --theme-color: #f472b6;
+  --theme-rgb: 244, 114, 182;
+  --foreground: #fdf2f8;
+  --foreground-rgb: 253, 242, 248;
+}
+
+:root.dark.theme-early-summer {
+  --theme-color: #38bdf8;
+  --theme-rgb: 56, 189, 248;
+  --foreground: #f0f9ff;
+  --foreground-rgb: 240, 249, 255;
+}
+
+:root.dark.theme-late-summer {
+  --theme-color: #fbbf24;
+  --theme-rgb: 251, 191, 36;
+  --foreground: #fffbeb;
+  --foreground-rgb: 255, 251, 235;
+}
+
+:root.dark.theme-autumn {
+  --theme-color: #f97316;
+  --theme-rgb: 249, 115, 22;
+  --foreground: #fff7ed;
+  --foreground-rgb: 255, 247, 237;
+}
+
+:root.dark.theme-winter {
+  --theme-color: #bae6fd;
+  --theme-rgb: 186, 230, 253;
+  --foreground: #f0fdfa;
+  --foreground-rgb: 240, 253, 250;
+}
+
+@theme {
+  --font-serif: "Yu Mincho", "YuMincho", "MS Mincho", var(--font-noto-serif), ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
+  --font-sans: "Yu Gothic", "YuGothic", "MS Gothic", var(--font-noto-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+
+  --color-dashboard-bg: #000000;
+  --color-dashboard-surface: #111111;
+  --color-dashboard-surface-hover: #161616;
+  --color-dashboard-border: #232323;
+
+  --color-white: var(--foreground);
+  --color-black: var(--background);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-sakura: var(--color-sakura);
+  --color-sakura-dark: var(--color-sakura-dark);
+
+  --color-spring: var(--color-spring);
+  --color-summer: var(--color-summer);
+  --color-summer-dark: var(--color-summer-dark);
+  --color-monsoon: var(--color-monsoon);
+  --color-autumn: var(--color-autumn);
+  --color-autumn-dark: var(--color-autumn-dark);
+  --color-winter: var(--color-winter);
+  --color-winter-dark: var(--color-winter-dark);
+
+  --color-red-500: var(--color-red-500);
+  --color-green-500: var(--color-green-500);
+  --color-yellow-500: var(--color-yellow-500);
+
+  --animate-fade-in: fade-in 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  --animate-slide-up: slide-up 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  --animate-flip: flip-tile 0.6s ease-in-out forwards;
+  --animate-flowing-light: flowing-light 3s ease infinite;
+  --animate-logo-shimmer: logo-shimmer 4s ease infinite;
+  --animate-scale-up-fast: scale-up-fast 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  --animate-blur-reveal: blur-reveal 1.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  --animate-blur-hide: blur-hide 2.0s ease-in-out forwards;
+  --animate-gentle-fade-up: gentle-fade-up 1.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  --animate-gentle-fade-down: gentle-fade-down 2.0s ease-in-out forwards;
+  --animate-expand-line: expand-line 1.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
