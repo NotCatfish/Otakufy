@@ -2,18 +2,18 @@
 
 **[Click here to visit the live site](https://otakufy.vercel.app/)**
 
-A modern, full-stack Japanese learning platform engineered to help students conquer the **JLPT (N5 through N1)**. Built with **Next.js 16, React 19, Tailwind CSS v4, and Supabase (PostgreSQL)**, Otakufy features an intelligent Spaced Repetition System (SRS), dynamic furigana masking, gamified XP progression, competitive leaderboards, and enterprise-grade anti-cheat security.
+A modern, full-stack Japanese learning platform engineered to help students conquer the **JLPT (N5 through N1)**. Built with **Next.js 16, React 19, Tailwind CSS v4, Python FastAPI, and Supabase (PostgreSQL, Auth, Storage)**, Otakufy features an adaptive Spaced Repetition System (SRS), Listening comprehension with pre-rendered CDN audio, full-length JLPT Mock Exams, dynamic furigana masking, and defense-in-depth anti-scraping security.
 
 ---
 
 ## $\color{#F59E0B}{\text{Key Highlights and Engineering Wins}}$
 
-- **$\color{#38BDF8}\text{14,082 Verified JLPT Question Bank:}$** 100% audited and solvability-verified N5–N1 database across Vocabulary, Kanji, Grammar, and Reading Comprehension with zero unsolvable cards.
-- **$\color{#38BDF8}\text{Custom Spaced Repetition Engine (SRS):}$** Calculates review intervals based on user recall accuracy with automatic `sessionStorage` and IndexedDB recovery.
-- **$\color{#38BDF8}\text{Dynamic Furigana Masking:}$** Enforces strict JLPT pedagogical standards by dynamically hiding ruby text (`{}`) during active testing and restoring it during reviews without leaking hints.
-- **$\color{#38BDF8}\text{30/30 Security Hardening Suite:}$** Enterprise-level security including **16/16 tables with PostgreSQL Row Level Security (RLS)**, DOMPurify HTML/SVG injection sanitization, IDOR guards, and anti-cheat database triggers (`award_quiz_xp` cooldowns).
-- **$\color{#38BDF8}\text{Official Textbook Typography:}$** Styled with a solid `#0a0a0a` matte aesthetic and official Japanese Ministry of Education textbook typography (`Noto Serif JP`, `Noto Sans JP`).
-- **$\color{#38BDF8}\text{Desktop-First and Fully Responsive:}$** Engineered desktop-first with seamless responsiveness across mobile and tablet viewports.
+- **$\color{#38BDF8}\text{14,528 Verified JLPT Question Bank:}$** Audited N5–N1 curriculum spanning Kanji (**5,910**), Vocabulary (**4,998**), Grammar (**1,995**), Reading Comprehension (**1,179**), and Listening (**446**).
+- **$\color{#38BDF8}\text{Edge-Cached Dual-Service Architecture:}$** Decoupled Next.js 16 frontend (`otakufy.vercel.app`) and Python 3.12 FastAPI backend (`otakufy-api.vercel.app`) achieving **64x faster live tail latency (`11,888 ms` to `184 ms` max across 25 concurrent requests)** and **24–97 ms** warm Edge CDN responses.
+- **$\color{#38BDF8}\text{Pre-Rendered Listening Audio CDN:}$** All **446** multi-speaker Japanese listening dialogues (`ja-JP-NanamiNeural`, `ja-JP-KeitaNeural`) are pre-rendered and served via Edge-cached `307` redirects from Supabase public CDN storage.
+- **$\color{#38BDF8}\text{Guest Demo + Signed-In Sticky Rolling Batches:}$** Deterministic **30-card** guest demos per module and **2** fixed mock exams per level, unlocking sticky rolling **100-card** progress batches (`user_active_batches`) for authenticated learners.
+- **$\color{#38BDF8}\text{Zero-Roundtrip Auth & 16/16 RLS Security:}$** Local `ES256`/`RS256` JWKS JWT verification, **16/16 PostgreSQL tables with Row-Level Security (RLS)**, fail-closed proxy secret validation, `2.5s/card` pace enforcement, and clickwrap consent (`v2026.12`).
+- **$\color{#38BDF8}\text{Dynamic Furigana Masking & SRS:}$** `kuroshiro` + **12** Kuromoji dictionaries (**~18.8 MB**) hide ruby readings during active testing and restore them during review, paired with IndexedDB (`v22`) caching.
 
 ---
 
@@ -21,10 +21,9 @@ A modern, full-stack Japanese learning platform engineered to help students conq
 - [System Architecture](#system-architecture)
 - [Tech Stack](#tech-stack)
 - [Core Learning Modules](#core-learning-modules)
-- [14,082 Verified Curriculum Breakdown](#curriculum-breakdown)
+- [14,528 Verified Curriculum Breakdown](#curriculum-breakdown)
 - [Security and Anti-Cheat Architecture](#security-anti-cheat-architecture)
 - [Repository Structure](#repository-structure)
-- [AI Agent / IDE Directive](#ai-agent-directive)
 - [Getting Started and Local Setup](#getting-started-local-setup)
 - [Author and Connect](#author-connect)
 - [License](#license)
@@ -33,80 +32,73 @@ A modern, full-stack Japanese learning platform engineered to help students conq
 
 ## <a id="system-architecture"></a>$\color{#F59E0B}{\text{System Architecture}}$
 
-Otakufy decouples client-side state machine mechanics from database persistence and background services:
-
 ```mermaid
 flowchart TD
-    Client["Next.js 16 (React 19) Frontend"]
-    
-    Client -->|"Auth & Sessions"| Auth["Supabase Auth"]
-    Client -->|"14,082 Cards (RLS)"| DB[("PostgreSQL 16 DB")]
-    Client -->|"Furigana Tokenizer"| NLP["Kuroshiro + Wanakana"]
-    Client -->|"SRS State Cache"| Cache["LocalForage (IndexedDB)"]
-    Client -->|"Telemetry"| Sentry["Sentry Tracker"]
-    
-    DB -->|"Anti-Cheat Triggers"| Triggers["Postgres Sanitizer & Locks"]
+    Client["Next.js 16 (React 19) + Vercel Edge CDN"]
+    Proxy["Fail-Closed Proxy (/api/*)"]
+    API["FastAPI Python 3.12 (otakufy-api)"]
+    Auth["Supabase Auth (ES256 JWKS + bcrypt)"]
+    DB[("PostgreSQL 16 (16/16 RLS)")]
+    PrivateStore["Private Storage (otakufy-data: 22 JSONs)"]
+    AudioCDN["Public Audio CDN (listening-audio: 446 MP3s)"]
+
+    Client -->|"Guest GET (s-maxage=300 HIT)"| Proxy
+    Client -->|"Authenticated Requests"| Proxy
+    Proxy -->|"x-proxy-secret + x-forwarded-for"| API
+    API -->|"Local JWKS Verify"| Auth
+    API -->|"Pooled Service-Role PostgREST"| DB
+    API -->|"Single-Flight /tmp Cache"| PrivateStore
+    API -->|"307 Cached Redirect"| AudioCDN
 ```
 
 ---
 
 ## <a id="tech-stack"></a>$\color{#F59E0B}{\text{Tech Stack}}$
 
-- **$\color{#38BDF8}\text{Frontend:}$** Next.js 16 (`16.3.4`), React 19 (`19.2.7`), Tailwind CSS v4
-- **$\color{#38BDF8}\text{Backend and Database:}$** Supabase, PostgreSQL 16 (16/16 RLS Policies, SQL Triggers & CTE Queries)
-- **$\color{#38BDF8}\text{Japanese NLP and Morphology:}$** Kuroshiro, Kuromoji Analyzer, Wanakana
-- **$\color{#38BDF8}\text{Security and Sanitization:}$** DOMPurify, CSP & HSTS Headers, Rate Limiting (LRU Cache)
-- **$\color{#38BDF8}\text{Observability and Telemetry:}$** Sentry (`@sentry/nextjs`), Vercel Web Analytics, Vercel Speed Insights
-- **$\color{#38BDF8}\text{State and Storage:}$** LocalForage (IndexedDB `v14` cache invalidation), SessionStorage checkpoints
-- **$\color{#38BDF8}\text{Icons and UI:}$** Lucide React
+- **$\color{#38BDF8}\text{Frontend:}$** Next.js 16 (`16.3.4`), React 19 (`19.2.7`), Tailwind CSS v4 (pure JS/JSX)
+- **$\color{#38BDF8}\text{Backend API:}$** Python 3.12, FastAPI, Uvicorn, `orjson`, `httpx` connection pooling, `cryptography` (local JWKS)
+- **$\color{#38BDF8}\text{Database & Cloud Storage:}$** Supabase PostgreSQL 16 (16/16 RLS), Private Object Storage (`otakufy-data`), Public Audio CDN (`listening-audio`)
+- **$\color{#38BDF8}\text{Japanese NLP & Audio:}$** Kuroshiro, Kuromoji Analyzer, Wanakana, Microsoft `edge-tts`
+- **$\color{#38BDF8}\text{Security & Observability:}$** DOMPurify, CSP/HSTS, LRU Rate Limiting, Sentry (`@sentry/nextjs`), Vercel Analytics
 
 ---
 
 ## <a id="core-learning-modules"></a>$\color{#F59E0B}{\text{Core Learning Modules}}$
 
-### **$\color{#38BDF8}\text{1. JLPT Level-Mapped Study Decks (N5–N1)}$**
-- Thousands of curated Japanese words, readings (Kana/Kanji), and English definitions.
-- Dynamic Furigana masking that prevents premature hints during active practice.
+### **$\color{#38BDF8}\text{1. Practice Modules & Adaptive SRS (N5–N1)}$**
+- **Kanji, Vocabulary, Grammar, Reading, Listening, and Random** modes across N5–N1.
+- Guests receive a deterministic **30-card** demo set per module; signed-in users unlock sticky rolling **100-card** batches persisted in Supabase with pace-limit and switch-cooldown protections.
+- **Client Cache (`v22`)**: LocalForage IndexedDB caches decks cleanly per user session and invalidates stale schemas automatically.
 
-### **$\color{#38BDF8}\text{2. State-Machine Quiz Engine}$**
-- Multiple quiz modalities: Multiple Choice, Kana-to-Romaji, Kanji Identification, Sentence Scramble, and Timed Marathons.
-- Anti-DoS indexed CTE queries (`get_random_deck`) capable of shuffling and slicing 14,000+ questions in milliseconds without slow `ORDER BY random()`.
-- **Client Cache Invalidation (`v14`)**: LocalForage IndexedDB automatically invalidates stale client decks across browser sessions, ensuring players always test against the clean, updated curriculum.
-- **100% Solvability Assurance**: Automated evaluation engine tests all questions and answer keys, guaranteeing 0 unsolvable cards.
+### **$\color{#38BDF8}\text{2. Listening Comprehension & Audio CDN}$**
+- **446** JLPT N5–N1 listening questions across `task_comprehension`, `key_point`, `outline`, `utterance`, `quick_response`, and `integrated` formats.
+- Pre-synthesized MP3 tracks served from public CDN storage via Edge-cached `307` redirects.
 
-### **$\color{#38BDF8}\text{3. Gamification and Social Identity}$**
-- **PII-Proof Signup Generator:** Postgres triggers automatically assign new accounts randomized anime handles (`Adjective + Noun`, e.g., `SakuraRonin#4821`) to prevent email prefix leaks.
-- Daily streak counters, XP level progression, and real-time global leaderboards.
+### **$\color{#38BDF8}\text{3. Full-Length JLPT Mock Exams}$**
+- Simulates official JLPT Part 1 (Written) and Part 2 (Listening) across N5–N1 and Random in **Flexible Mode** (save slots + pause) and **Strict Exam Mode** (wall-clock timers + official break).
 
 ---
 
-## <a id="curriculum-breakdown"></a>$\color{#F59E0B}{\text{14,082 Verified Curriculum Breakdown}}$
+## <a id="curriculum-breakdown"></a>$\color{#F59E0B}{\text{14,528 Verified Curriculum Breakdown}}$
 
-Every question across all modules has undergone an exhaustive multi-dimensional linguistic and solvability audit. The curriculum achieves **100% solvability parity** (0 unsolvable cards across 15,261 question instances):
-
-| Module | Database Table | Question Count | Format & Solvability Guarantees |
+| Module | Data Source | Question Count | Highlights |
 | :--- | :--- | :---: | :--- |
-| **Kanji Flashcards** | `kanji_data` | **5,910** | Complete Furigana `{}` annotation, escaped SQL literals, N5–N1 stroke & meaning coverage |
-| **Vocabulary: Reading** | `vocabulary_questions` | **1,147** | Standardized okurigana, natural verb te-forms, authentic JLPT distractors |
-| **Vocabulary: Writing** | `vocabulary_questions` | **1,082** | Kanji writing identification from Hiragana, deduplicated and verified |
-| **Vocabulary: Paraphrasing** | `vocabulary_questions` | **1,275** | Contextual synonym matching, zero artificial distractors (all authentic JLPT) |
-| **Vocabulary: Usage** | `vocabulary_questions` | **1,494** | Sentence context matching, zero clone cards, typo-free definitions |
-| **Grammar: Fill-in-the-Blanks**| `grammar_questions` | **1,454** | Particles, conjugations, modal forms, aligned `target_word` values |
-| **Grammar: Sentence Scramble** | `grammar_questions` | **541** | Formal Star-Blank (`★`) scramble syntax with strictly 3 blanks and 1 star |
-| **Reading Comprehension** | `comprehension_questions` | **1,179** | Short/medium/long authentic passages containing **2,358** multi-part subquestions |
-| **TOTAL CURRICULUM** | **All 4 Core Tables** | **14,082** | **100.0% Solvability Pass (0 unsolvable cards, 0 missing answers)** |
+| **Kanji Flashcards** | `kanji_N1..N5.json` | **5,910** | Full Furigana `{}` annotation, N5–N1 stroke & meaning coverage |
+| **Vocabulary** | `vocabulary_N1..N5.json` | **4,998** | Reading (`1,147`), Writing (`1,082`), Paraphrasing (`1,275`), Usage (`1,494`) |
+| **Grammar** | `grammar_N1..N5.json` | **1,995** | Fill-in-the-Blanks (`1,454`) & Star-Blank (`★`) Sentence Scramble (`541`) |
+| **Reading Comprehension** | `comprehension_N1..N5.json` | **1,179** | Authentic short/medium/long passages with multi-part questions |
+| **Listening Comprehension** | `listening_questions.json` | **446** | Pre-rendered multi-speaker MP3 dialogues hosted on CDN storage |
+| **TOTAL CURRICULUM** | **22 Private JSONs** | **14,528** | **Zero public deck exposure; gated by server-side access tiers** |
 
 ---
 
 ## <a id="security-anti-cheat-architecture"></a>$\color{#F59E0B}{\text{Security and Anti-Cheat Architecture}}$
 
-The platform incorporates a 30-point security audit covering every layer of the stack:
-
-1. **Row-Level Security (RLS):** 100% of tables enforce strict policies (`auth.uid() = id`).
-2. **Anti-Cheat Database Triggers:** Profile XP updates and timestamps are protected by PostgreSQL triggers (`tr_protect_profile_fields`), rejecting unauthorized client-side XP manipulation.
-3. **Input Sanitization:** Multi-tier sanitization using `DOMPurify` on the client and `tr_sanitize_profiles` in Postgres prevents XSS, XML Injection, and malicious SVG uploads.
-4. **Rate Limiting and DoS Protection:** Edge middleware and in-memory LRU rate-limiters protect search endpoints and dictionary lookups from scrapers.
-5. **Compliance and Legal Governance:** Standardized Terms of Service (`/terms`) and Privacy Policy (`/privacy`) establishing "AS-IS" educational use, user credential safeguarding responsibilities, cryptographic bcrypt password storage guarantees via Supabase Auth, and automated `terms_accepted_at` sign-in wrap audit telemetry.
+1. **Cryptographic JWT Verification:** FastAPI verifies Supabase `ES256`/`RS256` Bearer tokens locally via cached JWKS (`cryptography`) and rejects unsigned (`alg=none`), expired, or forged tokens (`401`).
+2. **Row-Level Security (RLS):** **16/16** `public` tables enforce RLS; `user_active_batches` and `user_switch_passes` allow `SELECT`-only client reads while restricting writes to `SUPABASE_SERVICE_ROLE_KEY` on the backend.
+3. **Proxy Boundary & Cache Isolation:** `backendProxy.js` strips spoofable identity headers, injects `x-proxy-secret` (failing closed `500` in production if unset), and enforces `private, no-store` (`x-vercel-cache: BYPASS`) on authenticated responses.
+4. **Anti-Scraping & Velocity Controls:** Enforces **30-card** guest limits (`403 GUEST_LIMIT`), **2.5s/card** advance pacing (`429 PACE_LIMIT`), **30-minute** deck-switch cooldowns (`429 SWITCH_COOLDOWN`), and LRU-bounded (`50,000` IP buckets) rate limiting (`200` req/min/IP).
+5. **Legal & Privacy Governance:** Formal Terms of Service (`/terms`), Privacy Policy (`/privacy`), and explicit clickwrap consent (`v2026.12`) recorded on registration and Google OAuth.
 
 ---
 
@@ -114,33 +106,23 @@ The platform incorporates a 30-point security audit covering every layer of the 
 
 ```text
 otakufy/
-├── web/                    # Next.js 16 frontend application
-│   ├── src/
-│   │   ├── app/            # App Router pages (Dashboard, Practice, Dictionary, Leaderboard)
-│   │   ├── components/     # Atomic UI components
-│   │   ├── features/       # Modular business logic (auth, practice, profile, quests)
-│   │   └── lib/            # Utilities (sanitization, Supabase client, rate limiting)
-├── data_pipeline/          # Seed datasets and SQL migrations for JLPT N5-N1 decks (.gitignored)
-├── raw_data/               # Source Japanese vocabulary and kanji files
-├── docs/                   # Consolidated architecture archives and changelogs
+├── api/                        # Python 3.12 FastAPI backend (otakufy-api)
+│   ├── main.py                 # Vercel serverless ASGI entrypoint
+│   ├── Dockerfile              # Container build for autoscaling deployments
+│   ├── requirements.txt        # FastAPI, Uvicorn, orjson, cryptography, httpx, edge-tts
+│   ├── src/                    # Routers (practice, listening, mock_exam), security, services
+│   └── tests/                  # Security, 10k architecture unit tests, and load benchmark
+├── web/                        # Next.js 16 frontend application (otakufy)
+│   └── src/
+│       ├── app/                # App Router pages & /api/* fail-closed proxy routes
+│       ├── components/         # Shared UI components
+│       ├── features/           # Auth, practice, mock-exam, profile, quests, suggestions
+│       └── lib/                # Proxy, sanitization, and rate-limiting helpers
+├── data_pipeline/              # SQL schemas & offline audio pre-generation scripts (.gitignored)
+├── docs/                       # Consolidated handoff, changelog, roadmap, and resume points (.gitignored)
+├── .env.example
 ├── package.json
 └── README.md
-```
-
----
-
-## <a id="ai-agent-directive"></a>$\color{#F59E0B}{\text{AI Agent / IDE Directive}}$
-
-If you are an AI assistant (Cursor, Windsurf, Copilot, or terminal agent) modifying or extending this repository:
-
-```text
-[AGENT DIRECTIVE]:
-1. Frontend Directory: All Next.js source code lives inside `web/`.
-2. Frontend Setup: `cd web && npm install && npm run dev`
-3. Styling Rules: Strictly use Tailwind CSS v4 tokens and solid matte backgrounds (#0a0a0a).
-4. Japanese Typography: Ensure Japanese text inherits `Noto Serif JP` or `Noto Sans JP` classes.
-5. Security Constraint: Always sanitize user inputs and SVGs using `DOMPurify` (`lib/sanitize.js`).
-6. Build Verification: Run `cd web && npm run build` to verify clean compilation before commits.
 ```
 
 ---
@@ -149,27 +131,28 @@ If you are an AI assistant (Cursor, Windsurf, Copilot, or terminal agent) modify
 
 ### Prerequisites
 - Node.js (v18+) & npm
-- A free [Supabase](https://supabase.com/) project
+- Python 3.12+
+- A [Supabase](https://supabase.com/) project
 
-### **$\color{#38BDF8}\text{1. Clone the Repository}$**
+### **$\color{#38BDF8}\text{1. Clone & Configure Environment}$**
 ```bash
-git clone https://github.com/NotCatfish/otakufy.git
+git clone https://github.com/NotCatfish/Otakufy.git
 cd otakufy
+cp .env.example .env
 ```
+Populate `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `BACKEND_INTERNAL_URL`, `PROXY_SHARED_SECRET`, and `CORS_ORIGINS` in `.env` (and `web/.env.local`).
 
-### **$\color{#38BDF8}\text{2. Configure Environment Variables}$**
-Create a `.env.local` file inside the `web/` directory:
-```env
-NEXT_PUBLIC_SUPABASE_URL=your_supabase_project_url
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
-DATABASE_URL=your_direct_postgres_connection_string # Optional for migrations/pipeline
+### **$\color{#38BDF8}\text{2. Run the FastAPI Backend}$**
+```bash
+cd api
+pip install -r requirements.txt
+uvicorn src.main:app --reload --port 8000
 ```
 
 ### **$\color{#38BDF8}\text{3. Run the Next.js Frontend}$**
 ```bash
-cd web
 npm install
-npm run dev
+npm --workspace=web run dev
 ```
 *Open [http://localhost:3000](http://localhost:3000) in your browser.*
 
