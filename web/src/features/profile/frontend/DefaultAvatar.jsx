@@ -1,6 +1,9 @@
 "use client";
 
 import React from 'react';
+import { isSafeAvatarUrl } from '@/lib/avatarSecurity';
+
+export { isSafeAvatarUrl };
 
 // Discord-style pastel palette for default avatars
 const AVATAR_COLORS = [
@@ -21,17 +24,6 @@ function getColorFromSeed(seed) {
     hash = str.charCodeAt(i) + ((hash << 5) - hash);
   }
   return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
-}
-
-const ALLOWED_AVATAR_URL_RE =
-  /^https:\/\/(?:uuzicvhytitmnccyonno\.supabase\.co\/storage\/v1\/object\/public\/avatars\/|lh[3-6]\.googleusercontent\.com\/)/;
-
-export function isSafeAvatarUrl(url) {
-  if (!url || typeof url !== 'string') return false;
-  const trimmed = url.trim();
-  if (!trimmed || trimmed.length > 512) return false;
-  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return true;
-  return ALLOWED_AVATAR_URL_RE.test(trimmed);
 }
 
 export default function DefaultAvatar({ src, avatarUrl, name, seed, size = 32, className = '', imgClassName = 'w-full h-full object-cover rounded-full' }) {

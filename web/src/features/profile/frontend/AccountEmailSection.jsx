@@ -8,42 +8,58 @@ export default function AccountEmailSection({
   session,
   setSession,
   isOAuthUser,
+  hasPassword,
   showEmailChangeForm,
   setShowEmailChangeForm,
   emailStatusMessage,
   setEmailStatusMessage,
+  emailStatusType = 'idle',
+  setEmailStatusType,
+  restoredPendingEmail = '',
   t,
 }) {
   const [showEmail, setShowEmail] = useState(false);
-  const [newEmail, setNewEmail] = useState('');
+  const [newEmail, setNewEmail] = useState(restoredPendingEmail || '');
+  const [prevRestoredEmail, setPrevRestoredEmail] = useState(restoredPendingEmail || '');
   const [currentPassword, setCurrentPassword] = useState('');
   const [changingEmail, setChangingEmail] = useState(false);
 
-  const emailString = session?.user?.email || '';
-  const [localPart = '', domainPart = ''] = emailString.split('@');
-  const maskedEmail = `${localPart.slice(0, 3)}****@${domainPart}`;
+  const requiresPassword = hasPassword !== undefined ? hasPassword : !isOAuthUser;
+  const pendingNewEmail = session?.user?.new_email || '';
+
+  if (restoredPendingEmail && restoredPendingEmail !== prevRestoredEmail) {
+    setPrevRestoredEmail(restoredPendingEmail);
+    setNewEmail(restoredPendingEmail);
+  }
+
+  const setStatus = (msg, type) => {
+    setEmailStatusMessage(msg);
+    if (setEmailStatusType) setEmailStatusType(type);
+  };
 
   const handleChangeEmail = async (e) => {
     e.preventDefault();
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!newEmail || !emailRegex.test(newEmail)) {
-      setEmailStatusMessage(
-        'Please enter a validly formatted email address (must include @ and a domain like .com, .edu, .net, etc).'
+    const trimmedEmail = newEmail.trim();
+    if (!trimmedEmail || !emailRegex.test(trimmedEmail)) {
+      setStatus(
+        'Please enter a validly formatted email address (must include @ and a domain like .com, .edu, .net, etc).',
+        'error'
       );
       return;
     }
-    if (newEmail.trim() === session?.user?.email) {
-      setEmailStatusMessage('Please enter an email different from your current account email.');
+    if (trimmedEmail.toLowerCase() === String(session?.user?.email || '').toLowerCase()) {
+      setStatus('Please enter an email different from your current account email.', 'error');
       return;
     }
-    if (!isOAuthUser && !currentPassword) {
-      setEmailStatusMessage('Please enter your current password to confirm.');
+    if (requiresPassword && !currentPassword) {
+      setStatus('Please enter your current password to confirm.', 'error');
       return;
     }
 
     setChangingEmail(true);
+    setStatus('Verifying credentials & dispatching confirmation links...', 'loading');
     try {
-      setEmailStatusMessage('Verifying credentials & dispatching confirmation link...');
       const res = await fetch('/api/change-email', {
         method: 'POST',
         headers: {
@@ -52,20 +68,31 @@ export default function AccountEmailSection({
           Authorization: `Bearer ${session.access_token}`,
         },
         body: JSON.stringify({
-          targetEmail: newEmail.trim(),
-          ...(currentPassword ? { currentPassword } : {}),
+          targetEmail: trimmedEmail,
+          ...(requiresPassword && currentPassword ? { currentPassword } : {}),
         }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) {
-        if (data?.requiresReauth && isOAuthUser) {
-          throw new Error('For security, please sign out and sign back in with Google before changing your email.');
+        if (data?.requiresReauth && !requiresPassword) {
+          try {
+            sessionStorage.setItem('otakufy_pending_email_change', trimmedEmail);
+          } catch {}
+          setStatus(
+            'For security, please re-authenticate with Google (last interactive login was over 15 minutes ago) before changing your email.',
+            'reauth_required'
+          );
+          return;
         }
         throw new Error(data.error || 'Failed to update email address.');
       }
 
-      setEmailStatusMessage(data.message || 'Success! Email change processed.');
+      setStatus(
+        data.message ||
+          `Verification Mail Sent! Confirmation links dispatched to both ${session?.user?.email} and ${trimmedEmail}.`,
+        'success'
+      );
       setNewEmail('');
       setCurrentPassword('');
 
@@ -78,37 +105,51 @@ export default function AccountEmailSection({
       }
     } catch (err) {
       console.log('ProfileSettings [Change Email Error]:', err.message);
-      setEmailStatusMessage(
-        err.message || 'Could not update email right now. Please verify your password and retry.'
+      setStatus(
+        err.message || 'Could not update email right now. Please verify your credentials and retry.',
+        'error'
       );
     } finally {
       setChangingEmail(false);
     }
   };
 
+  const handleGoogleReauthForEmail = async () => {
+    try {
+      if (newEmail.trim()) {
+        sessionStorage.setItem('otakufy_pending_email_change', newEmail.trim());
+      }
+    } catch {}
+    await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: `${window.location.origin}/profile?reauth_email=true`,
+        queryParams: { prompt: 'login' },
+      },
+    });
+  };
+
   const handleForgotPasswordRecovery = async () => {
     if (!session?.user?.email) return;
     setChangingEmail(true);
-    setEmailStatusMessage('Sending password recovery link to your current email...');
+    setStatus('Sending password recovery link to your current email...', 'loading');
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(session.user.email, {
         redirectTo: `${window.location.origin}/profile?reset=true`,
       });
       if (error) throw error;
-      setEmailStatusMessage('Recovery link sent! Check your current inbox to reset your password.');
+      setStatus('Recovery link sent! Check your current inbox to reset your password.', 'success');
     } catch (err) {
       console.error('ProfileSettings Terminal Log [Password Recovery]:', err);
-      setEmailStatusMessage('Recovery link sent! Check your current inbox to reset your password.');
+      setStatus('Recovery link sent! Check your current inbox to reset your password.', 'success');
     } finally {
       setChangingEmail(false);
     }
   };
 
-  const isErrorMsg =
-    emailStatusMessage &&
-    ['could not', 'please enter', 'failed', 'error'].some((token) =>
-      emailStatusMessage.toLowerCase().includes(token)
-    );
+  const emailString = session?.user?.email || '';
+  const [localPart = '', domainPart = ''] = emailString.split('@');
+  const maskedEmail = `${localPart.slice(0, 3)}****@${domainPart}`;
 
   return (
     <div className="bg-[var(--surface)] border border-[var(--strong-border)] rounded-2xl p-6 sm:p-8 shadow-xl space-y-6">
@@ -127,6 +168,7 @@ export default function AccountEmailSection({
           <span className="font-mono font-medium text-sm text-white">{showEmail ? emailString : maskedEmail}</span>
           <div className="flex items-center gap-3 shrink-0">
             <button
+              type="button"
               onClick={() => setShowEmail(!showEmail)}
               className="text-[11px] uppercase tracking-widest font-semibold text-white/50 hover:text-white transition-colors"
             >
@@ -134,9 +176,10 @@ export default function AccountEmailSection({
             </button>
             <span className="text-white/20">|</span>
             <button
+              type="button"
               onClick={() => {
                 setShowEmailChangeForm(!showEmailChangeForm);
-                setEmailStatusMessage('');
+                setStatus('', 'idle');
               }}
               className="text-[11px] uppercase tracking-widest font-semibold text-white/70 hover:text-white transition-colors"
             >
@@ -146,15 +189,27 @@ export default function AccountEmailSection({
         </div>
       </div>
 
+      {pendingNewEmail && (
+        <div className="p-4 rounded-xl border border-[var(--strong-border)] bg-[var(--card-bg)] text-xs space-y-2">
+          <p className="font-semibold text-[var(--status-active-text)]">
+            {t('Pending 2-Step Email Verification:')} <span className="font-mono">{pendingNewEmail}</span>
+          </p>
+          <p className="text-white/70">
+            {t('To complete this change, click the confirmation links sent to BOTH your current inbox and your new inbox.')}
+          </p>
+        </div>
+      )}
+
       {showEmailChangeForm && (
         <form
           onSubmit={handleChangeEmail}
+          noValidate
           className="p-6 border border-[var(--strong-border)] rounded-2xl bg-[var(--card-bg)] space-y-5 animate-fade-in"
         >
           <div>
             <h3 className="text-sm font-semibold text-white mb-1">{t('Secure Email Modification')}</h3>
             <p className="text-xs text-white/50">
-              {t('For account security, please verify your identity before changing your registered email address.')}
+              {t('For 2-factor security, we verify your identity and send confirmation links to both your current and new email addresses.')}
             </p>
           </div>
 
@@ -170,13 +225,13 @@ export default function AccountEmailSection({
                 onChange={(e) => setNewEmail(e.target.value)}
                 placeholder="enter.new.email@domain.com"
                 disabled={changingEmail}
-                className="w-full bg-[var(--input-bg)] border border-[var(--strong-border)] rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-[var(--divider)] transition-colors placeholder:text-white/20"
+                className="w-full bg-[var(--input-bg)] border border-[var(--strong-border)] rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-[var(--divider)] transition-colors placeholder:text-white/30"
               />
             </div>
 
-            {isOAuthUser ? (
+            {!requiresPassword ? (
               <div className="p-4 bg-[var(--surface)] border border-[var(--strong-border)] rounded-xl flex items-start gap-3">
-                <svg className="w-5 h-5 text-white/50 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg className="w-5 h-5 text-white/60 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -184,9 +239,10 @@ export default function AccountEmailSection({
                     d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
                   />
                 </svg>
-                <p className="text-xs text-white/70 leading-relaxed">
-                  You signed in via <strong className="text-white">Google OAuth</strong>. You do not need a password to
-                  update your email address. Just enter your new email above and confirm.
+                <p className="text-xs text-white/75 leading-relaxed">
+                  You signed in via <strong className="text-white">Google OAuth</strong>. Enter your new email and
+                  confirm links sent to both your current and new inboxes. (Your linked Google login stays tied to your
+                  Google account.)
                 </p>
               </div>
             ) : (
@@ -206,12 +262,12 @@ export default function AccountEmailSection({
                 </div>
                 <input
                   type="password"
-                  required={!isOAuthUser}
+                  required={requiresPassword}
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
                   placeholder="••••••••••••••••"
                   disabled={changingEmail}
-                  className="w-full bg-[var(--input-bg)] border border-[var(--strong-border)] rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-[var(--divider)] transition-colors placeholder:text-white/20"
+                  className="w-full bg-[var(--input-bg)] border border-[var(--strong-border)] rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-[var(--divider)] transition-colors placeholder:text-white/30"
                 />
               </div>
             )}
@@ -219,23 +275,34 @@ export default function AccountEmailSection({
 
           <div className="pt-2 space-y-3">
             {changingEmail ? (
-              <div className="flex items-center gap-3 p-3.5 rounded-xl border bg-amber-950/40 border-amber-500/40 text-amber-300 shadow-md animate-pulse text-xs font-medium">
-                <div className="w-4 h-4 border-2 border-amber-400 border-t-transparent rounded-full animate-spin shrink-0"></div>
-                <span>{emailStatusMessage || 'Generating & dispatching verification link...'}</span>
+              <div className="flex items-center gap-3 p-3.5 rounded-xl border border-[var(--strong-border)] bg-[var(--surface)] text-white text-xs font-medium animate-pulse">
+                <div className="w-4 h-4 border-2 border-[var(--theme-color)] border-t-transparent rounded-full animate-spin shrink-0"></div>
+                <span>{emailStatusMessage || 'Generating & dispatching verification links...'}</span>
               </div>
             ) : emailStatusMessage ? (
-              isErrorMsg ? (
+              emailStatusType === 'error' ? (
                 <AlertError message={emailStatusMessage} />
+              ) : emailStatusType === 'reauth_required' ? (
+                <div className="space-y-3 p-4 rounded-xl border border-[var(--danger-btn-border)] bg-[var(--danger-btn-bg)] text-xs">
+                  <p className="font-medium text-[var(--danger-text)]">{emailStatusMessage}</p>
+                  <button
+                    type="button"
+                    onClick={handleGoogleReauthForEmail}
+                    className="px-4 py-2 rounded-xl bg-white text-black font-semibold text-xs uppercase tracking-wider hover:bg-white/90 transition-colors cursor-pointer"
+                  >
+                    {t('Re-authenticate with Google')}
+                  </button>
+                </div>
               ) : (
-                <div className="space-y-2 p-3.5 rounded-xl border bg-emerald-950/50 border-emerald-500/40 text-emerald-300 shadow-sm animate-fade-in text-xs leading-relaxed">
-                  <div className="flex items-center gap-2 font-semibold text-white">
-                    <span className="text-emerald-400">✓</span>{' '}
-                    {emailStatusMessage.includes('Sent!') ? 'Verification Mail Dispatched!' : 'Update Successful!'}
+                <div className="space-y-2 p-3.5 rounded-xl border border-[var(--strong-border)] bg-[var(--surface)] shadow-sm animate-fade-in text-xs leading-relaxed">
+                  <div className="flex items-center gap-2 font-semibold text-[var(--status-active-text)]">
+                    <span>✓</span>{' '}
+                    {emailStatusMessage.includes('Sent!') ? 'Verification Mail Dispatched!' : 'Status Updated'}
                   </div>
-                  {emailStatusMessage.includes('Check your') ? (
-                    <div className="text-emerald-200/90 space-y-2 mt-2 bg-black/20 p-3 rounded-lg border border-white/5">
-                      <p className="font-medium text-emerald-100">
-                        To securely complete this change, follow these exact steps:
+                  {emailStatusMessage.includes('BOTH') || emailStatusMessage.includes('Check your') ? (
+                    <div className="text-white/80 space-y-2 mt-2 bg-[var(--card-bg)] p-3 rounded-lg border border-[var(--card-border)]">
+                      <p className="font-medium text-white">
+                        To securely complete this 2-factor change, follow these exact steps:
                       </p>
                       <ol className="list-decimal list-inside space-y-1.5 ml-1">
                         <li>
@@ -244,11 +311,11 @@ export default function AccountEmailSection({
                         <li>
                           Click the confirmation link sent to your <strong className="text-white">new</strong> email.
                         </li>
-                        <li>Wait a few seconds for the changes to fully apply.</li>
+                        <li>Your primary email updates only after both inboxes are confirmed.</li>
                       </ol>
                     </div>
                   ) : (
-                    <p className="text-emerald-200/90">{emailStatusMessage}</p>
+                    <p className="text-white/80">{emailStatusMessage}</p>
                   )}
                 </div>
               )
@@ -259,7 +326,7 @@ export default function AccountEmailSection({
             <button
               type="submit"
               disabled={changingEmail}
-              className="px-6 py-2.5 bg-white text-black font-semibold text-xs rounded-xl hover:bg-white/90 transition-all disabled:opacity-50 tracking-wider uppercase ml-auto shadow-sm"
+              className="px-6 py-2.5 bg-white text-black font-semibold text-xs rounded-xl hover:bg-white/90 transition-all disabled:opacity-50 tracking-wider uppercase ml-auto shadow-sm cursor-pointer"
             >
               {changingEmail ? 'Processing...' : 'Confirm New Email'}
             </button>

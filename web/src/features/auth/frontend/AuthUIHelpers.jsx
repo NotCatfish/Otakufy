@@ -23,8 +23,8 @@ export const GoogleIcon = () => (
 );
 
 export const AlertError = ({ message }) => (
-  <div className="flex items-start gap-3 text-xs font-medium p-4 rounded-2xl border bg-rose-950/60 border-rose-500/40 text-rose-200 leading-relaxed shadow-lg animate-fade-in">
-    <svg className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+  <div className="flex items-start gap-3 text-xs font-medium p-4 rounded-2xl border bg-[var(--danger-btn-bg)] border-[var(--danger-btn-border)] text-[var(--danger-text)] leading-relaxed shadow-lg animate-fade-in">
+    <svg className="w-4 h-4 text-[var(--danger-text)] shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
     </svg>
     <span>{message}</span>
@@ -32,7 +32,7 @@ export const AlertError = ({ message }) => (
 );
 
 export const AlertSuccess = ({ message }) => (
-  <div className="text-xs text-center font-medium p-3.5 rounded-xl border bg-emerald-950/40 border-emerald-500/30 text-emerald-300 leading-relaxed shadow-sm">
+  <div className="text-xs text-center font-medium p-3.5 rounded-xl border bg-[var(--surface)] border-[var(--strong-border)] text-[var(--status-active-text)] leading-relaxed shadow-sm">
     {typeof message === 'object' ? 'Check your email inbox for confirmation.' : message}
   </div>
 );

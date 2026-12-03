@@ -8,14 +8,15 @@ class ProfileRepository extends BaseRepository {
   /**
    * Upload an avatar image to the 'avatars' storage bucket.
    * @param {string} filePath 
-   * @param {File} file 
+   * @param {Blob | File} file 
+   * @param {string} [contentType]
    * @returns {Promise<{data: any, error: any}>}
    */
-  async uploadAvatar(filePath, file) {
+  async uploadAvatar(filePath, file, contentType) {
     return this.client.storage
       .from('avatars')
       .upload(filePath, file, {
-        contentType: file.type,
+        contentType: contentType || file.type || 'image/webp',
         upsert: true
       });
   }

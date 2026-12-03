@@ -8,8 +8,9 @@ import DefaultAvatar from './DefaultAvatar';
 import { calculateLevelStats } from '../utils/levelUtils';
 import { useLanguage } from '@/context/LanguageContext';
 import PasswordResetBanner from './PasswordResetBanner';
-import AccountEmailSection from './AccountEmailSection';
+import ConnectedAuthSection from './ConnectedAuthSection';
 import PrivacyVisibilityCard from './PrivacyVisibilityCard';
+import { validateAndSanitizeAvatarFile } from '@/lib/avatarSecurity';
 
 export default function ProfileSettings() {
   const { t } = useLanguage();
@@ -23,13 +24,21 @@ export default function ProfileSettings() {
   const [message, setMessage] = useState('');
   const [showEmailChangeForm, setShowEmailChangeForm] = useState(false);
   const [emailStatusMessage, setEmailStatusMessage] = useState('');
+  const [emailStatusType, setEmailStatusType] = useState('idle');
+  const [restoredPendingEmail, setRestoredPendingEmail] = useState('');
   const [isResetMode, setIsResetMode] = useState(false);
   const [exportingData, setExportingData] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
+  const [requestingDeleteEmail, setRequestingDeleteEmail] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deletePassword, setDeletePassword] = useState('');
-  const [deleteNeedsOAuthReauth, setDeleteNeedsOAuthReauth] = useState(false);
+  const [pendingDeleteToken, setPendingDeleteToken] = useState(null);
+  const [showDeleteConfirmModal, setShowDeleteConfirmModal] = useState(false);
   const [gdprMessage, setGdprMessage] = useState('');
+  const [gdprStatusType, setGdprStatusType] = useState('idle');
+  const [hasActualPassword, setHasActualPassword] = useState(null);
+  const [oauthCallbackError, setOauthCallbackError] = useState('');
+  const [secondarySuccessMessage, setSecondarySuccessMessage] = useState('');
 
   useEffect(() => {
     const fetchProfile = async () => {
@@ -42,13 +51,111 @@ export default function ProfileSettings() {
 
       setSession(currentSession);
       if (currentSession) {
-        const { data } = await ProfileRepository.getById(currentSession.user.id);
+        const [{ data }, { data: pwdCheck, error: pwdErr }] = await Promise.all([
+          ProfileRepository.getById(currentSession.user.id),
+          supabase.rpc('current_user_has_password'),
+        ]);
         if (data) {
           setProfile(data);
           setUsername(data.username || '');
           setPrivacySetting(data.privacy_setting || 'public');
         }
+        if (!pwdErr && typeof pwdCheck === 'boolean') {
+          setHasActualPassword(pwdCheck);
+        }
       }
+
+      if (typeof window !== 'undefined') {
+        const urlParams = new URLSearchParams(window.location.search);
+
+        if (urlParams.get('reauth_email') === 'true') {
+          setShowEmailChangeForm(true);
+          try {
+            const savedEmail = sessionStorage.getItem('otakufy_pending_email_change') || '';
+            if (savedEmail) {
+              setRestoredPendingEmail(savedEmail);
+              sessionStorage.removeItem('otakufy_pending_email_change');
+            }
+          } catch {}
+          setEmailStatusMessage('Google re-authentication complete. Submit your email change below.');
+          setEmailStatusType('success');
+          if (window.history.replaceState) {
+            window.history.replaceState({}, document.title, window.location.pathname);
+          }
+        }
+
+        if (urlParams.get('email_change') === 'step') {
+          setShowEmailChangeForm(true);
+          if (currentSession?.user?.new_email) {
+            setEmailStatusMessage(
+              `Step 1 confirmed! Still awaiting confirmation for ${currentSession.user.new_email} — check your other inbox to finish.`
+            );
+            setEmailStatusType('success');
+          } else {
+            setEmailStatusMessage('Email change confirmed! Your primary account email has been updated.');
+            setEmailStatusType('success');
+          }
+          if (window.history.replaceState) {
+            window.history.replaceState({}, document.title, window.location.pathname);
+          }
+        }
+
+        const linkedMode = urlParams.get('linked');
+        if (linkedMode === 'secondary' && currentSession?.access_token) {
+          try {
+            const verifyRes = await fetch('/api/auth/verify-secondary-google', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                Authorization: `Bearer ${currentSession.access_token}`,
+              },
+            });
+            const verifyData = await verifyRes.json().catch(() => ({}));
+            if (!verifyRes.ok || verifyData?.conflict) {
+              const { data: { session: fresh } } = await supabase.auth.refreshSession();
+              if (fresh) setSession(fresh);
+              setOauthCallbackError(
+                verifyData?.error ||
+                  'This Google email cannot be linked because it is already used by another account.'
+              );
+            } else if (verifyData?.googleEmail) {
+              setSecondarySuccessMessage(`Secondary Google OAuth connected (${verifyData.googleEmail})!`);
+            }
+          } catch {
+            setOauthCallbackError('Could not verify secondary Google OAuth connection right now.');
+          }
+          if (window.history.replaceState) {
+            window.history.replaceState({}, document.title, window.location.pathname);
+          }
+        }
+
+      const confirmDeleteToken = urlParams.get('confirm_delete');
+        if (confirmDeleteToken) {
+          setPendingDeleteToken(confirmDeleteToken);
+          setShowDeleteConfirmModal(true);
+          if (window.history.replaceState) {
+            window.history.replaceState({}, document.title, window.location.pathname);
+          }
+        }
+
+        const oauthErrCode = urlParams.get('error_code') || urlParams.get('error');
+        const oauthErrDesc = urlParams.get('error_description') || '';
+        if (oauthErrCode || oauthErrDesc) {
+          const lower = `${oauthErrCode || ''} ${oauthErrDesc}`.toLowerCase();
+          if (lower.includes('already') || lower.includes('identity_already_exists')) {
+            setOauthCallbackError(
+              'That Google account is already linked to another Otakufy account. Please delete the other account or pick a different Gmail.'
+            );
+          } else {
+            setOauthCallbackError(oauthErrDesc || 'Google authentication was cancelled or failed. Please retry.');
+          }
+          if (window.history.replaceState) {
+            window.history.replaceState({}, document.title, window.location.pathname);
+          }
+        }
+      }
+
       setLoading(false);
     };
 
@@ -130,7 +237,10 @@ export default function ProfileSettings() {
       setMessage('Could not sync right now, please check your connection.');
     } else {
       await supabase.auth.updateUser({ data: { username: sanitizedUsername } });
-      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('profile_updated'));
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('profile_updated', { detail: { username: sanitizedUsername } }));
+      }
+      setProfile((prev) => ({ ...(prev || {}), username: sanitizedUsername }));
       setMessage('Settings synchronized.');
       setTimeout(() => setMessage(''), 3000);
     }
@@ -151,33 +261,20 @@ export default function ProfileSettings() {
   };
 
   const uploadAvatar = async (event) => {
+    const inputEl = event.target;
     try {
       setUploading(true);
       setMessage('');
-      if (!event.target.files || event.target.files.length === 0) {
+      if (!inputEl.files || inputEl.files.length === 0) {
         throw new Error('You must select an image to upload.');
       }
 
-      const file = event.target.files[0];
-      if (file.size > 2 * 1024 * 1024) {
-        throw new Error('Security check: File size exceeds 2MB limit. Please compress your image.');
-      }
+      const file = inputEl.files[0];
+      const { blob, contentType, extension } = await validateAndSanitizeAvatarFile(file);
 
-      const allowedMimeTypes = ['image/jpeg', 'image/png', 'image/webp'];
-      if (!allowedMimeTypes.includes(file.type)) {
-        throw new Error(
-          'Security check: Invalid image format. Only safe raster images (JPG, PNG, WEBP) are allowed. SVG and scripts are blocked.'
-        );
-      }
-
-      const fileExt = file.name.split('.').pop().toLowerCase();
-      if (!['jpg', 'jpeg', 'png', 'webp'].includes(fileExt)) {
-        throw new Error('Security check: File extension not permitted.');
-      }
-
-      const filePath = `${session.user.id}/${Date.now()}.${fileExt}`;
+      const filePath = `${session.user.id}/${Date.now()}.${extension}`;
       const previousAvatarUrl = profile?.avatar_url;
-      const { error: uploadError } = await ProfileRepository.uploadAvatar(filePath, file);
+      const { error: uploadError } = await ProfileRepository.uploadAvatar(filePath, blob, contentType);
       if (uploadError) throw uploadError;
 
       const publicUrl = ProfileRepository.getAvatarPublicUrl(filePath);
@@ -190,14 +287,22 @@ export default function ProfileSettings() {
       if (previousAvatarUrl && previousAvatarUrl !== publicUrl) {
         await ProfileRepository.removeAvatarFile(previousAvatarUrl).catch(() => {});
       }
-      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('profile_updated'));
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('profile_updated', { detail: { avatar_url: publicUrl } }));
+      }
       setProfile({ ...profile, avatar_url: publicUrl });
       setMessage('Avatar synchronized.');
       setTimeout(() => setMessage(''), 3000);
     } catch (error) {
       console.error('ProfileSettings Terminal Log [Avatar Upload]:', error);
-      setMessage('Could not update avatar. Please ensure it is a valid image under 2MB.');
+      const msg = error?.message || '';
+      setMessage(
+        msg.startsWith('Security check:') || msg.startsWith('You must select')
+          ? msg
+          : 'Could not update avatar. Please ensure it is a valid JPG, PNG, or WEBP image under 2MB.'
+      );
     } finally {
+      if (inputEl) inputEl.value = '';
       setUploading(false);
     }
   };
@@ -213,7 +318,9 @@ export default function ProfileSettings() {
         await ProfileRepository.removeAvatarFile(oldAvatarUrl).catch(() => {});
       }
       await supabase.auth.updateUser({ data: { avatar_url: null } });
-      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('profile_updated'));
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('profile_updated', { detail: { avatar_url: null } }));
+      }
       setProfile({ ...profile, avatar_url: null });
       setMessage('Avatar removed. Default avatar restored.');
       setTimeout(() => setMessage(''), 3000);
@@ -237,9 +344,14 @@ export default function ProfileSettings() {
     return <div className="text-center py-20 text-sm tracking-widest text-white/50">403 | UNAUTHORIZED</div>;
   }
 
+  const identities = Array.isArray(session?.user?.identities) ? session.user.identities : [];
+  const providers = Array.isArray(session?.user?.app_metadata?.providers) ? session.user.app_metadata.providers : [];
+  const hasProviderEmail = identities.some((i) => i.provider === 'email') || providers.includes('email');
+  const hasGoogle = identities.some((i) => i.provider === 'google') || providers.includes('google');
+  const hasPassword = hasActualPassword !== null ? hasActualPassword : (!hasGoogle && hasProviderEmail);
   const isOAuthUser =
     session?.user?.app_metadata?.provider === 'google' ||
-    session?.user?.app_metadata?.providers?.includes('google');
+    hasGoogle;
   const { calculatedLevel, currentLevelXp, xpForNext, xpPercent, totalXp } = calculateLevelStats(profile?.xp || 0);
 
   return (
@@ -294,14 +406,14 @@ export default function ProfileSettings() {
                 <div className="absolute inset-0 bg-black/70 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center transition-opacity text-white">
                   <span className="text-[10px] uppercase tracking-widest font-semibold">{t('Change')}</span>
                 </div>
-                <input type="file" accept="image/*" className="hidden" onChange={uploadAvatar} disabled={uploading} />
+                <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={uploadAvatar} disabled={uploading} />
               </label>
 
               {profile?.avatar_url && (
                 <button
                   onClick={removeAvatar}
                   disabled={uploading}
-                  className="mt-2 text-[10px] uppercase tracking-widest font-semibold text-white/40 hover:text-red-400 transition-colors disabled:opacity-50"
+                  className="mt-2 text-[10px] uppercase tracking-widest font-semibold text-[var(--muted-text)] hover:text-[var(--danger-text)] transition-colors disabled:opacity-50"
                 >
                   {t('Remove Photo')}
                 </button>
@@ -338,10 +450,17 @@ export default function ProfileSettings() {
 
               <div className="flex items-center justify-between text-xs text-white/50 pt-1">
                 <span>
-                  {t('Account Status:')} <strong className="text-emerald-400">{t('Active Member')}</strong>
+                  {t('Account Status:')} <strong className="text-[var(--status-active-text)]">{t('Active Member')}</strong>
                 </span>
                 {message && (
-                  <span className="font-medium text-emerald-400">
+                  <span
+                    className={`font-medium ${
+                      typeof message === 'string' &&
+                      (message.startsWith('Security check:') || message.startsWith('Could not') || message.startsWith('Display name must'))
+                        ? 'text-[var(--danger-text)]'
+                        : 'text-[var(--status-active-text)]'
+                    }`}
+                  >
                     {typeof message === 'object' ? 'Check your email inbox for confirmation.' : message}
                   </span>
                 )}
@@ -383,14 +502,22 @@ export default function ProfileSettings() {
         </div>
       </div>
 
-      <AccountEmailSection
+      <ConnectedAuthSection
         session={session}
         setSession={setSession}
-        isOAuthUser={isOAuthUser}
+        identities={identities}
+        hasPassword={hasPassword}
+        hasGoogle={hasGoogle}
         showEmailChangeForm={showEmailChangeForm}
         setShowEmailChangeForm={setShowEmailChangeForm}
         emailStatusMessage={emailStatusMessage}
         setEmailStatusMessage={setEmailStatusMessage}
+        emailStatusType={emailStatusType}
+        setEmailStatusType={setEmailStatusType}
+        restoredPendingEmail={restoredPendingEmail}
+        oauthCallbackError={oauthCallbackError}
+        secondarySuccessMessage={secondarySuccessMessage}
+        onPasswordSet={() => setHasActualPassword(true)}
         t={t}
       />
 
@@ -412,6 +539,7 @@ export default function ProfileSettings() {
               try {
                 setExportingData(true);
                 setGdprMessage('');
+                setGdprStatusType('idle');
                 const res = await fetch('/api/account/export', {
                   headers: { Authorization: `Bearer ${session.access_token}` },
                 });
@@ -424,8 +552,10 @@ export default function ProfileSettings() {
                 a.click();
                 URL.revokeObjectURL(url);
                 setGdprMessage('Data export downloaded.');
+                setGdprStatusType('success');
               } catch {
                 setGdprMessage('Could not export data right now.');
+                setGdprStatusType('error');
               } finally {
                 setExportingData(false);
               }
@@ -437,94 +567,165 @@ export default function ProfileSettings() {
         </div>
 
         <div className="pt-4 border-t border-[var(--strong-border)] space-y-3">
-          <p className="text-xs text-red-300/90">
-            {t('Permanent Account Deletion: Type DELETE below to permanently erase your account, avatars, and study data.')}
+          <p className="text-xs font-medium text-[var(--danger-text)]">
+            {t('Permanent Account Deletion: Type DELETE below to receive a verification email. Clicking the link opens a final confirmation before permanent erasure.')}
           </p>
-          {(() => {
-            const identities = Array.isArray(session?.user?.identities) ? session.user.identities : [];
-            const providers = Array.isArray(session?.user?.app_metadata?.providers) ? session.user.app_metadata.providers : [];
-            const hasPassword = identities.some((i) => i.provider === 'email') || providers.includes('email');
-            return (
-              <>
-                <div className="flex flex-col sm:flex-row gap-3">
-                  <input
-                    type="text"
-                    value={deleteConfirmText}
-                    onChange={(e) => setDeleteConfirmText(e.target.value)}
-                    placeholder="Type DELETE to confirm"
-                    className="flex-1 bg-[var(--input-bg)] border border-[var(--strong-border)] rounded-xl px-4 py-2 text-sm text-white focus:outline-none"
-                  />
-                  {hasPassword && (
-                    <input
-                      type="password"
-                      value={deletePassword}
-                      onChange={(e) => setDeletePassword(e.target.value)}
-                      placeholder="Current password"
-                      autoComplete="current-password"
-                      className="flex-1 bg-[var(--input-bg)] border border-[var(--strong-border)] rounded-xl px-4 py-2 text-sm text-white focus:outline-none"
-                    />
-                  )}
-                  <button
-                    type="button"
-                    disabled={deletingAccount || deleteConfirmText !== 'DELETE' || (hasPassword && !deletePassword)}
-                    onClick={async () => {
-                      try {
-                        setDeletingAccount(true);
-                        setGdprMessage('');
-                        setDeleteNeedsOAuthReauth(false);
-                        const res = await fetch('/api/account/delete', {
-                          method: 'POST',
-                          headers: {
-                            'Content-Type': 'application/json',
-                            'X-Requested-With': 'XMLHttpRequest',
-                            Authorization: `Bearer ${session.access_token}`,
-                          },
-                          body: JSON.stringify(hasPassword ? { currentPassword: deletePassword } : {}),
-                        });
-                        const data = await res.json();
-                        if (!res.ok || !data.success) {
-                          if (data.requiresReauth) setDeleteNeedsOAuthReauth(true);
-                          throw new Error(data.error || 'Deletion failed');
-                        }
-                        await supabase.auth.signOut().catch(() => {});
-                        await localforage.clear().catch(() => {});
-                        localStorage.clear();
-                        sessionStorage.clear();
-                        window.location.href = '/login';
-                      } catch (err) {
-                        setGdprMessage(err.message || 'Could not delete account right now.');
-                      } finally {
-                        setDeletingAccount(false);
-                      }
-                    }}
-                    className="px-4 py-2 rounded-xl bg-red-500/20 hover:bg-red-500/30 border border-red-500/40 text-xs font-semibold uppercase tracking-wider text-red-200 transition-colors disabled:opacity-40"
-                  >
-                    {deletingAccount ? t('Deleting...') : t('Delete Account')}
-                  </button>
-                </div>
-                {deleteNeedsOAuthReauth && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      supabase.auth.signInWithOAuth({
-                        provider: 'google',
-                        options: {
-                          redirectTo: `${window.location.origin}/profile`,
-                          queryParams: { prompt: 'login' },
-                        },
-                      })
-                    }
-                    className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-[var(--strong-border)] text-xs font-semibold text-white transition-colors"
-                  >
-                    {t('Re-authenticate with Google to Confirm Deletion')}
-                  </button>
-                )}
-              </>
-            );
-          })()}
-          {gdprMessage && <p className="text-xs text-white/70">{gdprMessage}</p>}
+          <div className="flex flex-col sm:flex-row gap-3">
+            <input
+              type="text"
+              value={deleteConfirmText}
+              onChange={(e) => setDeleteConfirmText(e.target.value)}
+              placeholder="Type DELETE to confirm"
+              className="flex-1 bg-[var(--input-bg)] border border-[var(--strong-border)] rounded-xl px-4 py-2 text-sm text-white focus:outline-none"
+            />
+            {hasPassword && (
+              <input
+                type="password"
+                value={deletePassword}
+                onChange={(e) => setDeletePassword(e.target.value)}
+                placeholder="Current password"
+                autoComplete="current-password"
+                className="flex-1 bg-[var(--input-bg)] border border-[var(--strong-border)] rounded-xl px-4 py-2 text-sm text-white focus:outline-none"
+              />
+            )}
+            <button
+              type="button"
+              disabled={requestingDeleteEmail || deleteConfirmText !== 'DELETE' || (hasPassword && !deletePassword)}
+              onClick={async () => {
+                try {
+                  setRequestingDeleteEmail(true);
+                  setGdprMessage('');
+                  setGdprStatusType('idle');
+                  const res = await fetch('/api/account/delete/request', {
+                    method: 'POST',
+                    headers: {
+                      'Content-Type': 'application/json',
+                      'X-Requested-With': 'XMLHttpRequest',
+                      Authorization: `Bearer ${session.access_token}`,
+                    },
+                    body: JSON.stringify({
+                      confirmText: deleteConfirmText,
+                      ...(hasPassword ? { currentPassword: deletePassword } : {}),
+                    }),
+                  });
+                  const data = await res.json().catch(() => ({}));
+                  if (!res.ok || !data.success) {
+                    throw new Error(data.error || 'Could not send deletion verification email.');
+                  }
+                  setDeleteConfirmText('');
+                  setDeletePassword('');
+                  setGdprMessage(
+                    data.message ||
+                      'Verification email sent! Click the link in your inbox to open the final deletion confirmation.'
+                  );
+                  setGdprStatusType('success');
+                } catch (err) {
+                  setGdprMessage(err.message || 'Could not initiate account deletion right now.');
+                  setGdprStatusType('error');
+                } finally {
+                  setRequestingDeleteEmail(false);
+                }
+              }}
+              className="px-4 py-2 rounded-xl bg-[var(--danger-btn-bg)] hover:bg-[var(--danger-btn-bg-hover)] border border-[var(--danger-btn-border)] text-xs font-semibold uppercase tracking-wider text-[var(--danger-btn-text)] transition-colors disabled:opacity-65 disabled:cursor-not-allowed cursor-pointer"
+            >
+              {requestingDeleteEmail ? t('Sending Verification...') : t('Send Deletion Email')}
+            </button>
+          </div>
+          {gdprMessage && (
+            <p
+              className={`text-xs font-medium ${
+                gdprStatusType === 'success' ? 'text-[var(--status-active-text)]' : 'text-[var(--danger-text)]'
+              }`}
+            >
+              {gdprMessage}
+            </p>
+          )}
         </div>
       </div>
+
+      {showDeleteConfirmModal && pendingDeleteToken && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="confirm-delete-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+        >
+          <div className="w-full max-w-md rounded-2xl bg-[var(--surface)] border border-[var(--danger-btn-border)] p-6 shadow-2xl space-y-5">
+            <div className="space-y-2">
+              <h2 id="confirm-delete-modal-title" className="text-lg font-bold text-white">
+                {t('Confirm Permanent Account Deletion')}
+              </h2>
+              <div className="p-3.5 rounded-xl bg-[var(--danger-btn-bg)] border border-[var(--danger-btn-border)]">
+                <p className="text-xs font-medium leading-relaxed text-[var(--danger-text)]">
+                  {t(
+                    'Deletion takes place immediately upon confirmation. Are you sure? Once confirmed, your profile, uploaded avatars, progression milestones, XP, friends list, and study data will be permanently erased and cannot be retrieved after this.'
+                  )}
+                </p>
+              </div>
+            </div>
+
+            {gdprMessage && gdprStatusType === 'error' && (
+              <p className="text-xs font-medium text-[var(--danger-text)]">{gdprMessage}</p>
+            )}
+
+            <div className="flex items-center justify-end gap-3 pt-1">
+              <button
+                type="button"
+                disabled={deletingAccount}
+                onClick={() => {
+                  setShowDeleteConfirmModal(false);
+                  setPendingDeleteToken(null);
+                  setGdprMessage('');
+                  setGdprStatusType('idle');
+                }}
+                className="px-4 py-2 rounded-xl border border-[var(--strong-border)] text-xs font-semibold text-white/80 hover:text-white transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                {t('Cancel')}
+              </button>
+              <button
+                type="button"
+                disabled={deletingAccount}
+                onClick={async () => {
+                  try {
+                    setDeletingAccount(true);
+                    setGdprMessage('');
+                    setGdprStatusType('idle');
+                    const res = await fetch('/api/account/delete', {
+                      method: 'POST',
+                      headers: {
+                        'Content-Type': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        Authorization: `Bearer ${session.access_token}`,
+                      },
+                      body: JSON.stringify({
+                        deletionToken: pendingDeleteToken,
+                        acknowledgedPermanentLoss: true,
+                      }),
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok || !data.success) {
+                      throw new Error(data.error || 'Deletion failed.');
+                    }
+                    await supabase.auth.signOut().catch(() => {});
+                    await localforage.clear().catch(() => {});
+                    localStorage.clear();
+                    sessionStorage.clear();
+                    window.location.href = '/login';
+                  } catch (err) {
+                    setGdprMessage(err.message || 'Could not delete account right now.');
+                    setGdprStatusType('error');
+                  } finally {
+                    setDeletingAccount(false);
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-[var(--danger-btn-bg)] hover:bg-[var(--danger-btn-bg-hover)] border border-[var(--danger-btn-border)] text-xs font-semibold uppercase tracking-wider text-[var(--danger-btn-text)] transition-colors disabled:opacity-65 cursor-pointer"
+              >
+                {deletingAccount ? t('Deleting...') : t('Permanently Delete Account')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

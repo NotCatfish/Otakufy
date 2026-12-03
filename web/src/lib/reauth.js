@@ -12,6 +12,7 @@ export async function verifyRecentReauth({
   currentUser,
   token,
   anonClient,
+  userClient = null,
   currentPassword,
   isOAuthVerified = false,
   cleanTargetEmail = null,
@@ -20,8 +21,16 @@ export async function verifyRecentReauth({
   const providers = Array.isArray(currentUser?.app_metadata?.providers)
     ? currentUser.app_metadata.providers
     : [];
-  const hasPasswordIdentity =
+  const hasProviderEmail =
     identities.some((i) => i.provider === 'email') || providers.includes('email');
+
+  let hasPasswordIdentity = hasProviderEmail;
+  if (hasProviderEmail && userClient?.rpc) {
+    const { data: rpcHasPwd, error: rpcErr } = await userClient.rpc('current_user_has_password');
+    if (!rpcErr && typeof rpcHasPwd === 'boolean') {
+      hasPasswordIdentity = rpcHasPwd;
+    }
+  }
 
   const claims = decodeJwtClaims(token);
   const nowSec = Math.floor(Date.now() / 1000);

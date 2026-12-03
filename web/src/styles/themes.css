@@ -50,6 +50,14 @@
   --input-bg: #FFFFFF;
   --radius: 0.5rem;
 
+  /* Theme-Calibrated Status & Danger Contrast Tokens */
+  --status-active-text: #047857;
+  --danger-text: #881337;
+  --danger-btn-bg: rgba(159, 18, 57, 0.14);
+  --danger-btn-bg-hover: rgba(159, 18, 57, 0.24);
+  --danger-btn-border: rgba(159, 18, 57, 0.45);
+  --danger-btn-text: #881337;
+
   -webkit-font-smoothing: auto;
   -moz-osx-font-smoothing: auto;
 }
@@ -61,6 +69,12 @@
   --foreground: #082f49;
   --foreground-rgb: 8, 47, 73;
   --error-surface: rgba(240, 249, 255, 0.8);
+  --status-active-text: #047857;
+  --danger-text: #991b1b;
+  --danger-btn-bg: rgba(185, 28, 28, 0.12);
+  --danger-btn-bg-hover: rgba(185, 28, 28, 0.22);
+  --danger-btn-border: rgba(185, 28, 28, 0.45);
+  --danger-btn-text: #991b1b;
 }
 
 :root.theme-late-summer {
@@ -70,6 +84,12 @@
   --foreground: #064e3b;
   --foreground-rgb: 6, 78, 59;
   --error-surface: rgba(236, 253, 245, 0.8);
+  --status-active-text: #065f46;
+  --danger-text: #991b1b;
+  --danger-btn-bg: rgba(185, 28, 28, 0.12);
+  --danger-btn-bg-hover: rgba(185, 28, 28, 0.22);
+  --danger-btn-border: rgba(185, 28, 28, 0.45);
+  --danger-btn-text: #991b1b;
 }
 
 :root.theme-autumn {
@@ -79,6 +99,12 @@
   --foreground: #451a03;
   --foreground-rgb: 69, 26, 3;
   --error-surface: rgba(255, 251, 235, 0.8);
+  --status-active-text: #047857;
+  --danger-text: #7c2d12;
+  --danger-btn-bg: rgba(154, 52, 18, 0.14);
+  --danger-btn-bg-hover: rgba(154, 52, 18, 0.24);
+  --danger-btn-border: rgba(154, 52, 18, 0.45);
+  --danger-btn-text: #7c2d12;
 }
 
 :root.theme-winter {
@@ -88,6 +114,12 @@
   --foreground: #2e1065;
   --foreground-rgb: 46, 16, 101;
   --error-surface: rgba(245, 243, 255, 0.8);
+  --status-active-text: #047857;
+  --danger-text: #831843;
+  --danger-btn-bg: rgba(131, 24, 67, 0.14);
+  --danger-btn-bg-hover: rgba(131, 24, 67, 0.24);
+  --danger-btn-border: rgba(131, 24, 67, 0.45);
+  --danger-btn-text: #831843;
 }
 
 :root.dark {
@@ -119,6 +151,13 @@
   --error-surface: #121212;
   --input-bg: #1E1E1E;
 
+  --status-active-text: #34d399;
+  --danger-text: #fca5a5;
+  --danger-btn-bg: rgba(239, 68, 68, 0.2);
+  --danger-btn-bg-hover: rgba(239, 68, 68, 0.3);
+  --danger-btn-border: rgba(239, 68, 68, 0.45);
+  --danger-btn-text: #fecaca;
+
   --color-sakura: #ffb7c5;
   --color-sakura-dark: #e88299;
   --color-spring: #f472b6;
@@ -139,6 +178,11 @@
   --theme-rgb: 244, 114, 182;
   --foreground: #fdf2f8;
   --foreground-rgb: 253, 242, 248;
+  --danger-text: #fda4af;
+  --danger-btn-bg: rgba(244, 63, 94, 0.22);
+  --danger-btn-bg-hover: rgba(244, 63, 94, 0.32);
+  --danger-btn-border: rgba(251, 113, 133, 0.45);
+  --danger-btn-text: #ffe4e6;
 }
 
 :root.dark.theme-early-summer {
@@ -146,6 +190,8 @@
   --theme-rgb: 56, 189, 248;
   --foreground: #f0f9ff;
   --foreground-rgb: 240, 249, 255;
+  --danger-text: #fca5a5;
+  --danger-btn-text: #fee2e2;
 }
 
 :root.dark.theme-late-summer {
@@ -153,6 +199,8 @@
   --theme-rgb: 251, 191, 36;
   --foreground: #fffbeb;
   --foreground-rgb: 255, 251, 235;
+  --danger-text: #fda4af;
+  --danger-btn-text: #ffe4e6;
 }
 
 :root.dark.theme-autumn {
@@ -160,6 +208,11 @@
   --theme-rgb: 249, 115, 22;
   --foreground: #fff7ed;
   --foreground-rgb: 255, 247, 237;
+  --danger-text: #fca5a5;
+  --danger-btn-bg: rgba(220, 38, 38, 0.24);
+  --danger-btn-bg-hover: rgba(220, 38, 38, 0.34);
+  --danger-btn-border: rgba(248, 113, 113, 0.45);
+  --danger-btn-text: #fee2e2;
 }
 
 :root.dark.theme-winter {
@@ -167,6 +220,11 @@
   --theme-rgb: 186, 230, 253;
   --foreground: #f0fdfa;
   --foreground-rgb: 240, 253, 250;
+  --danger-text: #fda4af;
+  --danger-btn-bg: rgba(244, 63, 94, 0.22);
+  --danger-btn-bg-hover: rgba(244, 63, 94, 0.32);
+  --danger-btn-border: rgba(251, 113, 133, 0.45);
+  --danger-btn-text: #ffe4e6;
 }
 
 @theme {

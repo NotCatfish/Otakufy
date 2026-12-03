@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { BaseApiRoute } from '@/lib/BaseApiRoute';
-import { verifyRecentReauth } from '@/lib/reauth';
+import { timingSafeEqualHex, verifyDeletionToken } from '@/lib/deletionToken';
 
 class DeleteAccountRoute extends BaseApiRoute {
   constructor() {
@@ -21,19 +21,57 @@ class DeleteAccountRoute extends BaseApiRoute {
       );
     }
 
-    const { user, token, anonClient } = ctx;
+    const { user } = ctx;
     const body = await request.json().catch(() => ({}));
-    const reauthFailure = await verifyRecentReauth({
-      currentUser: user,
-      token,
-      anonClient,
-      currentPassword: body?.currentPassword,
-      isOAuthVerified: false,
-      cleanTargetEmail: null,
-    });
-    if (reauthFailure) return reauthFailure;
+
+    if (body?.acknowledgedPermanentLoss !== true) {
+      return NextResponse.json(
+        { success: false, error: 'Explicit confirmation of permanent data loss is required.' },
+        { status: 400 }
+      );
+    }
+
+    const tokenCheck = verifyDeletionToken(body?.deletionToken, user.id);
+    if (!tokenCheck.valid) {
+      return NextResponse.json(
+        { success: false, error: tokenCheck.reason },
+        { status: 401 }
+      );
+    }
 
     const admin = this.getSupabaseAdmin();
+    const { data: freshUserRes, error: freshErr } = await admin.auth.admin.getUserById(user.id);
+    if (freshErr || !freshUserRes?.user) {
+      return NextResponse.json(
+        { success: false, error: 'Could not verify account deletion state.' },
+        { status: 500 }
+      );
+    }
+
+    const pendingDelete = freshUserRes.user.app_metadata?.pending_delete;
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (
+      !pendingDelete ||
+      typeof pendingDelete.exp !== 'number' ||
+      pendingDelete.exp < nowSec ||
+      !timingSafeEqualHex(tokenCheck.nonceHash, pendingDelete.hash)
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'This deletion verification link has expired or already been used. Please request a new one.',
+        },
+        { status: 401 }
+      );
+    }
+
+    // Consume pending_delete immediately so the token cannot be replayed
+    const existingAppMeta = freshUserRes.user.app_metadata || {};
+    await admin.auth.admin
+      .updateUserById(user.id, {
+        app_metadata: { ...existingAppMeta, pending_delete: null },
+      })
+      .catch(() => {});
 
     // Best-effort cleanup of user avatar objects (both folder-scoped and legacy prefix)
     try {

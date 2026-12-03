@@ -19,18 +19,109 @@ export default function LoginForm() {
   const [regStatus, setRegStatus] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [authMode, setAuthMode] = useState('');
+  const [gatewayTab, setGatewayTab] = useState('login'); // 'login' | 'register'
   const [acceptedTerms, setAcceptedTerms] = useState(false);
 
   useEffect(() => {
-    const { data: authListener } = supabase.auth.onAuthStateChange((event) => {
+    let cancelled = false;
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('oauth_error') === 'unlinked') {
+        queueMicrotask(() => {
+          if (!cancelled) {
+            setErrorMsg(
+              'No Otakufy account is linked to this Google account. Please register with Email & Password first, then connect Google in your Profile.'
+            );
+          }
+        });
+        if (window.history.replaceState) {
+          window.history.replaceState({}, document.title, window.location.pathname);
+        }
+      }
+    }
+
+    const verifyOAuthLogin = async (sessionObj) => {
+      if (cancelled || !sessionObj?.access_token) return;
+      if (typeof window === 'undefined' || !window.location.search.includes('oauth_login=1')) return;
+
+      setLoading(true);
+      try {
+        const res = await fetch('/api/auth/check-oauth-login', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            Authorization: `Bearer ${sessionObj.access_token}`,
+          },
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data?.allowed) {
+          await supabase.auth.signOut();
+          if (window.history.replaceState) {
+            window.history.replaceState({}, document.title, window.location.pathname);
+          }
+          if (!cancelled) {
+            setErrorMsg(
+              data?.error ||
+                'No Otakufy account is linked to this Google account. Please register with Email & Password first.'
+            );
+          }
+          return;
+        }
+        if (!cancelled) {
+          setMessage('Login successful! Redirecting to your dashboard...');
+          window.location.href = '/';
+        }
+      } catch {
+        await supabase.auth.signOut();
+        if (!cancelled) {
+          setErrorMsg('Could not verify Google login right now. Please try again.');
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    const handleVerifiedSessionRedirect = (sessionObj) => {
+      if (cancelled || !sessionObj?.user) return;
+      if (typeof window === 'undefined') return;
+      const search = window.location.search;
+      if (search.includes('oauth_login=1') || search.includes('reset=true') || search.includes('oauth_error=')) {
+        return;
+      }
+      const hasEmailIdentity =
+        Array.isArray(sessionObj.user.identities) &&
+        sessionObj.user.identities.some((i) => i.provider === 'email');
+      if (hasEmailIdentity) {
+        setMessage('Verified & signed in! Redirecting to your dashboard...');
+        window.location.href = '/';
+      }
+    };
+
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (session) {
+        verifyOAuthLogin(session);
+        handleVerifiedSessionRedirect(session);
+      }
+    });
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (event === 'PASSWORD_RECOVERY') {
         window.location.href = '/profile?reset=true';
+      } else if (event === 'SIGNED_IN' && nextSession) {
+        verifyOAuthLogin(nextSession);
+        handleVerifiedSessionRedirect(nextSession);
+      } else if (event === 'INITIAL_SESSION' && nextSession) {
+        verifyOAuthLogin(nextSession);
       }
     });
     if (typeof window !== 'undefined' && window.location.search.includes('reset=true')) {
       window.location.href = '/profile?reset=true';
     }
-    return () => authListener?.subscription?.unsubscribe();
+    return () => {
+      cancelled = true;
+      authListener?.subscription?.unsubscribe();
+    };
   }, []);
 
   const handleAuth = async (isLogin) => {
@@ -46,8 +137,14 @@ export default function LoginForm() {
         return;
       }
 
+      const trimmedEmail = email.trim();
+      if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+        setErrorMsg("Please enter a valid email address.");
+        return;
+      }
+
       if (isLogin) {
-        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+        const { data, error } = await supabase.auth.signInWithPassword({ email: trimmedEmail, password });
         if (error) {
           console.warn("Auth Terminal Log [Login Error]:", error);
           setErrorMsg("Invalid email or password. Please double-check your credentials.");
@@ -81,12 +178,29 @@ export default function LoginForm() {
           setLoading(false);
           return;
         }
-        const emailHandle = email.split('@')[0].replace(/[^a-zA-Z0-9_]/g, '') || 'User';
+        const availRes = await fetch('/api/auth/check-register-email', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+          },
+          body: JSON.stringify({ email: trimmedEmail }),
+        });
+        const availData = await availRes.json().catch(() => ({}));
+        if (!availRes.ok || availData?.available === false) {
+          setErrorMsg(
+            availData?.error ||
+              "An account with this email already exists. Please use the Login gateway instead."
+          );
+          setLoading(false);
+          return;
+        }
+        const emailHandle = trimmedEmail.split('@')[0].replace(/[^a-zA-Z0-9_]/g, '') || 'User';
         const { data, error } = await supabase.auth.signUp({
-          email,
+          email: trimmedEmail,
           password,
           options: {
-            emailRedirectTo: window.location.origin,
+            emailRedirectTo: `${window.location.origin}/login?verified=1`,
             data: {
               username: emailHandle,
               terms_accepted_at: new Date().toISOString(),
@@ -99,9 +213,16 @@ export default function LoginForm() {
           console.warn("Auth Terminal Log [Registration Error]:", error);
           if (error.status === 429 || error.message?.toLowerCase().includes('rate limit')) {
             setErrorMsg("Security rate limit reached. Please wait a moment before trying again, or check your inbox if you recently requested a code.");
+          } else if (error.message?.toLowerCase().includes('already registered') || error.message?.toLowerCase().includes('already exists')) {
+            setErrorMsg("An account with this email already exists. Please use the Login gateway instead.");
           } else {
             setErrorMsg(error.message || "Could not complete registration right now.");
           }
+          return;
+        }
+
+        if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+          setErrorMsg("An account with this email already exists. Please use the Login gateway instead.");
           return;
         }
 
@@ -111,7 +232,7 @@ export default function LoginForm() {
             window.location.href = '/';
           }, 1000);
         } else {
-          setRegStatus({ email });
+          setRegStatus({ email: trimmedEmail });
         }
       }
     } catch (error) {
@@ -128,10 +249,6 @@ export default function LoginForm() {
 
   const handleGoogleLogin = async () => {
     setErrorMsg('');
-    if (!acceptedTerms) {
-      setErrorMsg("Please check the agreement box above to accept the Terms of Service and Privacy Policy before continuing with Google.");
-      return;
-    }
     try {
       if (typeof window !== 'undefined') {
         const consentPayload = JSON.stringify({ version: '2026-12', acceptedAt: new Date().toISOString() });
@@ -143,7 +260,7 @@ export default function LoginForm() {
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: window.location.origin,
+          redirectTo: `${window.location.origin}/login?oauth_login=1`,
           queryParams: {
             prompt: 'select_account',
           },
@@ -182,9 +299,44 @@ export default function LoginForm() {
   return (
     <div className="p-8 border border-[var(--strong-border)] bg-[var(--surface)] rounded-2xl max-w-sm w-full mx-auto space-y-6 text-white font-medium shadow-xl">
       <div className="text-center">
-        <h2 className="text-2xl font-semibold tracking-tight text-white">{t("Gateway")}</h2>
+        <h2 className="text-2xl font-semibold tracking-tight text-white">
+          {gatewayTab === 'login' ? t('Login Gateway') : t('Register Gateway')}
+        </h2>
         <p className="text-[12px] text-white/50 uppercase tracking-[0.2em] mt-1">{t("Identify Yourself")}</p>
       </div>
+
+      {!showForgotPassword && (
+        <div className="grid grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              setGatewayTab('login');
+              setErrorMsg('');
+              setMessage('');
+              setRegStatus(null);
+            }}
+            className={`py-2.5 rounded-xl text-sm font-semibold tracking-wide bg-[var(--card-bg)] border text-white hover:bg-white hover:text-black transition-all cursor-pointer ${
+              gatewayTab === 'login' ? 'border-white ring-1 ring-white/60' : 'border-[var(--strong-border)]'
+            }`}
+          >
+            {t('Login')}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setGatewayTab('register');
+              setErrorMsg('');
+              setMessage('');
+              setRegStatus(null);
+            }}
+            className={`py-2.5 rounded-xl text-sm font-semibold tracking-wide bg-[var(--card-bg)] border text-white hover:bg-white hover:text-black transition-all cursor-pointer ${
+              gatewayTab === 'register' ? 'border-white ring-1 ring-white/60' : 'border-[var(--strong-border)]'
+            }`}
+          >
+            {t('Register')}
+          </button>
+        </div>
+      )}
 
       {!showForgotPassword ? (
         <>
@@ -202,17 +354,19 @@ export default function LoginForm() {
             <div>
               <div className="flex justify-between items-center mb-1">
                 <label className="block text-[11px] font-medium uppercase tracking-wider text-white/50">{t("Password")}</label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowForgotPassword(true);
-                    setResetEmail(email);
-                    setMessage('');
-                  }}
-                  className="text-[11px] text-white/50 hover:text-white transition-colors"
-                >
-                  {t("Forgot Password?")}
-                </button>
+                {gatewayTab === 'login' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowForgotPassword(true);
+                      setResetEmail(email);
+                      setMessage('');
+                    }}
+                    className="text-[11px] text-white/50 hover:text-white transition-colors"
+                  >
+                    {t("Forgot Password?")}
+                  </button>
+                )}
               </div>
               <div className="relative">
                 <input 
@@ -231,42 +385,42 @@ export default function LoginForm() {
                   {showPassword ? <EyeOpenIcon /> : <EyeClosedIcon />}
                 </button>
               </div>
-              <PasswordChecklist password={password} />
+              {gatewayTab === 'register' && <PasswordChecklist password={password} />}
             </div>
           </div>
 
           {loading && authMode === 'register' && !regStatus ? (
-            <div className="space-y-3 p-4 rounded-2xl border bg-amber-950/40 border-amber-500/40 text-amber-300 shadow-lg animate-pulse">
+            <div className="space-y-3 p-4 rounded-2xl border border-[var(--strong-border)] bg-[var(--card-bg)] text-white shadow-lg animate-pulse">
               <div className="flex items-center gap-3">
-                <div className="w-4 h-4 border-2 border-amber-400 border-t-transparent rounded-full animate-spin"></div>
+                <div className="w-4 h-4 border-2 border-[var(--theme-color)] border-t-transparent rounded-full animate-spin"></div>
                 <div className="font-semibold text-sm tracking-wide text-white">{t("Generating Verification Mail...")}</div>
               </div>
-              <p className="text-xs text-amber-200/80 leading-relaxed">
+              <p className="text-xs text-white/75 leading-relaxed">
                 {t("Please hold on for just a second! We are communicating with Brevo's secure SMTP servers right now to generate and dispatch your confirmation link.")}
               </p>
             </div>
           ) : loading && authMode === 'login' ? (
-            <div className="flex items-center gap-3 p-3.5 rounded-2xl border bg-cyan-950/40 border-cyan-500/40 text-cyan-300 shadow-lg animate-pulse text-xs font-medium">
-              <div className="w-4 h-4 border-2 border-cyan-400 border-t-transparent rounded-full animate-spin shrink-0"></div>
+            <div className="flex items-center gap-3 p-3.5 rounded-2xl border border-[var(--strong-border)] bg-[var(--card-bg)] text-white shadow-lg animate-pulse text-xs font-medium">
+              <div className="w-4 h-4 border-2 border-[var(--theme-color)] border-t-transparent rounded-full animate-spin shrink-0"></div>
               <span>{t("Verifying account credentials & logging in...")}</span>
             </div>
           ) : regStatus ? (
-            <div className="space-y-3.5 p-4 rounded-2xl border bg-emerald-950/50 border-emerald-500/40 text-emerald-300 shadow-lg animate-fade-in">
+            <div className="space-y-3.5 p-4 rounded-2xl border border-[var(--strong-border)] bg-[var(--card-bg)] text-white shadow-lg animate-fade-in">
               <div className="flex items-center gap-3">
-                <div className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></div>
-                <div className="font-semibold text-sm tracking-wide text-white">{t("Email Dispatched Successfully!")}</div>
+                <div className="w-2.5 h-2.5 rounded-full bg-[var(--status-active-text)] animate-ping"></div>
+                <div className="font-semibold text-sm tracking-wide text-[var(--status-active-text)]">{t("Email Dispatched Successfully!")}</div>
               </div>
-              <div className="text-xs text-emerald-200/90 leading-relaxed space-y-2">
+              <div className="text-xs text-white/80 leading-relaxed space-y-2">
                 <p>We&apos;ve successfully sent your verification link to <span className="font-semibold text-white">{regStatus.email}</span>.</p>
-                <div className="p-2.5 bg-black/40 rounded-xl border border-emerald-500/20 text-[11px] text-emerald-300/90 space-y-1.5">
-                  <div className="flex items-center gap-1.5 font-medium text-emerald-200">
-                    <span className="text-emerald-400">✓</span> Account created in secure Supabase database
+                <div className="p-3 bg-[var(--surface)] rounded-xl border border-[var(--card-border)] text-[11px] text-white/80 space-y-1.5">
+                  <div className="flex items-center gap-1.5 font-medium text-[var(--status-active-text)]">
+                    <span>✓</span> Account created in secure Supabase database
                   </div>
-                  <div className="flex items-center gap-1.5 font-medium text-emerald-200">
-                    <span className="text-emerald-400">✓</span> Verification mail dispatched via Brevo mail server
+                  <div className="flex items-center gap-1.5 font-medium text-[var(--status-active-text)]">
+                    <span>✓</span> Verification mail dispatched via Brevo mail server
                   </div>
-                  <div className="flex items-center gap-1.5 text-amber-300/90 font-medium pt-0.5 border-t border-white/5">
-                    <span>💡</span> Check your Spam / Promotions folder if not in Primary inbox!
+                  <div className="flex items-center gap-1.5 text-white/70 font-medium pt-1 border-t border-[var(--card-border)]">
+                    <span>•</span> Check your Spam / Promotions folder if not in Primary inbox.
                   </div>
                 </div>
               </div>
@@ -277,65 +431,76 @@ export default function LoginForm() {
             <AlertSuccess message={message} />
           ) : null}
 
-          {/* Clickwrap Agreement */}
-          <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[var(--surface)] border border-[var(--strong-border)] cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={acceptedTerms}
-              onChange={(e) => {
-                setAcceptedTerms(e.target.checked);
-                if (e.target.checked && errorMsg.includes('agreement box')) {
-                  setErrorMsg('');
-                }
-              }}
-              className="mt-0.5 h-4 w-4 rounded border-[var(--strong-border)] accent-[var(--theme-color)] shrink-0 cursor-pointer"
-            />
-            <span className="text-[11px] leading-relaxed text-white/75 font-sans">
-              {t("I have read and agree to the")}{" "}
-              <Link href="/terms" target="_blank" className="text-[var(--theme-color)] hover:underline font-medium">
-                {t("Terms of Service")}
-              </Link>{" "}
-              {t("and")}{" "}
-              <Link href="/privacy" target="_blank" className="text-[var(--theme-color)] hover:underline font-medium">
-                {t("Privacy Policy")}
-              </Link>{" "}
-              {t("(required for registration and Google sign-in; includes AS-IS warranty disclaimer and limitation of liability).")}
-            </span>
-          </label>
+          {gatewayTab === 'register' && (
+            <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[var(--surface)] border border-[var(--strong-border)] cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={acceptedTerms}
+                onChange={(e) => {
+                  setAcceptedTerms(e.target.checked);
+                  if (e.target.checked && errorMsg.includes('agreement box')) {
+                    setErrorMsg('');
+                  }
+                }}
+                className="mt-0.5 h-4 w-4 rounded border-[var(--strong-border)] accent-[var(--theme-color)] shrink-0 cursor-pointer"
+              />
+              <span className="text-[11px] leading-relaxed text-white/75 font-sans">
+                {t("I have read and agree to the")}{" "}
+                <Link href="/terms" target="_blank" className="text-[var(--theme-color)] hover:underline font-medium">
+                  {t("Terms of Service")}
+                </Link>{" "}
+                {t("and")}{" "}
+                <Link href="/privacy" target="_blank" className="text-[var(--theme-color)] hover:underline font-medium">
+                  {t("Privacy Policy")}
+                </Link>{" "}
+                {t("(required for registration; includes AS-IS warranty disclaimer and limitation of liability).")}
+              </span>
+            </label>
+          )}
 
-          <div className="flex gap-4 pt-2">
-            <button 
-              onClick={() => handleAuth(true)} 
-              disabled={loading}
-              className="flex-1 bg-white text-black py-3 rounded-xl text-sm font-semibold tracking-wide hover:bg-white/90 transition-all disabled:opacity-50"
-            >
-              {loading ? "..." : t("Login")}
-            </button>
-            <button 
-              onClick={() => handleAuth(false)} 
-              disabled={loading}
-              className="flex-1 bg-transparent border border-[var(--strong-border)] py-3 rounded-xl text-sm font-semibold tracking-wide hover:bg-white/5 transition-colors disabled:opacity-50 text-white"
-            >
-              {t("Register")}
-            </button>
-          </div>
+          {gatewayTab === 'login' ? (
+            <>
+              <button 
+                type="button"
+                onClick={() => handleAuth(true)} 
+                disabled={loading}
+                className="w-full bg-[var(--card-bg)] border border-[var(--strong-border)] text-white py-3 rounded-xl text-sm font-semibold tracking-wide hover:bg-white hover:text-black transition-all disabled:opacity-50 cursor-pointer"
+              >
+                {loading && authMode === 'login' ? "..." : t("Login with Email")}
+              </button>
 
-          <div className="relative pt-4">
-            <div className="absolute inset-0 flex items-center pt-4">
-              <div className="w-full border-t border-[var(--strong-border)]"></div>
-            </div>
-            <div className="relative flex justify-center pt-4 text-xs">
-              <span className="bg-[var(--surface)] px-3 text-white/50 uppercase tracking-widest font-medium">{t("Or")}</span>
-            </div>
-          </div>
+              <div className="flex justify-center pt-1 text-xs">
+                <span className="text-white/50 uppercase tracking-widest font-medium">{t("Or")}</span>
+              </div>
 
-          <button 
-            onClick={handleGoogleLogin}
-            className="w-full flex items-center justify-center gap-3 bg-[var(--surface)] border border-[var(--strong-border)] py-3 rounded-xl text-sm font-semibold text-white hover:bg-[var(--surface-hover)] transition-colors"
-          >
-            <GoogleIcon />
-            {t("Continue with Google")}
-          </button>
+              <button 
+                type="button"
+                onClick={handleGoogleLogin}
+                disabled={loading}
+                className="w-full flex items-center justify-center gap-3 bg-[var(--card-bg)] border border-[var(--strong-border)] py-3 rounded-xl text-sm font-semibold text-white hover:bg-white hover:text-black transition-all disabled:opacity-50 cursor-pointer"
+              >
+                <GoogleIcon />
+                {t("Login with Linked Google")}
+              </button>
+              <p className="text-[11px] text-center text-white/45 leading-relaxed font-sans">
+                {t("Google login works only if you already connected Google in your Profile.")}
+              </p>
+            </>
+          ) : (
+            <>
+              <button 
+                type="button"
+                onClick={() => handleAuth(false)} 
+                disabled={loading}
+                className="w-full bg-[var(--card-bg)] border border-[var(--strong-border)] text-white py-3 rounded-xl text-sm font-semibold tracking-wide hover:bg-white hover:text-black transition-all disabled:opacity-50 cursor-pointer"
+              >
+                {loading && authMode === 'register' ? "..." : t("Register with Email")}
+              </button>
+              <p className="text-[11px] text-center text-white/45 leading-relaxed font-sans">
+                {t("Registration is strictly Email & Password only. You can connect a secondary Google login later in your Profile.")}
+              </p>
+            </>
+          )}
 
           <p className="text-[11px] text-center text-white/50 pt-2 leading-relaxed font-sans">
             {t("By signing in, registering, or continuing, you agree to our")}{" "}
@@ -349,7 +514,7 @@ export default function LoginForm() {
           </p>
         </>
       ) : (
-        <form onSubmit={handleForgotPassword} className="space-y-4 animate-fade-in">
+        <form onSubmit={handleForgotPassword} noValidate className="space-y-4 animate-fade-in">
           <div className="p-3 bg-[var(--surface)] border border-[var(--strong-border)] rounded-xl text-[13px] text-white/70">
             {t("Enter your account email below. We will send a secure recovery link so you can reset your password immediately.")}
           </div>

@@ -23,11 +23,13 @@ export default function PasswordChecklist({ password = '' }) {
           <div
             key={idx}
             className={`flex items-center gap-2.5 font-medium transition-colors duration-200 ${
-              req.met ? 'text-emerald-400' : 'text-red-400'
+              req.met ? 'text-[var(--status-active-text)]' : 'text-[var(--danger-text)]'
             }`}
           >
             <span className={`flex-shrink-0 w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold border ${
-              req.met ? 'border-emerald-400/40 bg-emerald-950/40' : 'border-red-400/40 bg-red-950/40'
+              req.met
+                ? 'border-[var(--strong-border)] bg-[var(--surface)]'
+                : 'border-[var(--danger-btn-border)] bg-[var(--danger-btn-bg)]'
             }`}>
               {req.met ? '✓' : '✕'}
             </span>

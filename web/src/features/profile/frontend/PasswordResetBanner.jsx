@@ -67,7 +67,7 @@ export default function PasswordResetBanner({ isOAuthUser, onDismiss, onSuccessM
           ? 'You signed in via Google OAuth. Assigning a permanent password allows you to log in with either Google or email/password and unlocks instant secure email modifications.'
           : 'Enter a new secure password below to complete your password recovery.'}
       </p>
-      <form onSubmit={handleSetNewPassword} className="space-y-4 max-w-md">
+      <form onSubmit={handleSetNewPassword} noValidate className="space-y-4 max-w-md">
         <div>
           <label className="block text-[11px] font-medium uppercase tracking-wider text-white/50 mb-1">
             New Password (6+ characters)

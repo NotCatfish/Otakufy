@@ -148,7 +148,7 @@ export default function SocialHub({ session }) {
       </header>
 
       <div className="mb-10 w-full">
-        <form onSubmit={handleSearchSubmit} className="relative">
+        <form onSubmit={handleSearchSubmit} noValidate className="relative">
           <input 
             type="text" 
             placeholder={

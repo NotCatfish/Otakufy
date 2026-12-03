@@ -49,7 +49,7 @@ export default function SuggestionForm({ onSubmit, existingSuggestions, onClose 
         {t("New Suggestion")}
       </h2>
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-6">
+      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-6">
         <div className="flex flex-col gap-2">
             <label className="text-[12px] font-medium uppercase tracking-widest text-[var(--muted-text)] flex justify-between">
                 <span>{t("Title")}</span>

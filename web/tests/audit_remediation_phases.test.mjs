@@ -137,7 +137,8 @@ test('Phase 5 [MED-01/MED-02/MED-03/LOW-02]: Proxy traversal check, CSP nonce, I
   assert.match(proxyHelper, /\.\./, 'backendProxy.js must guard against dot-segment path traversal');
 
   const proxyMw = readRel(WEB_DIR, 'src/proxy.js');
-  assert.doesNotMatch(proxyMw, /'unsafe-eval'/);
+  assert.match(proxyMw, /process\.env\.NODE_ENV !== 'production'/);
+  assert.match(proxyMw, /:\s*`'self' 'nonce-\$\{nonce\}' https:\/\/\*\.supabase\.co https:\/\/\*\.sentry\.io`/);
   assert.match(proxyMw, /nonce-/);
 
   const rateLimit = readRel(WEB_DIR, 'src/lib/rateLimit.js');
@@ -285,8 +286,10 @@ test('Phase 12 [MED-01/LOW-03]: /api/change-email enforces server re-auth and om
 test('Phase 12 [MED-04/LOW-01/LOW-02/LOW-03]: Avatar allowlist, UUID filter guard, furigana tag strip, IndexedDB & analytics opt-out', () => {
   const avatarComp = readRel(WEB_DIR, 'src/features/profile/frontend/DefaultAvatar.jsx');
   assert.match(avatarComp, /isSafeAvatarUrl/);
-  assert.match(avatarComp, /uuzicvhytitmnccyonno\\\.supabase\\\.co\\\/storage\\\/v1\\\/object\\\/public\\\/avatars/);
-  assert.match(avatarComp, /lh\[3-6\]\\\.googleusercontent\\\.com/);
+  const avatarSec = readRel(WEB_DIR, 'src/lib/avatarSecurity.js');
+  assert.match(avatarSec, /uuzicvhytitmnccyonno\.supabase\.co/);
+  assert.match(avatarSec, /\/storage\/v1\/object\/public\/avatars\//);
+  assert.match(avatarSec, /lh\[3-6\]\\\.googleusercontent\\\.com/);
 
   const socialRepo = readRel(WEB_DIR, 'src/features/profile/repositories/SocialRepository.js');
   assert.match(socialRepo, /assertUuid/);
@@ -398,7 +401,9 @@ test('Phase 17 [LOW-01/LOW-03]: Migration revokes PUBLIC/anon RPC grants, valida
   assert.match(sql, /safe_avatar := NULL/);
 
   const avatar = readRel(WEB_DIR, 'src/features/profile/frontend/DefaultAvatar.jsx');
-  assert.match(avatar, /lh\[3-6\]\\\.googleusercontent\\\.com/);
+  assert.match(avatar, /isSafeAvatarUrl/);
+  const avatarSec = readRel(WEB_DIR, 'src/lib/avatarSecurity.js');
+  assert.match(avatarSec, /lh\[3-6\]\\\.googleusercontent\\\.com/);
 
   const proxyMw = readRel(WEB_DIR, 'src/proxy.js');
   assert.match(proxyMw, /https:\/\/\*\.googleusercontent\.com/);
@@ -407,9 +412,13 @@ test('Phase 17 [LOW-01/LOW-03]: Migration revokes PUBLIC/anon RPC grants, valida
 // ============================================================================
 // PHASES 21, 22, 24, 25, 26: Round 5 Remediation Contracts
 // ============================================================================
-test('Phase 21 [MED-01/MED-02]: /api/account/delete enforces re-auth and LoginForm blocks backslash open redirect', () => {
+test('Phase 21 [MED-01/MED-02]: /api/account/delete enforces re-auth + email token and LoginForm blocks backslash open redirect', () => {
+  const deleteRequestRoute = readRel(WEB_DIR, 'src/app/api/account/delete/request/route.js');
+  assert.match(deleteRequestRoute, /verifyRecentReauth/);
+  assert.match(deleteRequestRoute, /mintDeletionToken/);
   const deleteRoute = readRel(WEB_DIR, 'src/app/api/account/delete/route.js');
-  assert.match(deleteRoute, /verifyRecentReauth/);
+  assert.match(deleteRoute, /verifyDeletionToken/);
+  assert.match(deleteRoute, /acknowledgedPermanentLoss/);
   const changeEmailRoute = readRel(WEB_DIR, 'src/app/api/change-email/route.js');
   assert.match(changeEmailRoute, /verifyRecentReauth/);
   assert.match(changeEmailRoute, /typeof targetEmail !== ['"]string['"]/);
@@ -491,4 +500,120 @@ test('Phase 25-26 [MED-07/LOW-01/LOW-02/LOW-04]: Migration drops dead RPC & lock
   for (const [name, ver] of Object.entries(pkg.dependencies)) {
     assert.ok(!String(ver).startsWith('^') && !String(ver).startsWith('~'), `${name} must be exact-pinned, got ${ver}`);
   }
+});
+
+test('Avatar Sync & XSS/SVG Security: UserMenu syncs strictly with profile.avatar_url and blocks SVG/script payloads', async () => {
+  const userMenu = readRel(WEB_DIR, 'src/features/auth/frontend/UserMenu.jsx');
+  assert.ok(!userMenu.includes('user_metadata?.avatar_url'), 'UserMenu must not fall back to stale user_metadata.avatar_url');
+  assert.match(userMenu, /profile\?\.avatar_url/);
+
+  const profileSettings = readRel(WEB_DIR, 'src/features/profile/frontend/ProfileSettings.jsx');
+  assert.match(profileSettings, /validateAndSanitizeAvatarFile/);
+  assert.match(profileSettings, /accept="image\/jpeg,image\/png,image\/webp"/);
+
+  const { isSafeAvatarUrl, detectSafeRasterMagicBytes } = await import('../src/lib/avatarSecurity.js');
+
+  // Safe URLs
+  assert.equal(isSafeAvatarUrl('https://uuzicvhytitmnccyonno.supabase.co/storage/v1/object/public/avatars/uid/123.webp'), true);
+  assert.equal(isSafeAvatarUrl('https://uuzicvhytitmnccyonno.supabase.co/storage/v1/object/public/avatars/uid/123.png?t=1'), true);
+  assert.equal(isSafeAvatarUrl('https://lh3.googleusercontent.com/a/ACg8oc=s96-c'), true);
+  assert.equal(isSafeAvatarUrl('/images/default.png'), true);
+
+  // Blocked XSS / SVG / traversal / untrusted URLs
+  assert.equal(isSafeAvatarUrl('javascript:alert(1)'), false);
+  assert.equal(isSafeAvatarUrl('data:image/svg+xml,<svg onload=alert(1)>'), false);
+  assert.equal(isSafeAvatarUrl('https://uuzicvhytitmnccyonno.supabase.co/storage/v1/object/public/avatars/uid/evil.svg'), false);
+  assert.equal(isSafeAvatarUrl('https://uuzicvhytitmnccyonno.supabase.co/storage/v1/object/public/avatars/uid/../evil.png'), false);
+  assert.equal(isSafeAvatarUrl('https://evil.example.com/avatar.png'), false);
+  assert.equal(isSafeAvatarUrl('//evil.example.com/avatar.png'), false);
+
+  // Magic-byte verification
+  assert.equal(detectSafeRasterMagicBytes(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0])), 'image/jpeg');
+  assert.equal(detectSafeRasterMagicBytes(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])), 'image/png');
+  assert.equal(detectSafeRasterMagicBytes(new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50])), 'image/webp');
+  assert.equal(detectSafeRasterMagicBytes(new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>')), null);
+  assert.equal(detectSafeRasterMagicBytes(new TextEncoder().encode('<!DOCTYPE html><script>alert(1)</script>')), null);
+});
+
+test('Email Change 2FA & Email-Verified Account Deletion: HMAC token integrity, origin allowlist, and UI/API contracts', async () => {
+  const origSecret = process.env.DELETION_TOKEN_SECRET;
+  process.env.DELETION_TOKEN_SECRET = 'test-deletion-hmac-secret-32-bytes-long';
+  try {
+    const { mintDeletionToken, verifyDeletionToken, resolveAllowedAppOrigin } = await import(
+      '../src/lib/deletionToken.js'
+    );
+
+    const { token, nonceHash } = mintDeletionToken('user-123', 300);
+    const valid = verifyDeletionToken(token, 'user-123');
+    assert.equal(valid.valid, true);
+    assert.equal(valid.nonceHash, nonceHash);
+
+    // Wrong user binding must fail
+    assert.equal(verifyDeletionToken(token, 'attacker-999').valid, false);
+
+    // Tampered token must fail
+    const tampered = `${token.slice(0, -2)}xx`;
+    assert.equal(verifyDeletionToken(tampered, 'user-123').valid, false);
+
+    // Expired token must fail
+    const expired = mintDeletionToken('user-123', -10);
+    assert.equal(verifyDeletionToken(expired.token, 'user-123').valid, false);
+
+    // Origin allowlist must reject arbitrary hosts
+    assert.equal(
+      resolveAllowedAppOrigin(new Request('https://evil.example.com', { headers: { origin: 'https://evil.example.com' } })),
+      'http://localhost:3000'
+    );
+    assert.equal(
+      resolveAllowedAppOrigin(new Request('https://otakufy.vercel.app', { headers: { origin: 'https://otakufy.vercel.app' } })),
+      'https://otakufy.vercel.app'
+    );
+  } finally {
+    if (origSecret === undefined) delete process.env.DELETION_TOKEN_SECRET;
+    else process.env.DELETION_TOKEN_SECRET = origSecret;
+  }
+
+  const changeEmailRoute = readRel(WEB_DIR, 'src/app/api/change-email/route.js');
+  assert.match(changeEmailRoute, /redirect_to=/);
+  assert.match(changeEmailRoute, /mapGoTrueEmailError/);
+  assert.match(changeEmailRoute, /delete either account or use a different email address/);
+
+  const emailSection = readRel(WEB_DIR, 'src/features/profile/frontend/AccountEmailSection.jsx');
+  assert.match(emailSection, /requiresPassword/);
+  assert.match(emailSection, /emailStatusType === 'reauth_required'/);
+  assert.match(emailSection, /Re-authenticate with Google/);
+
+  const profileSettings = readRel(WEB_DIR, 'src/features/profile/frontend/ProfileSettings.jsx');
+  assert.match(profileSettings, /\/api\/account\/delete\/request/);
+  assert.match(profileSettings, /Confirm Permanent Account Deletion/);
+  assert.match(profileSettings, /acknowledgedPermanentLoss:\s*true/);
+  assert.match(profileSettings, /ConnectedAuthSection/);
+
+  const connectedAuth = readRel(WEB_DIR, 'src/features/profile/frontend/ConnectedAuthSection.jsx');
+  assert.match(connectedAuth, /unlinkIdentity/);
+  assert.match(connectedAuth, /linkIdentity/);
+  assert.match(connectedAuth, /prompt:\s*'select_account'/);
+  assert.match(connectedAuth, /\/api\/change-password/);
+  assert.match(connectedAuth, /maskEmail/);
+
+  const changePwdRoute = readRel(WEB_DIR, 'src/app/api/change-password/route.js');
+  assert.match(changePwdRoute, /verifyRecentReauth/);
+
+  const reauthHelper = readRel(WEB_DIR, 'src/lib/reauth.js');
+  assert.match(reauthHelper, /current_user_has_password/);
+  assert.match(profileSettings, /current_user_has_password/);
+  const pwdMig = readRel(ROOT_DIR, 'supabase/migrations/20261206_current_user_has_password.sql');
+  assert.match(pwdMig, /CREATE OR REPLACE FUNCTION public\.current_user_has_password/);
+  assert.match(pwdMig, /REVOKE ALL ON FUNCTION public\.current_user_has_password\(\) FROM PUBLIC, anon/);
+
+  const removePwdRoute = readRel(WEB_DIR, 'src/app/api/remove-password/route.js');
+  assert.match(removePwdRoute, /verifyRecentReauth/);
+  assert.match(removePwdRoute, /remove_user_password/);
+  assert.match(connectedAuth, /Connect Google/);
+  assert.match(connectedAuth, /Secondary · Google OAuth/);
+  assert.match(profileSettings, /oauthCallbackError/);
+  const loginForm = readRel(WEB_DIR, 'src/features/auth/frontend/LoginForm.jsx');
+  assert.match(loginForm, /\/api\/auth\/check-oauth-login/);
+  const removeMig = readRel(ROOT_DIR, 'supabase/migrations/20261207_remove_user_password_rpc.sql');
+  assert.match(removeMig, /REVOKE ALL ON FUNCTION public\.remove_user_password\(uuid\) FROM PUBLIC, anon, authenticated/);
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { supabase } from './supabaseClient';
 import DefaultAvatar from '../../profile/frontend/DefaultAvatar';
@@ -16,6 +16,7 @@ export default function UserMenu() {
   const [imgError, setImgError] = useState(false);
   const [needsConsentModal, setNeedsConsentModal] = useState(false);
   const [savingConsent, setSavingConsent] = useState(false);
+  const checkedOAuthUidsRef = useRef(new Set());
 
   const fetchProfileData = useCallback(async (userId) => {
     if (!userId) return;
@@ -35,8 +36,50 @@ export default function UserMenu() {
   }, []);
 
   useEffect(() => {
+    const verifyOAuthOrAccept = (currentUser, session) => {
+      if (currentUser?.id && session?.access_token) {
+        const hasEmailIdentity =
+          Array.isArray(currentUser.identities) &&
+          currentUser.identities.some((i) => i.provider === 'email');
+        if (!hasEmailIdentity) {
+          if (!checkedOAuthUidsRef.current.has(currentUser.id)) {
+            checkedOAuthUidsRef.current.add(currentUser.id);
+            fetch('/api/auth/check-oauth-login', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                Authorization: `Bearer ${session.access_token}`,
+              },
+            })
+              .then((r) => r.json().then((d) => ({ ok: r.ok, d })).catch(() => ({ ok: false, d: {} })))
+              .then(async ({ ok, d }) => {
+                if (!ok || !d?.allowed) {
+                  await supabase.auth.signOut();
+                  setUser(null);
+                  setProfile(null);
+                  if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
+                    window.location.href = '/login?oauth_error=unlinked';
+                  }
+                } else {
+                  setUser(currentUser);
+                  fetchProfileData(currentUser.id);
+                }
+              })
+              .catch(() => {
+                setUser(null);
+                setProfile(null);
+              });
+          }
+          return false;
+        }
+      }
+      return true;
+    };
+
     supabase.auth.getSession().then(({ data: { session } }) => {
       const currentUser = session?.user ?? null;
+      if (!verifyOAuthOrAccept(currentUser, session)) return;
       setUser(currentUser);
       if (currentUser?.id) {
         fetchProfileData(currentUser.id);
@@ -45,6 +88,7 @@ export default function UserMenu() {
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       const currentUser = session?.user ?? null;
+      if (!verifyOAuthOrAccept(currentUser, session)) return;
       setUser(currentUser);
       if (typeof window !== 'undefined') {
         try {
@@ -88,7 +132,11 @@ export default function UserMenu() {
       setImgError(false);
     });
 
-    const handleProfileUpdate = () => {
+    const handleProfileUpdate = (event) => {
+      if (event?.detail && typeof event.detail === 'object') {
+        setProfile((prev) => ({ ...(prev || {}), ...event.detail }));
+        setImgError(false);
+      }
       if (user?.id) fetchProfileData(user.id);
     };
     window.addEventListener('profile_updated', handleProfileUpdate);
@@ -163,7 +211,7 @@ export default function UserMenu() {
     );
   }
 
-  const rawAvatar = profile?.avatar_url || user.user_metadata?.avatar_url;
+  const rawAvatar = profile?.avatar_url || null;
   const avatar = !imgError && rawAvatar ? rawAvatar : null;
   const displayName = profile?.username || user.user_metadata?.username || user.email?.split('@')[0];
 

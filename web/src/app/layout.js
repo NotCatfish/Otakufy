@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import Script from "next/script";
 import { Noto_Serif_JP, Noto_Sans_JP, Geist_Mono } from "next/font/google";
 
 import "./globals.css";
@@ -82,7 +83,9 @@ export default async function RootLayout({ children }) {
   return (
     <html lang="en" className={`${notoSerif.variable} ${notoSans.variable} ${geistMono.variable} font-serif h-full antialiased`} suppressHydrationWarning>
       <head>
-        <script
+        <Script
+          id="otakufy-theme-init"
+          strategy="beforeInteractive"
           nonce={nonce}
           dangerouslySetInnerHTML={{
             __html: `
