@@ -270,9 +270,11 @@ test('Phase 11 [HIGH-01/MED-04/LOW-01/LOW-04]: Quest session binding, date bound
 // ============================================================================
 test('Phase 12 [MED-01/LOW-03]: /api/change-email enforces server re-auth and omits raw user object', () => {
   const changeEmailRoute = readRel(WEB_DIR, 'src/app/api/change-email/route.js');
-  assert.match(changeEmailRoute, /anonClient\.auth\.signInWithPassword/);
-  assert.match(changeEmailRoute, /REAUTH_WINDOW_SECONDS/);
-  assert.match(changeEmailRoute, /requiresReauth:\s*true/);
+  const reauthHelper = readRel(WEB_DIR, 'src/lib/reauth.js');
+  assert.match(changeEmailRoute, /verifyRecentReauth/);
+  assert.match(reauthHelper, /anonClient\.auth\.signInWithPassword/);
+  assert.match(reauthHelper, /REAUTH_WINDOW_SECONDS/);
+  assert.match(reauthHelper, /requiresReauth:\s*true/);
   assert.doesNotMatch(changeEmailRoute, /user:\s*updatedUser/);
 
   const emailSection = readRel(WEB_DIR, 'src/features/profile/frontend/AccountEmailSection.jsx');
@@ -334,8 +336,12 @@ test('Phase 16 [MED-01]: getLatestAuthTimestamp prioritizes interactive amr over
     ],
   });
   assert.equal(staleOAuth, nowSec - 3600);
-  // Fallback to iat only when amr is absent
-  assert.equal(getLatestAuthTimestamp({ iat: nowSec - 120 }), nowSec - 120);
+  // Fail closed when amr is absent or contains only refresh
+  assert.equal(getLatestAuthTimestamp({ iat: nowSec - 120 }), 0);
+  assert.equal(
+    getLatestAuthTimestamp({ iat: nowSec, amr: [{ method: 'refresh', timestamp: nowSec }] }),
+    0
+  );
 });
 
 test('Phase 16 [MED-02/MED-03]: backendProxy forwards x-requested-with, rateLimit hashes IPs, privacy discloses Upstash', async () => {
@@ -396,4 +402,93 @@ test('Phase 17 [LOW-01/LOW-03]: Migration revokes PUBLIC/anon RPC grants, valida
 
   const proxyMw = readRel(WEB_DIR, 'src/proxy.js');
   assert.match(proxyMw, /https:\/\/\*\.googleusercontent\.com/);
+});
+
+// ============================================================================
+// PHASES 21, 22, 24, 25, 26: Round 5 Remediation Contracts
+// ============================================================================
+test('Phase 21 [MED-01/MED-02]: /api/account/delete enforces re-auth and LoginForm blocks backslash open redirect', () => {
+  const deleteRoute = readRel(WEB_DIR, 'src/app/api/account/delete/route.js');
+  assert.match(deleteRoute, /verifyRecentReauth/);
+  const changeEmailRoute = readRel(WEB_DIR, 'src/app/api/change-email/route.js');
+  assert.match(changeEmailRoute, /verifyRecentReauth/);
+  assert.match(changeEmailRoute, /typeof targetEmail !== ['"]string['"]/);
+  const loginForm = readRel(WEB_DIR, 'src/features/auth/frontend/LoginForm.jsx');
+  assert.match(loginForm, /includes\(['"]\\\\['"]\)/);
+  assert.match(loginForm, /new URL\(nextPath,\s*window\.location\.origin\)/);
+});
+
+test('Phase 22 [MED-03/MED-04]: backendProxy forwards Vary, caps body at 64KB, sets timeout, and isolates hybrid edge cache', () => {
+  const proxy = readRel(WEB_DIR, 'src/lib/backendProxy.js');
+  assert.match(proxy, /getClientIp/);
+  assert.match(proxy, /MAX_PROXY_BODY_BYTES\s*=\s*64\s*\*\s*1024/);
+  assert.match(proxy, /status:\s*413/);
+  assert.match(proxy, /AbortSignal\.timeout/);
+  assert.match(proxy, /varyValues\.add\(['"]Authorization['"]\)/);
+  assert.match(proxy, /isGuestOnlyEdgeRoute/);
+  const rl = readRel(WEB_DIR, 'src/lib/rateLimit.js');
+  assert.match(rl, /AbortSignal\.timeout/);
+});
+
+test('Phase 24 [MED-06]: Opt-in telemetry preserved on logout, Sentry scrubs PII, export fails closed, privacy names NotCatfish', async () => {
+  const telemetry = readRel(WEB_DIR, 'src/components/TelemetryWrapper.jsx');
+  assert.match(telemetry, /useState\(false\)/);
+  assert.match(telemetry, /ANALYTICS_CONSENT_KEY/);
+
+  const userMenu = readRel(WEB_DIR, 'src/features/auth/frontend/UserMenu.jsx');
+  assert.match(userMenu, /PRESERVED_TELEMETRY_KEYS/);
+  assert.match(userMenu, /needsConsentModal/);
+
+  const { scrubSentryEvent } = await import('../src/lib/sentryScrub.js');
+  const scrubbed = scrubSentryEvent({
+    message: 'Failed for user@example.com with Bearer secret.jwt.token',
+    user: { id: '12345678-1234-1234-1234-123456789012', email: 'user@example.com' },
+    request: {
+      url: 'https://otakufy.vercel.app/api/test?token=abc',
+      headers: { authorization: 'Bearer abc', cookie: 'sb=123', 'user-agent': 'ua' },
+    },
+  });
+  assert.ok(!JSON.stringify(scrubbed).includes('user@example.com'));
+  assert.ok(!JSON.stringify(scrubbed).includes('secret.jwt.token'));
+  assert.equal(scrubbed.request.headers.authorization, '[REDACTED]');
+  assert.equal(scrubbed.request.headers.cookie, '[REDACTED]');
+
+  for (const cfg of ['sentry.client.config.js', 'sentry.server.config.js', 'sentry.edge.config.js']) {
+    const src = readRel(WEB_DIR, cfg);
+    assert.match(src, /sendDefaultPii:\s*false/);
+    assert.match(src, /beforeSend:\s*scrubSentryEvent/);
+  }
+
+  const exportRoute = readRel(WEB_DIR, 'src/app/api/account/export/route.js');
+  assert.match(exportRoute, /queryErrors\.length > 0/);
+  assert.match(exportRoute, /status:\s*502/);
+
+  const privacy = readRel(WEB_DIR, 'src/app/privacy/page.js');
+  assert.match(privacy, /NotCatfish/);
+});
+
+test('Phase 25-26 [MED-07/LOW-01/LOW-02/LOW-04]: Migration drops dead RPC & locks views/RPCs; API CSP, shards, username & furigana fixed', () => {
+  const mig = readRel(ROOT_DIR, 'supabase/migrations/20261205_phase25_rpc_view_audit_and_locks.sql');
+  assert.match(mig, /DROP FUNCTION IF EXISTS public\.change_user_email/);
+  assert.match(mig, /claim_practice_advance_slot/);
+  assert.match(mig, /claim_switch_pass_slot/);
+  assert.match(mig, /FOR UPDATE/);
+  assert.match(mig, /public\.global_leaderboard/);
+  assert.match(mig, /public\.public_suggestions_view/);
+
+  const nextCfg = readRel(WEB_DIR, 'next.config.mjs');
+  assert.match(nextCfg, /\/api\/:path\*/);
+  assert.match(nextCfg, /default-src 'none'; frame-ancestors 'none'/);
+  assert.match(nextCfg, /lh6\.googleusercontent\.com/);
+
+  const sanitize = readRel(WEB_DIR, 'src/lib/sanitize.js');
+  assert.match(sanitize, /cleaned\.length > 20/);
+
+  const furiganaRoute = readRel(WEB_DIR, 'src/app/api/furigana/route.js');
+  assert.match(furiganaRoute, /after\(/);
+
+  const pkg = JSON.parse(readRel(WEB_DIR, 'package.json'));
+  for (const [name, ver] of Object.entries(pkg.dependencies)) {
+    assert.ok(!String(ver).startsWith('^') && !String(ver).startsWith('~'), `${name} must be exact-pinned, got ${ver}`);
+  }
 });

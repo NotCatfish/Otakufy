@@ -83,6 +83,7 @@ export async function rateLimitDistributed(key, limit = 10, windowMs = 60_000) {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify([['INCR', redisKey], ['EXPIRE', redisKey, windowSec + 10]]),
+        signal: AbortSignal.timeout(2_000),
       });
       if (res.ok) {
         const data = await res.json();

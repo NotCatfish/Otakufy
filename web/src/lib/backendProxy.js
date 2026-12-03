@@ -1,13 +1,17 @@
+import { getClientIp } from './rateLimit.js';
+
 const PROXY_SECRET =
   process.env.PROXY_SHARED_SECRET ||
   (process.env.NODE_ENV === 'production' ? '' : 'otakufy-local-proxy-secret');
 const API_BASE = (process.env.BACKEND_INTERNAL_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
+const MAX_PROXY_BODY_BYTES = 64 * 1024; // 64 KB
+const PROXY_TIMEOUT_MS = 15_000;
 
 export function buildCleanForwardHeaders(request) {
-  const fwd = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || '127.0.0.1';
+  const clientIp = getClientIp(request);
   const headers = {
     'x-proxy-secret': PROXY_SECRET,
-    'x-forwarded-for': fwd.split(',')[0].trim(),
+    'x-forwarded-for': clientIp === 'unknown' ? '127.0.0.1' : clientIp,
   };
 
   // Forward only raw Authorization token for cryptographic verification; never pass spoofable x-user-id
@@ -79,6 +83,7 @@ export async function forwardToFastApi(request, { params }, servicePrefix, fallb
       method: request.method,
       headers,
       redirect: 'manual',
+      signal: AbortSignal.timeout(PROXY_TIMEOUT_MS),
     };
 
     if (!isPublicGet) {
@@ -86,8 +91,22 @@ export async function forwardToFastApi(request, { params }, servicePrefix, fallb
     }
 
     if (request.method !== 'GET' && request.method !== 'HEAD') {
+      const contentLength = Number(request.headers.get('content-length') || 0);
+      if (Number.isFinite(contentLength) && contentLength > MAX_PROXY_BODY_BYTES) {
+        return new Response(JSON.stringify({ detail: 'Request body too large' }), {
+          status: 413,
+          headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' },
+        });
+      }
+      const rawBody = await request.text();
+      if (Buffer.byteLength(rawBody, 'utf8') > MAX_PROXY_BODY_BYTES) {
+        return new Response(JSON.stringify({ detail: 'Request body too large' }), {
+          status: 413,
+          headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' },
+        });
+      }
       headers['Content-Type'] = 'application/json';
-      init.body = await request.text();
+      init.body = rawBody;
     }
 
     const upstream = await fetch(targetUrl, init);
@@ -99,6 +118,15 @@ export async function forwardToFastApi(request, { params }, servicePrefix, fallb
     if (location) respHeaders.Location = location;
     const etag = upstream.headers.get('etag');
     if (etag) respHeaders.ETag = etag;
+    const upstreamVary = upstream.headers.get('vary');
+    const varyValues = new Set(
+      (upstreamVary || '')
+        .split(',')
+        .map((v) => v.trim())
+        .filter(Boolean)
+    );
+    varyValues.add('Authorization');
+    respHeaders.Vary = Array.from(varyValues).join(', ');
 
     const upstreamCache = upstream.headers.get('cache-control');
     const isCacheablePublic =
@@ -109,11 +137,16 @@ export async function forwardToFastApi(request, { params }, servicePrefix, fallb
       !upstreamCache.includes('no-store') &&
       !upstreamCache.includes('private') &&
       !upstreamCache.includes('no-cache');
-    if (isCacheablePublic) {
+    const isGuestOnlyEdgeRoute = servicePrefix === 'practice' && subPath === 'demo';
+    if (isCacheablePublic && isGuestOnlyEdgeRoute) {
       const publicCdnHeader = 'public, s-maxage=300, stale-while-revalidate=86400';
       respHeaders['Cache-Control'] = 'public, max-age=60, s-maxage=300, stale-while-revalidate=86400';
       respHeaders['CDN-Cache-Control'] = publicCdnHeader;
       respHeaders['Vercel-CDN-Cache-Control'] = publicCdnHeader;
+    } else if (isCacheablePublic) {
+      // Hybrid endpoints (guest vs signed-in on same URL): allow browser cache keyed by Vary: Authorization,
+      // but never share a public Vercel Edge cache across anonymous and authenticated requests.
+      respHeaders['Cache-Control'] = 'private, max-age=60';
     } else {
       respHeaders['Cache-Control'] = 'private, no-store';
     }

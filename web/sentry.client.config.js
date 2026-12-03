@@ -3,11 +3,14 @@
 // https://docs.sentry.io/platforms/javascript/guides/nextjs/
 
 import * as Sentry from "@sentry/nextjs";
+import { scrubSentryEvent } from "./src/lib/sentryScrub";
 
 Sentry.init({
   dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
   tracesSampleRate: 0.1,
   debug: false,
+  sendDefaultPii: false,
+  beforeSend: scrubSentryEvent,
   replaysOnErrorSampleRate: 0,
   replaysSessionSampleRate: 0,
 });

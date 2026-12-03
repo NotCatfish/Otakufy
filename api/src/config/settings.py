@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 import tempfile
 from typing import Optional
@@ -5,6 +6,7 @@ from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _ROOT_ENV = Path(__file__).resolve().parents[3] / ".env"
+_DEV_OR_TEST = os.getenv("ENV", "").lower() in ("development", "test") or bool(os.getenv("PYTEST_CURRENT_TEST"))
 
 
 class Settings(BaseSettings):
@@ -13,7 +15,7 @@ class Settings(BaseSettings):
     api_title: str = "Otakufy API"
     version: str = "0.1.0"
     cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
-    proxy_shared_secret: str = "otakufy-local-proxy-secret"
+    proxy_shared_secret: str = "otakufy-local-proxy-secret" if _DEV_OR_TEST else ""
 
     # Supabase Auth & Service Configuration (read from root .env or api/.env)
     next_public_supabase_url: Optional[str] = None

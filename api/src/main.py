@@ -137,7 +137,17 @@ def create_app() -> FastAPI:
     @app.middleware("http")
     async def rate_limit_middleware(request: Request, call_next):
         proxy_secret = request.headers.get("x-proxy-secret") or ""
-        trusted_proxy = bool(proxy_secret) and hmac.compare_digest(proxy_secret, settings.proxy_shared_secret)
+        trusted_proxy = bool(proxy_secret) and bool(settings.proxy_shared_secret) and hmac.compare_digest(
+            proxy_secret, settings.proxy_shared_secret
+        )
+        if is_prod and request.url.path not in ("/api/v1/health", "/api/v1/health/") and not trusted_proxy:
+            response = JSONResponse(status_code=403, content={"detail": "Direct backend access forbidden"})
+            response.headers.setdefault("X-Content-Type-Options", "nosniff")
+            response.headers.setdefault("X-Frame-Options", "DENY")
+            response.headers.setdefault("Referrer-Policy", "no-referrer")
+            response.headers.setdefault("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+            return response
+
         if trusted_proxy:
             forwarded = request.headers.get("x-forwarded-for") or request.headers.get("x-real-ip") or ""
             raw_ip = forwarded.split(",")[0].strip() if forwarded else (request.client.host if request.client else "unknown")

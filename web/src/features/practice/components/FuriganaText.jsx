@@ -1,5 +1,20 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import DOMPurify from 'dompurify';
+import { supabase } from '@/features/auth/frontend/supabaseClient';
+
+async function getAuthHeaders() {
+  const headers = {
+    'Content-Type': 'application/json',
+    'X-Requested-With': 'XMLHttpRequest',
+  };
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session?.access_token) {
+      headers.Authorization = `Bearer ${session.access_token}`;
+    }
+  } catch {}
+  return headers;
+}
 
 const KANJI_REGEX = /[\u4e00-\u9faf\u3005\u3400-\u4dbf]/;
 const MAX_FURIGANA_CACHE = 2000;
@@ -32,28 +47,27 @@ export const FuriganaText = ({ text, showFurigana, fallbackReading }) => {
 
   useEffect(() => {
     if (!needsFurigana) {
-      setHtml(text);
+      queueMicrotask(() => setHtml(text));
       return;
     }
 
     const cached = getCachedFurigana(text);
     if (cached && cached !== '__loading__') {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setHtml(cached);
+      queueMicrotask(() => setHtml(cached));
       return;
     }
 
-    setHtml(text);
+    queueMicrotask(() => setHtml(text));
     if (cached === '__loading__') return;
 
-    fetch('/api/furigana', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
-      },
-      body: JSON.stringify({ text }),
-    })
+    getAuthHeaders()
+      .then((headers) =>
+        fetch('/api/furigana', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ text }),
+        })
+      )
       .then((res) => {
         if (!res.ok) {
           setHtml(text);
@@ -125,14 +139,14 @@ export const updateFuriganaBatch = (texts) => {
   missingTexts.forEach((t) => setCachedFurigana(t, '__loading__'));
 
   chunks.forEach((chunk) => {
-    fetch('/api/furigana', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
-      },
-      body: JSON.stringify({ texts: chunk }),
-    })
+    getAuthHeaders()
+      .then((headers) =>
+        fetch('/api/furigana', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ texts: chunk }),
+        })
+      )
       .then((res) => res.json())
       .then((data) => {
         if (data && data.results) {

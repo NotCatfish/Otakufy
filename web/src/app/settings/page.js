@@ -12,7 +12,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { supabase } from '@/features/auth/frontend/supabaseClient';
 import { PageAnimationGate } from '@/context/PageAnimationContext';
 import { PAGE_KEYS } from '@/config/pageKeys';
-import { ANALYTICS_OPT_OUT_KEY } from '@/components/TelemetryWrapper';
+import { ANALYTICS_CONSENT_KEY, ANALYTICS_OPT_OUT_KEY } from '@/components/TelemetryWrapper';
 
 export default function SettingsPage() {
   const { t } = useLanguage();
@@ -24,7 +24,7 @@ export default function SettingsPage() {
   const [disableUiAnim, setDisableUiAnim] = useState(false);
   const [disableParticles, setDisableParticles] = useState(false);
   const [skipEnglishMeaning, setSkipEnglishMeaning] = useState(false);
-  const [analyticsOptOut, setAnalyticsOptOut] = useState(false);
+  const [analyticsConsent, setAnalyticsConsent] = useState(false);
 
   useEffect(() => {
     // Load saved settings via centralized utility
@@ -37,9 +37,11 @@ export default function SettingsPage() {
       setDisableParticles(getSetting(SETTINGS_KEYS.DISABLE_PARTICLES, false));
       setSkipEnglishMeaning(getSetting(SETTINGS_KEYS.SKIP_ENGLISH_MEANING, false));
       try {
-        setAnalyticsOptOut(localStorage.getItem(ANALYTICS_OPT_OUT_KEY) === '1');
+        const granted = localStorage.getItem(ANALYTICS_CONSENT_KEY) === 'granted';
+        const optedOut = localStorage.getItem(ANALYTICS_OPT_OUT_KEY) === '1';
+        setAnalyticsConsent(granted && !optedOut);
       } catch {
-        setAnalyticsOptOut(false);
+        setAnalyticsConsent(false);
       }
     });
 
@@ -206,16 +208,17 @@ export default function SettingsPage() {
 
             <div className="flex items-center justify-between gap-4 py-4">
               <div>
-                <div className="font-medium text-[15px] mb-1 text-white">{t("Opt Out of Performance & Usage Analytics")}</div>
-                <div className="text-[13px] text-white/30">{t("Disable Vercel Analytics and Speed Insights telemetry in this browser.")}</div>
+                <div className="font-medium text-[15px] mb-1 text-white">{t("Enable Anonymous Performance & Usage Analytics")}</div>
+                <div className="text-[13px] text-white/30">{t("Opt in to Vercel Analytics and Speed Insights telemetry in this browser (disabled by default).")}</div>
               </div>
               <ToggleSwitch
-                checked={analyticsOptOut}
+                checked={analyticsConsent}
                 onChange={() => {
-                  const next = !analyticsOptOut;
-                  setAnalyticsOptOut(next);
+                  const next = !analyticsConsent;
+                  setAnalyticsConsent(next);
                   try {
-                    localStorage.setItem(ANALYTICS_OPT_OUT_KEY, next ? '1' : '0');
+                    localStorage.setItem(ANALYTICS_CONSENT_KEY, next ? 'granted' : 'denied');
+                    localStorage.setItem(ANALYTICS_OPT_OUT_KEY, next ? '0' : '1');
                     window.dispatchEvent(new CustomEvent('otakufy-telemetry-change'));
                   } catch {}
                 }}

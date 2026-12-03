@@ -22,5 +22,5 @@ export function getLatestAuthTimestamp(claims) {
     }
   }
   if (latestInteractive > 0) return latestInteractive;
-  return Number(claims.iat || 0);
+  return 0;
 }

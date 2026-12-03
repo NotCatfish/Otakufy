@@ -42,6 +42,33 @@ class ExportAccountRoute extends BaseApiRoute {
       userClient.from('user_switch_passes').select('*').eq('user_id', user.id),
     ]);
 
+    const queryErrors = [
+      ['profiles', profileRes.error],
+      ['quiz_sessions', sessionsRes.error],
+      ['srs_reviews', srsRes.error],
+      ['user_item_progress', progressRes.error],
+      ['user_active_quests', questsRes.error],
+      ['friendships', friendshipsRes.error],
+      ['suggestions', suggestionsRes.error],
+      ['suggestion_votes', suggestionVotesRes.error],
+      ['user_active_batches', activeBatchesRes.error],
+      ['user_switch_passes', switchPassesRes.error],
+    ].filter(([, err]) => Boolean(err));
+
+    if (queryErrors.length > 0) {
+      console.error(
+        'GDPR export incomplete due to query errors:',
+        queryErrors.map(([table, err]) => `${table}: ${err.message}`)
+      );
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Could not generate a complete data export right now. Please retry.',
+        },
+        { status: 502 }
+      );
+    }
+
     const exportPayload = {
       exported_at: new Date().toISOString(),
       account: {

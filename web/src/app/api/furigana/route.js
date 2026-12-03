@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import Kuroshiro from 'kuroshiro';
 import KuromojiAnalyzer from 'kuroshiro-analyzer-kuromoji';
 import path from 'path';
@@ -124,7 +124,9 @@ class FuriganaRoute extends BaseApiRoute {
                 try {
                     const rawResult = await k.convert(t, { mode: 'furigana', to: 'hiragana' });
                     const result = sanitizeFuriganaHtml(rawResult);
-                    newEntries.push({ text: t, html: result });
+                    if (t.length <= 300 && newEntries.length < 50) {
+                        newEntries.push({ text: t, html: result });
+                    }
                     return result;
                 } catch (e) {
                     console.error('Kuroshiro convert error on batch item:', e);
@@ -134,8 +136,10 @@ class FuriganaRoute extends BaseApiRoute {
             
             if (isAuthenticated && newEntries.length > 0 && process.env.SUPABASE_SERVICE_ROLE_KEY) {
                 const adminClient = this.getSupabaseAdmin();
-                adminClient.from('furigana_cache').upsert(newEntries, { onConflict: 'text' })
-                    .then(({ error }) => { if (error) console.error("DB Cache save error:", error); });
+                after(async () => {
+                    const { error } = await adminClient.from('furigana_cache').upsert(newEntries, { onConflict: 'text' });
+                    if (error) console.error("DB Cache save error:", error);
+                });
             }
             
             return NextResponse.json({ results });
@@ -166,10 +170,12 @@ class FuriganaRoute extends BaseApiRoute {
             const k = await initKuroshiro();
             const result = sanitizeFuriganaHtml(await k.convert(cleanText, { mode: 'furigana', to: 'hiragana' }));
             
-            if (isAuthenticated && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+            if (isAuthenticated && cleanText.length <= 300 && process.env.SUPABASE_SERVICE_ROLE_KEY) {
                 const adminClient = this.getSupabaseAdmin();
-                adminClient.from('furigana_cache').upsert([{ text: cleanText, html: result }], { onConflict: 'text' })
-                    .then(({ error }) => { if (error) console.error("DB Cache save error:", error); });
+                after(async () => {
+                    const { error } = await adminClient.from('furigana_cache').upsert([{ text: cleanText, html: result }], { onConflict: 'text' });
+                    if (error) console.error("DB Cache save error:", error);
+                });
             }
                 
             return NextResponse.json({ result });

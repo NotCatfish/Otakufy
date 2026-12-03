@@ -7,7 +7,7 @@ from typing import Optional
 from urllib.parse import parse_qs, urlparse
 
 import edge_tts
-from fastapi import APIRouter, Body, HTTPException, Query
+from fastapi import APIRouter, Body, HTTPException, Query, Request
 from fastapi.responses import FileResponse, RedirectResponse, Response
 from src.config.settings import settings
 
@@ -31,14 +31,27 @@ DEMO_BANK_PATH = API_ROOT / "data" / "demo_bank.json"
 import json as _json
 from fastapi import Depends
 from src.config.security import RateLimiter, get_optional_verified_user, verify_csrf_token
-from src.services.data_loader import dumps_json_bytes, read_data_json
+from src.services.data_loader import BoundedBytesCache, dumps_json_bytes, read_data_json
+
+VALID_LISTENING_LEVELS = {"N5", "N4", "N3", "N2", "N1", "RANDOM", "GLOBAL", "ALL"}
+VALID_LISTENING_QTYPES = {
+    "task_comprehension",
+    "key_point",
+    "outline",
+    "utterance",
+    "quick_response",
+    "integrated",
+    "random",
+    "all",
+}
 
 _DEMO_BANK: Optional[dict] = None
 _ALLOWED_DEMO_LISTENING_IDS: Optional[set] = None
-_GUEST_QUESTIONS_BYTES_CACHE: dict[tuple[Optional[str], Optional[str]], bytes] = {}
+_GUEST_QUESTIONS_BYTES_CACHE = BoundedBytesCache(maxsize=128)
 PUBLIC_LISTENING_CACHE_HEADERS = {
     "Cache-Control": "public, s-maxage=300, stale-while-revalidate=86400",
     "CDN-Cache-Control": "public, s-maxage=300, stale-while-revalidate=86400",
+    "Vary": "Authorization",
 }
 
 
@@ -103,6 +116,16 @@ def _filter_questions(level: Optional[str], question_type: Optional[str]) -> lis
     return items
 
 
+def _validate_listening_filters(level: Optional[str], question_type: Optional[str]) -> tuple[Optional[str], Optional[str]]:
+    norm_level = level.strip().upper() if level and level.strip() else None
+    if norm_level is not None and norm_level not in VALID_LISTENING_LEVELS:
+        raise HTTPException(status_code=400, detail="Unsupported listening level")
+    norm_qtype = question_type.strip().lower() if question_type and question_type.strip() else None
+    if norm_qtype is not None and norm_qtype not in VALID_LISTENING_QTYPES:
+        raise HTTPException(status_code=400, detail="Unsupported listening question_type")
+    return norm_level, norm_qtype
+
+
 @router.get("/count")
 async def get_listening_count(
     response: Response,
@@ -110,12 +133,13 @@ async def get_listening_count(
     question_type: Optional[str] = Query(default=None),
     user_id: Optional[str] = Depends(get_optional_verified_user),
 ):
+    norm_level, norm_qtype = _validate_listening_filters(level, question_type)
     response.headers["Vary"] = "Authorization"
     if user_id is None:
         response.headers["Cache-Control"] = "public, s-maxage=300, stale-while-revalidate=86400"
-        return {"count": len(_filter_demo_questions(level, question_type))}
+        return {"count": len(_filter_demo_questions(norm_level, norm_qtype))}
     response.headers["Cache-Control"] = "private, no-store"
-    return {"count": len(_filter_questions(level, question_type))}
+    return {"count": len(_filter_questions(norm_level, norm_qtype))}
 
 
 @router.get("/questions")
@@ -125,16 +149,17 @@ async def get_listening_questions(
     question_type: Optional[str] = Query(default=None),
     user_id: Optional[str] = Depends(get_optional_verified_user),
 ):
+    norm_level, norm_qtype = _validate_listening_filters(level, question_type)
     if user_id is None:
-        key = (level.upper() if level else None, question_type.lower() if question_type else None)
+        key = (norm_level, norm_qtype)
         cached = _GUEST_QUESTIONS_BYTES_CACHE.get(key)
         if cached is None:
-            cached = dumps_json_bytes(_filter_demo_questions(level, question_type))
-            _GUEST_QUESTIONS_BYTES_CACHE[key] = cached
+            cached = dumps_json_bytes(_filter_demo_questions(norm_level, norm_qtype))
+            _GUEST_QUESTIONS_BYTES_CACHE.set(key, cached)
         return Response(content=cached, media_type="application/json", headers=PUBLIC_LISTENING_CACHE_HEADERS)
     response.headers["Vary"] = "Authorization"
     response.headers["Cache-Control"] = "private, no-store"
-    return _filter_questions(level, question_type)
+    return _filter_questions(norm_level, norm_qtype)
 
 
 _TTS_SEM = asyncio.Semaphore(4)
@@ -201,6 +226,28 @@ async def synthesize_question_audio(question: dict) -> bytes:
     return b"".join(audio_parts)
 
 
+async def _sign_storage_audio_url(object_path: str) -> Optional[str]:
+    cdn_base = (settings.listening_audio_cdn_url or "").strip().rstrip("/")
+    if not cdn_base:
+        return None
+    sb_url = (settings.next_public_supabase_url or "").strip().rstrip("/")
+    srk = (settings.supabase_service_role_key or "").strip()
+    if "/storage/v1/object/public/listening-audio" in cdn_base and sb_url and srk:
+        from src.config.security import _get_http_client
+
+        client = _get_http_client()
+        sign_resp = await client.post(
+            f"{sb_url}/storage/v1/object/sign/listening-audio/{object_path}",
+            headers={"apikey": srk, "Authorization": f"Bearer {srk}"},
+            json={"expiresIn": 300},
+        )
+        if sign_resp.status_code == 200:
+            signed_path = (sign_resp.json() or {}).get("signedURL") or ""
+            if signed_path:
+                return signed_path if signed_path.startswith("http") else f"{sb_url}/storage/v1{signed_path}"
+    return f"{cdn_base}/{object_path}"
+
+
 @router.get("/audio/{question_id}")
 async def get_listening_audio(
     question_id: str,
@@ -215,32 +262,15 @@ async def get_listening_audio(
     if not question:
         raise HTTPException(status_code=404, detail="Listening question not found")
 
-    cdn_base = (settings.listening_audio_cdn_url or "").strip().rstrip("/")
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     cache_file = CACHE_DIR / f"{question_id}.mp3"
 
-    if cdn_base and not cache_file.exists():
-        sb_url = (settings.next_public_supabase_url or "").strip().rstrip("/")
-        srk = (settings.supabase_service_role_key or "").strip()
-        if "/storage/v1/object/public/listening-audio" in cdn_base and sb_url and srk:
-            from src.config.security import _get_http_client
-
-            client = _get_http_client()
-            sign_resp = await client.post(
-                f"{sb_url}/storage/v1/object/sign/listening-audio/{question_id}.mp3",
-                headers={"apikey": srk, "Authorization": f"Bearer {srk}"},
-                json={"expiresIn": 300},
-            )
-            if sign_resp.status_code == 200:
-                signed_path = (sign_resp.json() or {}).get("signedURL") or ""
-                if signed_path:
-                    signed_url = signed_path if signed_path.startswith("http") else f"{sb_url}/storage/v1{signed_path}"
-                    return RedirectResponse(
-                        url=signed_url,
-                        status_code=307,
-                        headers={"Cache-Control": "private, max-age=180"},
-                    )
-        return RedirectResponse(url=f"{cdn_base}/{question_id}.mp3", status_code=307, headers=AUDIO_CACHE_HEADERS)
+    if (settings.listening_audio_cdn_url or "").strip() and not cache_file.exists():
+        signed_url = await _sign_storage_audio_url(f"{question_id}.mp3")
+        if signed_url:
+            is_signed = "/storage/v1/object/sign/" in signed_url
+            headers = {"Cache-Control": "private, max-age=180"} if is_signed else AUDIO_CACHE_HEADERS
+            return RedirectResponse(url=signed_url, status_code=307, headers=headers)
 
     if not cache_file.exists() or cache_file.stat().st_size == 0:
         combined = await synthesize_question_audio(question)
@@ -281,16 +311,28 @@ REI_SCRIPTS = {
 }
 
 
+announcement_rate_limiter = RateLimiter(
+    seconds=2,
+    detail="Announcement rate limit exceeded. Please wait.",
+    scope="announcement",
+)
+
+
 @router.get("/announcement")
 async def get_listening_announcement(
+    request: Request,
     kind: str = Query(...),
     qtype: Optional[str] = Query(default=None),
     mondai_num: Optional[int] = Query(default=1),
     num: Optional[int] = Query(default=1),
 ):
+    import os
+
     ann_dir = CACHE_DIR / "announcements"
     ann_dir.mkdir(parents=True, exist_ok=True)
 
+    is_rei = False
+    script = None
     if kind == "exam_start":
         cache_key = "exam_start"
         text = "これから、聴解試験を始めます。"
@@ -306,24 +348,13 @@ async def get_listening_announcement(
         cache_key = f"mondai_{n}_{qt}"
         text = template.format(n=n)
     elif kind == "rei":
+        is_rei = True
         qt = (qtype or "task_comprehension").lower()
         script = REI_SCRIPTS.get(qt)
         if not script:
             raise HTTPException(status_code=404, detail="No rei example for this question type")
         cache_key = f"rei_{qt}"
-        cache_file = ann_dir / f"{cache_key}.mp3"
-        if not cache_file.resolve().is_relative_to(ann_dir.resolve()):
-            raise HTTPException(status_code=400, detail="Invalid announcement path")
-        if not cache_file.exists() or cache_file.stat().st_size == 0:
-            tasks = [_synthesize_text(line, VOICE_MAP.get(spk, VOICE_MAP["Narrator"])) for spk, line in script]
-            parts = await asyncio.gather(*tasks)
-            combined = b"".join(parts)
-            if not combined:
-                raise HTTPException(status_code=500, detail="Failed to synthesize rei")
-            tmp_file = ann_dir / f"{cache_key}.tmp.mp3"
-            tmp_file.write_bytes(combined)
-            tmp_file.replace(cache_file)
-        return _audio_response(cache_file)
+        text = ""
     elif kind == "qnum":
         q_idx = max(1, min(100, num or 1))
         cache_key = f"qnum_{q_idx}"
@@ -334,10 +365,31 @@ async def get_listening_announcement(
     cache_file = ann_dir / f"{cache_key}.mp3"
     if not cache_file.resolve().is_relative_to(ann_dir.resolve()):
         raise HTTPException(status_code=400, detail="Invalid announcement path")
+
+    if (settings.listening_audio_cdn_url or "").strip() and not cache_file.exists():
+        signed_url = await _sign_storage_audio_url(f"announcements/{cache_key}.mp3")
+        if signed_url:
+            return RedirectResponse(
+                url=signed_url,
+                status_code=307,
+                headers={"Cache-Control": "private, max-age=180"},
+            )
+
     if not cache_file.exists() or cache_file.stat().st_size == 0:
-        audio_bytes = await _synthesize_text(text, VOICE_MAP["Narrator"])
-        if not audio_bytes:
-            raise HTTPException(status_code=500, detail="Failed to synthesize announcement")
+        is_prod = bool(os.getenv("VERCEL") or os.getenv("ENV", "").lower() == "production")
+        if is_prod:
+            raise HTTPException(status_code=503, detail="Pre-generated announcement audio unavailable")
+        await announcement_rate_limiter.enforce(request)
+        if is_rei and script is not None:
+            tasks = [_synthesize_text(line, VOICE_MAP.get(spk, VOICE_MAP["Narrator"])) for spk, line in script]
+            parts = await asyncio.gather(*tasks)
+            audio_bytes = b"".join(parts)
+            if not audio_bytes:
+                raise HTTPException(status_code=500, detail="Failed to synthesize rei")
+        else:
+            audio_bytes = await _synthesize_text(text, VOICE_MAP["Narrator"])
+            if not audio_bytes:
+                raise HTTPException(status_code=500, detail="Failed to synthesize announcement")
         tmp_file = ann_dir / f"{cache_key}.tmp.mp3"
         tmp_file.write_bytes(audio_bytes)
         tmp_file.replace(cache_file)

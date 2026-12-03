@@ -245,6 +245,7 @@ class TestPhase7ListeningAndHeaders:
                 {"kind": "qnum", "num": 2},
                 {"kind": "rei", "qtype": "task_comprehension"},
             ):
+                listening_mod.announcement_rate_limiter.clear()
                 resp = test_client.get("/api/v1/listening/announcement", params=params)
                 assert resp.status_code == 200, f"Announcement failed for {params}: {resp.status_code} {resp.text}"
                 assert resp.content.startswith(b"ID3fake-mp3-bytes")
@@ -375,3 +376,85 @@ class TestPhase18DistributedRateLimiter:
             sent_json = mock_http.post.call_args.kwargs.get("json") or []
             assert "203.0.113.55" not in str(sent_json)
             assert "ep_rl:batch-pack:" in str(sent_json)
+
+
+# ==============================================================================
+# PHASES 20, 22, 23: Round 5 Backend Hardening
+# ==============================================================================
+class TestPhase20To23Round5Hardening:
+    def test_phase20_guest_caches_bounded_and_query_params_allowlisted(self):
+        """HIGH-01: Reject unknown level/question_type/sub_type with 400 and bound LRU cache size."""
+        from src.routers import listening as listening_mod
+        from src.routers import practice as practice_mod
+        from src.services.data_loader import BoundedBytesCache
+
+        test_client = TestClient(app)
+        r_bad_l = test_client.get("/api/v1/listening/questions", params={"level": "N99"})
+        assert r_bad_l.status_code == 400
+        r_bad_qt = test_client.get("/api/v1/listening/count", params={"question_type": "invalid_type_xyz"})
+        assert r_bad_qt.status_code == 400
+        r_bad_st = test_client.get("/api/v1/practice/demo", params={"category": "kanji", "level": "N5", "sub_type": "bogus"})
+        assert r_bad_st.status_code == 400
+
+        cache = BoundedBytesCache(maxsize=3)
+        for i in range(6):
+            cache.set(("k", i), b"x")
+        assert len(cache) == 3
+        assert cache.get(("k", 0)) is None
+        assert cache.get(("k", 5)) == b"x"
+        assert isinstance(listening_mod._GUEST_QUESTIONS_BYTES_CACHE, BoundedBytesCache)
+        assert isinstance(practice_mod._GUEST_DEMO_BYTES_CACHE, BoundedBytesCache)
+
+    def test_phase22_prod_requires_proxy_secret_and_dockerfile_sets_env_production(self):
+        """MED-04: Dockerfile sets ENV=production and prod FastAPI rejects unproxied non-health requests."""
+        dockerfile = (API_DIR / "Dockerfile").read_text(encoding="utf-8")
+        assert "ENV=production" in dockerfile or "ENV production" in dockerfile
+
+        with (
+            patch.dict(os.environ, {"VERCEL": "1", "ENV": "production"}, clear=False),
+            patch.object(settings_mod.settings, "proxy_shared_secret", "prod-secret-xyz"),
+        ):
+            prod_app = create_app()
+            prod_client = TestClient(prod_app)
+            assert prod_client.get("/api/v1/health/").status_code == 200
+            assert prod_client.get("/api/v1/practice/meta").status_code == 403
+            ok = prod_client.get("/api/v1/practice/meta", headers={"X-Proxy-Secret": "prod-secret-xyz"})
+            assert ok.status_code == 200
+            assert "authorization" in (ok.headers.get("vary") or "").lower()
+
+    def test_phase23_pydantic_validation_mock_review_and_atomic_locks(self):
+        """MED-05: Non-int amount returns 422; mock review-details reads part2.questions; concurrent switches cannot race."""
+        from src.routers import mock_exam as mock_mod
+        from src.services.batch_store import InMemoryBatchStore, get_batch_store
+
+        test_client = TestClient(app)
+        bad_session = test_client.post(
+            "/api/v1/practice/session",
+            json={"category": "kanji", "level": "N5", "amount": "not_an_int"},
+        )
+        assert bad_session.status_code == 422
+
+        fake_demo = {
+            "N5_flexible": {
+                "part2": {"questions": [{"id": "demo_l_1"}]},
+            }
+        }
+        fake_index = {"by_id": {"demo_l_1": {"dialogue": [{"text": "ok"}], "explanation": "exp"}}}
+        with (
+            patch.object(mock_mod, "_load_demo_exams", return_value=fake_demo),
+            patch.object(mock_mod, "_get_index", return_value=fake_index),
+        ):
+            rev = test_client.post("/api/v1/mock-exam/review-details", json={"question_ids": ["demo_l_1"]})
+            assert rev.status_code == 200
+            assert "demo_l_1" in rev.json()
+
+        store = InMemoryBatchStore()
+        async def race_switches():
+            return await asyncio.gather(
+                store.claim_switch_pass_slot("u1", 1800),
+                store.claim_switch_pass_slot("u1", 1800),
+            )
+        results = asyncio.run(race_switches())
+        statuses = sorted(r["status"] for r in results)
+        assert statuses == ["OK", "SWITCH_COOLDOWN"]
+        assert get_batch_store() is not None

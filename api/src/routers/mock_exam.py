@@ -26,6 +26,7 @@ _GUEST_DEMO_EXAM_BYTES: dict[tuple[str, str], bytes] = {}
 PUBLIC_MOCK_CACHE_HEADERS = {
     "Cache-Control": "public, s-maxage=300, stale-while-revalidate=86400",
     "CDN-Cache-Control": "public, s-maxage=300, stale-while-revalidate=86400",
+    "Vary": "Authorization",
 }
 
 
@@ -302,15 +303,21 @@ async def generate_mock_exam(
     }
 
 
+class SubmitMockPartRequest(BaseModel):
+    level: Optional[str] = "N5"
+    mode: Optional[str] = "flexible"
+    part: int | str
+
+
 @router.post("/submit-part")
 async def submit_mock_exam_part(
-    payload: dict = Body(...),
+    payload: SubmitMockPartRequest,
     user_id: str = Depends(verify_supabase_user),
     store: BaseBatchStore = Depends(get_batch_store),
 ):
-    lvl = payload.get("level") if payload.get("level") in EXAM_CONFIG else "N5"
-    exam_mode = "strict" if (payload.get("mode") or "").lower() == "strict" else "flexible"
-    part = payload.get("part")
+    lvl = payload.level if payload.level in EXAM_CONFIG else "N5"
+    exam_mode = "strict" if (payload.mode or "").lower() == "strict" else "flexible"
+    part = payload.part
     if part not in (1, 2, "1", "2", "both"):
         raise HTTPException(status_code=400, detail="part must be 1, 2, or 'both'.")
 
@@ -358,15 +365,13 @@ class ReviewDetailsRequest(BaseModel):
 
 def _allowed_demo_listening_ids() -> set[str]:
     allowed: set[str] = set()
-    for level_exams in (_load_demo_exams() or {}).values():
-        if not isinstance(level_exams, dict):
+    for exam_payload in (_load_demo_exams() or {}).values():
+        if not isinstance(exam_payload, dict):
             continue
-        for exam_payload in level_exams.values():
-            if not isinstance(exam_payload, dict):
-                continue
-            for q in exam_payload.get("part2_listening") or []:
-                if isinstance(q, dict) and q.get("id") is not None:
-                    allowed.add(str(q["id"]))
+        part2_questions = (exam_payload.get("part2") or {}).get("questions") or exam_payload.get("part2_listening") or []
+        for q in part2_questions:
+            if isinstance(q, dict) and q.get("id") is not None:
+                allowed.add(str(q["id"]))
     return allowed
 
 

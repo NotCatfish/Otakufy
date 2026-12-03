@@ -7,10 +7,11 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response
+from pydantic import BaseModel, Field, StrictInt
 
 from src.config.security import get_optional_verified_user, verify_supabase_user
 from src.services.batch_store import BaseBatchStore, get_batch_store
-from src.services.data_loader import dumps_json_bytes, read_data_json, warm_data_files
+from src.services.data_loader import BoundedBytesCache, dumps_json_bytes, read_data_json, warm_data_files
 
 router = APIRouter(prefix="/practice", tags=["practice"])
 
@@ -31,15 +32,33 @@ SWITCH_COOLDOWN_SECONDS = 30 * 60
 
 VALID_CATEGORIES = ("kanji", "vocabulary", "grammar", "comprehension", "listening", "all")
 VALID_LEVELS = ("N5", "N4", "N3", "N2", "N1", "Random", "Global")
+VALID_SUB_TYPES = {
+    "comprehension",
+    "fill_in_the_blank",
+    "kanji_reading",
+    "kanji_writing",
+    "paraphrase",
+    "scramble",
+    "usage",
+    "task_comprehension",
+    "key_point",
+    "outline",
+    "utterance",
+    "quick_response",
+    "integrated",
+    "random",
+    "all",
+}
 
 _DECK_CACHE: dict[str, list[dict]] = {}
 _DEMO_BANK_CACHE: Optional[dict] = None
 _META_SUMMARY_CACHE: Optional[dict] = None
-_GUEST_DEMO_BYTES_CACHE: dict[tuple[str, str, Optional[str], int], bytes] = {}
+_GUEST_DEMO_BYTES_CACHE = BoundedBytesCache(maxsize=128)
 _GUEST_META_BYTES_CACHE: Optional[bytes] = None
 PUBLIC_CACHE_HEADERS = {
     "Cache-Control": "public, s-maxage=300, stale-while-revalidate=86400",
     "CDN-Cache-Control": "public, s-maxage=300, stale-while-revalidate=86400",
+    "Vary": "Authorization",
 }
 
 
@@ -143,6 +162,17 @@ def _normalize_category(category: Optional[str]) -> str:
     return cat
 
 
+def _normalize_sub_type(sub_type: Optional[str]) -> Optional[str]:
+    if sub_type is None:
+        return None
+    cleaned = sub_type.strip().lower()
+    if not cleaned:
+        return None
+    if cleaned not in VALID_SUB_TYPES:
+        raise HTTPException(status_code=400, detail="Unsupported sub_type")
+    return cleaned
+
+
 def _normalize_level(level: Optional[str]) -> str:
     raw = (level or "N5").strip()
     upper = raw.upper()
@@ -216,7 +246,7 @@ def _parse_mode_key(mode_key: str) -> tuple[str, str, Optional[str]]:
         raise HTTPException(status_code=400, detail=f"Invalid practice mode_key: {mode_key}")
     cat = _normalize_category(parts[1])
     lvl = _normalize_level(parts[2])
-    sub_type = parts[3] if len(parts) > 3 and parts[3] else None
+    sub_type = _normalize_sub_type(parts[3]) if len(parts) > 3 and parts[3] else None
     return cat, lvl, sub_type
 
 
@@ -276,11 +306,11 @@ async def get_practice_meta(
     if category and level:
         cat = _normalize_category(category)
         lvl = _normalize_level(level)
-        full_count = len(_load_practice_pool(cat, lvl, sub_type))
+        norm_sub_type = _normalize_sub_type(sub_type)
+        full_count = len(_load_practice_pool(cat, lvl, norm_sub_type))
         demo_items = _get_demo_practice_items(demo_bank, cat, lvl)
-        if sub_type and sub_type.lower() not in ("random", "all"):
-            st = sub_type.lower()
-            demo_items = [r for r in demo_items if (r.get("question_type") or "").lower() == st]
+        if norm_sub_type and norm_sub_type not in ("random", "all"):
+            demo_items = [r for r in demo_items if (r.get("question_type") or "").lower() == norm_sub_type]
         demo_count = len(demo_items)
         return {
             "mode": "guest_demo" if user_id is None else "signed_in_sticky",
@@ -332,35 +362,50 @@ async def get_guest_demo_deck(
 ):
     cat = _normalize_category(category)
     lvl = _normalize_level(level)
+    norm_sub_type = _normalize_sub_type(sub_type)
     requested = int(amount) if amount is not None else GUEST_DEMO_LIMIT
     if requested <= 0:
         raise HTTPException(status_code=400, detail="Requested card amount must be positive.")
     if user_id is None and requested <= GUEST_DEMO_LIMIT:
-        cache_key = (cat, lvl, sub_type.lower() if sub_type else None, requested)
+        cache_key = (cat, lvl, norm_sub_type, requested)
         cached = _GUEST_DEMO_BYTES_CACHE.get(cache_key)
         if cached is None:
-            cached = dumps_json_bytes(_build_guest_demo_payload(cat, lvl, sub_type, requested))
-            _GUEST_DEMO_BYTES_CACHE[cache_key] = cached
+            cached = dumps_json_bytes(_build_guest_demo_payload(cat, lvl, norm_sub_type, requested))
+            _GUEST_DEMO_BYTES_CACHE.set(cache_key, cached)
         return Response(content=cached, media_type="application/json", headers=PUBLIC_CACHE_HEADERS)
     _apply_cache_headers(response, is_public=(user_id is None))
-    return _build_guest_demo_payload(cat, lvl, sub_type, requested)
+    return _build_guest_demo_payload(cat, lvl, norm_sub_type, requested)
+
+
+class PracticeSessionRequest(BaseModel):
+    category: Optional[str] = "kanji"
+    level: Optional[str] = "N5"
+    sub_type: Optional[str] = None
+    amount: Optional[StrictInt] = Field(default=None, gt=0, le=500)
+
+
+class PracticeAdvanceRequest(BaseModel):
+    mode_key: str
+    completed_ids: list[str] = Field(default_factory=list, max_length=200)
+
+
+class PracticeSwitchRequest(BaseModel):
+    mode_key: str
+    amount: Optional[StrictInt] = Field(default=None, gt=0, le=500)
 
 
 @router.post("/session")
 async def start_or_resume_practice_session(
     response: Response,
-    payload: dict = Body(...),
+    payload: PracticeSessionRequest,
     user_id: Optional[str] = Depends(get_optional_verified_user),
     store: BaseBatchStore = Depends(get_batch_store),
 ):
     _apply_cache_headers(response, is_public=False)
-    cat = _normalize_category(payload.get("category"))
-    lvl = _normalize_level(payload.get("level"))
-    sub_type = payload.get("sub_type")
-    raw_amount = payload.get("amount")
-    requested = int(raw_amount) if raw_amount is not None else (GUEST_DEMO_LIMIT if user_id is None else MAX_ACTIVE_BATCH)
-    if requested <= 0:
-        raise HTTPException(status_code=400, detail="Requested card amount must be positive.")
+    cat = _normalize_category(payload.category)
+    lvl = _normalize_level(payload.level)
+    sub_type = _normalize_sub_type(payload.sub_type)
+    requested = payload.amount if payload.amount is not None else (GUEST_DEMO_LIMIT if user_id is None else MAX_ACTIVE_BATCH)
 
     mode_key = _build_mode_key(cat, lvl, sub_type)
 
@@ -417,14 +462,12 @@ async def start_or_resume_practice_session(
 
 @router.post("/advance")
 async def advance_practice_batch(
-    payload: dict = Body(...),
+    payload: PracticeAdvanceRequest,
     user_id: str = Depends(verify_supabase_user),
     store: BaseBatchStore = Depends(get_batch_store),
 ):
-    mode_key = payload.get("mode_key") or ""
-    completed_raw = payload.get("completed_ids") or []
-    if not isinstance(completed_raw, list):
-        raise HTTPException(status_code=400, detail="completed_ids must be a list.")
+    mode_key = payload.mode_key or ""
+    completed_raw = payload.completed_ids
 
     cat, lvl, sub_type = _parse_mode_key(mode_key)
     row = await store.get_batch(user_id, mode_key)
@@ -456,12 +499,17 @@ async def advance_practice_batch(
             "total_in_pool": len(pool),
         }
 
-    now = _now_utc()
-    issued_at = _parse_iso(row.get("batch_issued_at") or now.isoformat())
-    elapsed = (now - issued_at).total_seconds()
-    min_required = k * MIN_SECONDS_PER_CARD
-    if elapsed < min_required:
-        wait_seconds = round(min_required - elapsed, 1)
+    claim = await store.claim_practice_advance_slot(
+        user_id=user_id,
+        mode_key=mode_key,
+        completed_count=k,
+        pace_seconds=MIN_SECONDS_PER_CARD,
+    )
+    status = claim.get("status")
+    if status == "NOT_FOUND":
+        raise HTTPException(status_code=404, detail="No active batch found for this mode.")
+    if status == "PACE_LIMIT":
+        wait_seconds = claim.get("wait_seconds", 0)
         raise HTTPException(
             status_code=429,
             detail={
@@ -471,8 +519,10 @@ async def advance_practice_batch(
             },
         )
 
-    remaining_active = [qid for qid in current_active if qid not in popped_set]
-    seen_ids = list(dict.fromkeys([str(x) for x in (row.get("seen_ids") or [])] + popped_ids))
+    locked_active = [str(qid) for qid in (claim.get("active_ids") or current_active)]
+    locked_seen = [str(x) for x in (claim.get("seen_ids") or row.get("seen_ids") or [])]
+    remaining_active = [qid for qid in locked_active if qid not in popped_set]
+    seen_ids = list(dict.fromkeys(locked_seen + popped_ids))
 
     slots_to_fill = min(k, max(0, MAX_ACTIVE_BATCH - len(remaining_active)))
     new_ids, next_seen = _pick_unseen_ids(
@@ -482,7 +532,7 @@ async def advance_practice_batch(
         exclude_ids=set(remaining_active),
     )
     new_active = (remaining_active + new_ids)[:MAX_ACTIVE_BATCH]
-    now_iso = now.isoformat()
+    now_iso = claim.get("batch_issued_at") or _now_utc().isoformat()
 
     await store.upsert_batch(
         user_id=user_id,
@@ -490,7 +540,7 @@ async def advance_practice_batch(
         active_ids=new_active,
         seen_ids=next_seen,
         batch_issued_at=now_iso,
-        metadata=row.get("metadata") or {},
+        metadata=claim.get("metadata") or row.get("metadata") or {},
     )
     cards = [by_id[qid] for qid in new_active if qid in by_id]
     return {
@@ -507,32 +557,28 @@ async def advance_practice_batch(
 
 @router.post("/switch")
 async def switch_practice_batch(
-    payload: dict = Body(...),
+    payload: PracticeSwitchRequest,
     user_id: str = Depends(verify_supabase_user),
     store: BaseBatchStore = Depends(get_batch_store),
 ):
-    mode_key = payload.get("mode_key") or ""
+    mode_key = payload.mode_key or ""
     cat, lvl, sub_type = _parse_mode_key(mode_key)
-    raw_amount = payload.get("amount")
-    requested = int(raw_amount) if raw_amount is not None else MAX_ACTIVE_BATCH
-    if requested <= 0:
-        raise HTTPException(status_code=400, detail="Requested card amount must be positive.")
+    requested = payload.amount if payload.amount is not None else MAX_ACTIVE_BATCH
 
-    now = _now_utc()
-    switch_row = await store.get_switch_pass(user_id)
-    if switch_row and switch_row.get("last_free_switch_at"):
-        last_at = _parse_iso(switch_row["last_free_switch_at"])
-        elapsed = (now - last_at).total_seconds()
-        if elapsed < SWITCH_COOLDOWN_SECONDS:
-            remaining = int(SWITCH_COOLDOWN_SECONDS - elapsed)
-            raise HTTPException(
-                status_code=429,
-                detail={
-                    "code": "SWITCH_COOLDOWN",
-                    "remaining_seconds": remaining,
-                    "message": f"Free switch pass is on cooldown. Try again in {remaining}s.",
-                },
-            )
+    claim = await store.claim_switch_pass_slot(
+        user_id=user_id,
+        cooldown_seconds=SWITCH_COOLDOWN_SECONDS,
+    )
+    if claim.get("status") == "SWITCH_COOLDOWN":
+        remaining = int(claim.get("remaining_seconds", 0))
+        raise HTTPException(
+            status_code=429,
+            detail={
+                "code": "SWITCH_COOLDOWN",
+                "remaining_seconds": remaining,
+                "message": f"Free switch pass is on cooldown. Try again in {remaining}s.",
+            },
+        )
 
     pool = _load_practice_pool(cat, lvl, sub_type)
     by_id = _index_by_id(pool)
@@ -547,8 +593,7 @@ async def switch_practice_batch(
         fallback_pool = [qid for qid in prior_active if qid not in set(new_ids)]
         new_ids.extend(fallback_pool[:extra_needed])
 
-    now_iso = now.isoformat()
-    await store.upsert_switch_pass(user_id, now_iso)
+    now_iso = claim.get("last_free_switch_at") or _now_utc().isoformat()
     await store.upsert_batch(
         user_id=user_id,
         mode_key=mode_key,

@@ -52,16 +52,30 @@ jobs:
         working-directory: web
         run: node --test tests/audit_remediation_phases.test.mjs
 
-      - name: Lint Phase 11-12 security-critical files
+      - name: Lint security-critical web files
         run: |
           node ./node_modules/eslint/bin/eslint.js --config web/eslint.config.mjs \
             web/src/app/api/change-email/route.js \
             web/src/app/api/furigana/route.js \
+            web/src/app/api/account/delete/route.js \
+            web/src/app/api/account/export/route.js \
+            web/src/lib/authClaims.js \
+            web/src/lib/reauth.js \
+            web/src/lib/backendProxy.js \
+            web/src/lib/rateLimit.js \
+            web/src/lib/sanitize.js \
+            web/src/lib/sentryScrub.js \
+            web/src/features/auth/frontend/LoginForm.jsx \
+            web/src/features/auth/frontend/UserMenu.jsx \
             web/src/features/profile/frontend/DefaultAvatar.jsx \
+            web/src/features/profile/frontend/ProfileSettings.jsx \
             web/src/features/profile/repositories/SocialRepository.js \
             web/src/features/quests/repositories/QuestRepository.js \
+            web/src/features/practice/components/FuriganaText.jsx \
             web/src/features/practice/services/quizCompletionService.js \
-            web/src/components/TelemetryWrapper.jsx
+            web/src/components/TelemetryWrapper.jsx \
+            web/src/app/settings/page.js \
+            web/src/app/privacy/page.js
 
       - name: Audit npm high/critical vulnerabilities
         working-directory: web

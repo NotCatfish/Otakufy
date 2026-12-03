@@ -27,6 +27,8 @@ export default function ProfileSettings() {
   const [exportingData, setExportingData] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteNeedsOAuthReauth, setDeleteNeedsOAuthReauth] = useState(false);
   const [gdprMessage, setGdprMessage] = useState('');
 
   useEffect(() => {
@@ -438,47 +440,88 @@ export default function ProfileSettings() {
           <p className="text-xs text-red-300/90">
             {t('Permanent Account Deletion: Type DELETE below to permanently erase your account, avatars, and study data.')}
           </p>
-          <div className="flex flex-col sm:flex-row gap-3">
-            <input
-              type="text"
-              value={deleteConfirmText}
-              onChange={(e) => setDeleteConfirmText(e.target.value)}
-              placeholder="Type DELETE to confirm"
-              className="flex-1 bg-[var(--input-bg)] border border-[var(--strong-border)] rounded-xl px-4 py-2 text-sm text-white focus:outline-none"
-            />
-            <button
-              type="button"
-              disabled={deletingAccount || deleteConfirmText !== 'DELETE'}
-              onClick={async () => {
-                try {
-                  setDeletingAccount(true);
-                  setGdprMessage('');
-                  const res = await fetch('/api/account/delete', {
-                    method: 'POST',
-                    headers: {
-                      'Content-Type': 'application/json',
-                      'X-Requested-With': 'XMLHttpRequest',
-                      Authorization: `Bearer ${session.access_token}`,
-                    },
-                  });
-                  const data = await res.json();
-                  if (!res.ok || !data.success) throw new Error(data.error || 'Deletion failed');
-                  await supabase.auth.signOut().catch(() => {});
-                  await localforage.clear().catch(() => {});
-                  localStorage.clear();
-                  sessionStorage.clear();
-                  window.location.href = '/login';
-                } catch (err) {
-                  setGdprMessage(err.message || 'Could not delete account right now.');
-                } finally {
-                  setDeletingAccount(false);
-                }
-              }}
-              className="px-4 py-2 rounded-xl bg-red-500/20 hover:bg-red-500/30 border border-red-500/40 text-xs font-semibold uppercase tracking-wider text-red-200 transition-colors disabled:opacity-40"
-            >
-              {deletingAccount ? t('Deleting...') : t('Delete Account')}
-            </button>
-          </div>
+          {(() => {
+            const identities = Array.isArray(session?.user?.identities) ? session.user.identities : [];
+            const providers = Array.isArray(session?.user?.app_metadata?.providers) ? session.user.app_metadata.providers : [];
+            const hasPassword = identities.some((i) => i.provider === 'email') || providers.includes('email');
+            return (
+              <>
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <input
+                    type="text"
+                    value={deleteConfirmText}
+                    onChange={(e) => setDeleteConfirmText(e.target.value)}
+                    placeholder="Type DELETE to confirm"
+                    className="flex-1 bg-[var(--input-bg)] border border-[var(--strong-border)] rounded-xl px-4 py-2 text-sm text-white focus:outline-none"
+                  />
+                  {hasPassword && (
+                    <input
+                      type="password"
+                      value={deletePassword}
+                      onChange={(e) => setDeletePassword(e.target.value)}
+                      placeholder="Current password"
+                      autoComplete="current-password"
+                      className="flex-1 bg-[var(--input-bg)] border border-[var(--strong-border)] rounded-xl px-4 py-2 text-sm text-white focus:outline-none"
+                    />
+                  )}
+                  <button
+                    type="button"
+                    disabled={deletingAccount || deleteConfirmText !== 'DELETE' || (hasPassword && !deletePassword)}
+                    onClick={async () => {
+                      try {
+                        setDeletingAccount(true);
+                        setGdprMessage('');
+                        setDeleteNeedsOAuthReauth(false);
+                        const res = await fetch('/api/account/delete', {
+                          method: 'POST',
+                          headers: {
+                            'Content-Type': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest',
+                            Authorization: `Bearer ${session.access_token}`,
+                          },
+                          body: JSON.stringify(hasPassword ? { currentPassword: deletePassword } : {}),
+                        });
+                        const data = await res.json();
+                        if (!res.ok || !data.success) {
+                          if (data.requiresReauth) setDeleteNeedsOAuthReauth(true);
+                          throw new Error(data.error || 'Deletion failed');
+                        }
+                        await supabase.auth.signOut().catch(() => {});
+                        await localforage.clear().catch(() => {});
+                        localStorage.clear();
+                        sessionStorage.clear();
+                        window.location.href = '/login';
+                      } catch (err) {
+                        setGdprMessage(err.message || 'Could not delete account right now.');
+                      } finally {
+                        setDeletingAccount(false);
+                      }
+                    }}
+                    className="px-4 py-2 rounded-xl bg-red-500/20 hover:bg-red-500/30 border border-red-500/40 text-xs font-semibold uppercase tracking-wider text-red-200 transition-colors disabled:opacity-40"
+                  >
+                    {deletingAccount ? t('Deleting...') : t('Delete Account')}
+                  </button>
+                </div>
+                {deleteNeedsOAuthReauth && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      supabase.auth.signInWithOAuth({
+                        provider: 'google',
+                        options: {
+                          redirectTo: `${window.location.origin}/profile`,
+                          queryParams: { prompt: 'login' },
+                        },
+                      })
+                    }
+                    className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-[var(--strong-border)] text-xs font-semibold text-white transition-colors"
+                  >
+                    {t('Re-authenticate with Google to Confirm Deletion')}
+                  </button>
+                )}
+              </>
+            );
+          })()}
           {gdprMessage && <p className="text-xs text-white/70">{gdprMessage}</p>}
         </div>
       </div>

@@ -1,8 +1,6 @@
 import { NextResponse } from 'next/server';
 import { BaseApiRoute } from '@/lib/BaseApiRoute';
-import { decodeJwtClaims, getLatestAuthTimestamp } from '@/lib/authClaims';
-
-const REAUTH_WINDOW_SECONDS = 900; // 15 minutes
+import { verifyRecentReauth } from '@/lib/reauth';
 
 class ChangeEmailRoute extends BaseApiRoute {
   constructor() {
@@ -20,7 +18,7 @@ class ChangeEmailRoute extends BaseApiRoute {
 
     const { targetEmail, currentPassword, isOAuthVerified } = await request.json().catch(() => ({}));
 
-    if (!targetEmail || !targetEmail.includes('@')) {
+    if (!targetEmail || typeof targetEmail !== 'string' || !targetEmail.includes('@')) {
       return NextResponse.json({ success: false, error: 'Invalid target email' }, { status: 400 });
     }
 
@@ -30,47 +28,15 @@ class ChangeEmailRoute extends BaseApiRoute {
       return NextResponse.json({ success: false, error: 'New email must be different from current email.' }, { status: 400 });
     }
 
-    const identities = Array.isArray(currentUser.identities) ? currentUser.identities : [];
-    const providers = Array.isArray(currentUser.app_metadata?.providers) ? currentUser.app_metadata.providers : [];
-    const hasPasswordIdentity = identities.some((i) => i.provider === 'email') || providers.includes('email');
-
-    const claims = decodeJwtClaims(token);
-    const nowSec = Math.floor(Date.now() / 1000);
-    const latestAuthSec = getLatestAuthTimestamp(claims);
-    const isFreshSession = latestAuthSec > 0 && (nowSec - latestAuthSec) <= REAUTH_WINDOW_SECONDS;
-
-    const matchingGoogleIdentity = identities.find(
-      (i) => i.provider === 'google' && String(i.identity_data?.email || '').toLowerCase().trim() === cleanTargetEmail
-    );
-    const isFreshOAuthLink = Boolean(isOAuthVerified && matchingGoogleIdentity && isFreshSession);
-
-    if (hasPasswordIdentity && !isFreshOAuthLink) {
-      if (!currentPassword || typeof currentPassword !== 'string') {
-        return NextResponse.json(
-          { success: false, error: 'Current password is required to change your email.' },
-          { status: 401 }
-        );
-      }
-      const { error: reauthError } = await anonClient.auth.signInWithPassword({
-        email: currentUser.email,
-        password: currentPassword,
-      });
-      if (reauthError) {
-        return NextResponse.json(
-          { success: false, error: 'Authentication failed. Incorrect current password.' },
-          { status: 401 }
-        );
-      }
-    } else if (!isFreshSession) {
-      return NextResponse.json(
-        {
-          success: false,
-          requiresReauth: true,
-          error: 'Your session is too old for this sensitive action. Please sign in again with Google to confirm.',
-        },
-        { status: 401 }
-      );
-    }
+    const reauthFailure = await verifyRecentReauth({
+      currentUser,
+      token,
+      anonClient,
+      currentPassword,
+      isOAuthVerified,
+      cleanTargetEmail,
+    });
+    if (reauthFailure) return reauthFailure;
 
     const gotrueRes = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/user`, {
       method: 'PUT',

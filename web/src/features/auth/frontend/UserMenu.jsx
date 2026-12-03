@@ -6,12 +6,16 @@ import { supabase } from './supabaseClient';
 import DefaultAvatar from '../../profile/frontend/DefaultAvatar';
 import { useLanguage } from '@/context/LanguageContext';
 
+const PRESERVED_TELEMETRY_KEYS = new Set(['otakufy_analytics_consent', 'otakufy_analytics_opt_out']);
+
 export default function UserMenu() {
   const { t } = useLanguage();
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [imgError, setImgError] = useState(false);
+  const [needsConsentModal, setNeedsConsentModal] = useState(false);
+  const [savingConsent, setSavingConsent] = useState(false);
 
   const fetchProfileData = useCallback(async (userId) => {
     if (!userId) return;
@@ -46,20 +50,33 @@ export default function UserMenu() {
         try {
           if (currentUser?.id) {
             localStorage.setItem('otakufy_active_uid', currentUser.id);
-            const pendingConsentRaw = localStorage.getItem('otakufy_terms_accepted');
-            if (pendingConsentRaw && !currentUser.user_metadata?.terms_accepted_at) {
-              const parsed = JSON.parse(pendingConsentRaw);
-              supabase.auth.updateUser({
-                data: {
-                  terms_accepted_at: parsed?.acceptedAt || new Date().toISOString(),
-                  terms_version: parsed?.version || '2026-12',
-                },
-              }).then(({ error }) => {
-                if (!error) localStorage.removeItem('otakufy_terms_accepted');
-              });
+            const pendingConsentRaw =
+              localStorage.getItem('otakufy_terms_accepted') ||
+              sessionStorage.getItem('otakufy_terms_accepted');
+            if (!currentUser.user_metadata?.terms_accepted_at) {
+              if (pendingConsentRaw) {
+                const parsed = JSON.parse(pendingConsentRaw);
+                supabase.auth.updateUser({
+                  data: {
+                    terms_accepted_at: parsed?.acceptedAt || new Date().toISOString(),
+                    terms_version: parsed?.version || '2026-12',
+                  },
+                }).then(({ error }) => {
+                  if (!error) {
+                    localStorage.removeItem('otakufy_terms_accepted');
+                    try { sessionStorage.removeItem('otakufy_terms_accepted'); } catch {}
+                    setNeedsConsentModal(false);
+                  }
+                });
+              } else {
+                setNeedsConsentModal(true);
+              }
+            } else {
+              setNeedsConsentModal(false);
             }
           } else {
             localStorage.removeItem('otakufy_active_uid');
+            setNeedsConsentModal(false);
           }
         } catch {}
       }
@@ -117,7 +134,7 @@ export default function UserMenu() {
         const keysToRemove = [];
         for (let i = 0; i < localStorage.length; i++) {
           const key = localStorage.key(i);
-          if (key && (key.startsWith('sb-') || key.startsWith('otakufy_'))) {
+          if (key && !PRESERVED_TELEMETRY_KEYS.has(key) && (key.startsWith('sb-') || key.startsWith('otakufy_'))) {
             keysToRemove.push(key);
           }
         }
@@ -237,6 +254,51 @@ export default function UserMenu() {
               </svg>
               <span className="flex-1 text-left">{t("Sign Out")}</span>
             </button>
+          </div>
+        </div>
+      )}
+      {needsConsentModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md rounded-2xl bg-[var(--surface)] border border-[var(--strong-border)] p-6 shadow-2xl space-y-4">
+            <h2 className="text-lg font-bold text-[var(--foreground)]">
+              {t('Confirm Terms & Privacy Policy')}
+            </h2>
+            <p className="text-sm text-[var(--muted-text)] leading-relaxed">
+              {t('To continue using your Otakufy account, please confirm that you agree to our')}{' '}
+              <Link href="/terms" className="underline text-[var(--theme-color)]">{t('Terms of Service')}</Link>{' '}
+              {t('and')}{' '}
+              <Link href="/privacy" className="underline text-[var(--theme-color)]">{t('Privacy Policy')}</Link>.
+            </p>
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="px-4 py-2 rounded-xl border border-[var(--strong-border)] text-xs font-semibold text-[var(--muted-text)] hover:text-[var(--foreground)]"
+              >
+                {t('Sign Out')}
+              </button>
+              <button
+                type="button"
+                disabled={savingConsent}
+                onClick={async () => {
+                  try {
+                    setSavingConsent(true);
+                    const { error } = await supabase.auth.updateUser({
+                      data: {
+                        terms_accepted_at: new Date().toISOString(),
+                        terms_version: '2026-12',
+                      },
+                    });
+                    if (!error) setNeedsConsentModal(false);
+                  } finally {
+                    setSavingConsent(false);
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-[var(--theme-color)] text-white text-xs font-semibold disabled:opacity-50"
+              >
+                {savingConsent ? t('Saving...') : t('Accept & Continue')}
+              </button>
+            </div>
           </div>
         </div>
       )}

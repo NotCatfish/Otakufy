@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+from datetime import datetime, timezone
 from typing import Optional, Protocol
 import httpx
 from fastapi import HTTPException
@@ -21,6 +23,18 @@ class BaseBatchStore(Protocol):
     async def delete_batch(self, user_id: str, mode_key: str) -> None: ...
     async def get_switch_pass(self, user_id: str) -> Optional[dict]: ...
     async def upsert_switch_pass(self, user_id: str, last_free_switch_at: str) -> dict: ...
+    async def claim_practice_advance_slot(
+        self,
+        user_id: str,
+        mode_key: str,
+        completed_count: int,
+        pace_seconds: float,
+    ) -> dict: ...
+    async def claim_switch_pass_slot(
+        self,
+        user_id: str,
+        cooldown_seconds: int,
+    ) -> dict: ...
 
 
 class SupabaseBatchStore:
@@ -152,13 +166,61 @@ class SupabaseBatchStore:
         rows = resp.json()
         return rows[0] if rows else payload
 
+    async def claim_practice_advance_slot(
+        self,
+        user_id: str,
+        mode_key: str,
+        completed_count: int,
+        pace_seconds: float,
+    ) -> dict:
+        url = f"{self.base_url}/rest/v1/rpc/claim_practice_advance_slot"
+        client = self._get_client()
+        resp = await client.post(
+            url,
+            headers=self._headers(),
+            json={
+                "p_user_id": user_id,
+                "p_mode_key": mode_key,
+                "p_completed_count": completed_count,
+                "p_pace_seconds": pace_seconds,
+            },
+        )
+        self._handle_error(resp)
+        data = resp.json()
+        if isinstance(data, list):
+            return data[0] if data else {}
+        return data if isinstance(data, dict) else {}
+
+    async def claim_switch_pass_slot(
+        self,
+        user_id: str,
+        cooldown_seconds: int,
+    ) -> dict:
+        url = f"{self.base_url}/rest/v1/rpc/claim_switch_pass_slot"
+        client = self._get_client()
+        resp = await client.post(
+            url,
+            headers=self._headers(),
+            json={
+                "p_user_id": user_id,
+                "p_cooldown_seconds": cooldown_seconds,
+            },
+        )
+        self._handle_error(resp)
+        data = resp.json()
+        if isinstance(data, list):
+            return data[0] if data else {}
+        return data if isinstance(data, dict) else {}
+
 
 class InMemoryBatchStore:
-    """In-memory batch store for deterministic unit/integration tests."""
+    """In-memory batch store with per-key asyncio locks for deterministic unit/integration tests."""
 
     def __init__(self) -> None:
         self.batches: dict[tuple[str, str], dict] = {}
         self.switch_passes: dict[str, dict] = {}
+        self._batch_locks: dict[tuple[str, str], asyncio.Lock] = {}
+        self._switch_locks: dict[str, asyncio.Lock] = {}
 
     async def get_batch(self, user_id: str, mode_key: str) -> Optional[dict]:
         row = self.batches.get((user_id, mode_key))
@@ -195,6 +257,58 @@ class InMemoryBatchStore:
         row = {"user_id": user_id, "last_free_switch_at": last_free_switch_at}
         self.switch_passes[user_id] = row
         return dict(row)
+
+    async def claim_practice_advance_slot(
+        self,
+        user_id: str,
+        mode_key: str,
+        completed_count: int,
+        pace_seconds: float,
+    ) -> dict:
+        lock = self._batch_locks.setdefault((user_id, mode_key), asyncio.Lock())
+        async with lock:
+            row = self.batches.get((user_id, mode_key))
+            if not row:
+                return {"status": "NOT_FOUND"}
+            now = datetime.now(timezone.utc)
+            raw_ts = (row.get("batch_issued_at") or now.isoformat()).replace("Z", "+00:00")
+            issued_at = datetime.fromisoformat(raw_ts)
+            if issued_at.tzinfo is None:
+                issued_at = issued_at.replace(tzinfo=timezone.utc)
+            elapsed = (now - issued_at).total_seconds()
+            min_required = completed_count * pace_seconds
+            if elapsed < min_required:
+                return {"status": "PACE_LIMIT", "wait_seconds": round(min_required - elapsed, 1)}
+            now_iso = now.isoformat()
+            row["batch_issued_at"] = now_iso
+            return {
+                "status": "OK",
+                "active_ids": list(row.get("active_ids") or []),
+                "seen_ids": list(row.get("seen_ids") or []),
+                "metadata": dict(row.get("metadata") or {}),
+                "batch_issued_at": now_iso,
+            }
+
+    async def claim_switch_pass_slot(
+        self,
+        user_id: str,
+        cooldown_seconds: int,
+    ) -> dict:
+        lock = self._switch_locks.setdefault(user_id, asyncio.Lock())
+        async with lock:
+            now = datetime.now(timezone.utc)
+            row = self.switch_passes.get(user_id)
+            if row and row.get("last_free_switch_at"):
+                raw_ts = str(row["last_free_switch_at"]).replace("Z", "+00:00")
+                last_at = datetime.fromisoformat(raw_ts)
+                if last_at.tzinfo is None:
+                    last_at = last_at.replace(tzinfo=timezone.utc)
+                elapsed = (now - last_at).total_seconds()
+                if elapsed < cooldown_seconds:
+                    return {"status": "SWITCH_COOLDOWN", "remaining_seconds": int(cooldown_seconds - elapsed)}
+            now_iso = now.isoformat()
+            self.switch_passes[user_id] = {"user_id": user_id, "last_free_switch_at": now_iso}
+            return {"status": "OK", "last_free_switch_at": now_iso}
 
 
 _DEFAULT_STORE: Optional[SupabaseBatchStore] = None

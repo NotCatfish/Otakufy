@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { BaseApiRoute } from '@/lib/BaseApiRoute';
+import { verifyRecentReauth } from '@/lib/reauth';
 
 class DeleteAccountRoute extends BaseApiRoute {
   constructor() {
@@ -12,7 +13,7 @@ class DeleteAccountRoute extends BaseApiRoute {
     });
   }
 
-  async execute(_request, ctx) {
+  async execute(request, ctx) {
     if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
       return NextResponse.json(
         { success: false, error: 'Account deletion service unavailable.' },
@@ -20,7 +21,18 @@ class DeleteAccountRoute extends BaseApiRoute {
       );
     }
 
-    const { user } = ctx;
+    const { user, token, anonClient } = ctx;
+    const body = await request.json().catch(() => ({}));
+    const reauthFailure = await verifyRecentReauth({
+      currentUser: user,
+      token,
+      anonClient,
+      currentPassword: body?.currentPassword,
+      isOAuthVerified: false,
+      cleanTargetEmail: null,
+    });
+    if (reauthFailure) return reauthFailure;
+
     const admin = this.getSupabaseAdmin();
 
     // Best-effort cleanup of user avatar objects (both folder-scoped and legacy prefix)

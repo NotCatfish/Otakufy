@@ -57,7 +57,17 @@ export default function LoginForm() {
         setTimeout(() => {
           const params = new URLSearchParams(window.location.search);
           const nextPath = params.get('redirect');
-          const safeRedirect = nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : '/';
+          let safeRedirect = '/';
+          if (nextPath && !nextPath.includes('\\') && !/[\x00-\x1f\x7f]/.test(nextPath)) {
+            try {
+              const parsed = new URL(nextPath, window.location.origin);
+              if (parsed.origin === window.location.origin && parsed.pathname.startsWith('/')) {
+                safeRedirect = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+              }
+            } catch {
+              safeRedirect = '/';
+            }
+          }
           window.location.href = safeRedirect;
         }, 1000);
       } else {
@@ -124,10 +134,11 @@ export default function LoginForm() {
     }
     try {
       if (typeof window !== 'undefined') {
-        localStorage.setItem(
-          'otakufy_terms_accepted',
-          JSON.stringify({ version: '2026-12', acceptedAt: new Date().toISOString() })
-        );
+        const consentPayload = JSON.stringify({ version: '2026-12', acceptedAt: new Date().toISOString() });
+        localStorage.setItem('otakufy_terms_accepted', consentPayload);
+        try {
+          sessionStorage.setItem('otakufy_terms_accepted', consentPayload);
+        } catch {}
       }
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',

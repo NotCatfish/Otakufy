@@ -14,8 +14,8 @@ export default function PrivacyPage() {
     {
       title: lang === 'ja' ? '1. 管理者情報・適用範囲・法的根拠' : '1. Controller Identity, Scope & Lawful Basis',
       content: lang === 'ja'
-        ? '本サービス（Otakufy）のデータ管理者は、Otakufyプロジェクト運営者（連絡先: https://github.com/NotCatfish/Otakufy/issues および公式Discord）です。本サービスはGDPR第6条に基づき、(a) アカウント認証および学習進捗同期のための契約の履行、(b) 利用者の明示的同意（利用規約・ポリシーへの同意チェックボックス）、および (c) 不正アクセスやスクレイピング防止のための正当な利益に基づいて最小限のデータ（メールアドレス、任意の表示名・アバター、学習テレメトリ）のみを処理します。'
-        : 'The Data Controller for Otakufy is the Otakufy Project Maintainer (contact via https://github.com/NotCatfish/Otakufy/issues or our official Discord). Under GDPR Art. 6, we process only the minimum data necessary—email address, optional display name/avatar, and learning telemetry—under: (a) performance of a contract (operating your account and study sync), (b) your explicit consent (clickwrap agreement), and (c) legitimate interests (rate limiting, anti-scraping, and service security).',
+        ? '本サービス（Otakufy）のデータ管理者は、プロジェクトメンテナー NotCatfish（GitHub: https://github.com/NotCatfish 、お問い合わせ・プライバシー窓口: https://github.com/NotCatfish/Otakufy/issues および公式Discord）です。本サービスはGDPR第6条に基づき、(a) アカウント認証および学習進捗同期のための契約の履行、(b) 利用者の明示的同意（利用規約・ポリシーへの同意チェックボックス）、および (c) 不正アクセスやスクレイピング防止のための正当な利益に基づいて最小限のデータ（メールアドレス、任意の表示名・アバター、学習テレメトリ）のみを処理します。'
+        : 'The Data Controller for Otakufy is project maintainer NotCatfish (GitHub: https://github.com/NotCatfish; contact via https://github.com/NotCatfish/Otakufy/issues or our official Discord). Under GDPR Art. 6, we process only the minimum data necessary—email address, optional display name/avatar, and learning telemetry—under: (a) performance of a contract (operating your account and study sync), (b) your explicit consent (clickwrap agreement), and (c) legitimate interests (rate limiting, anti-scraping, and service security).',
     },
     {
       title: lang === 'ja' ? '2. メールアドレス・認証情報・パスワードの暗号化保護' : '2. Safeguarding Email, Passwords & Authentication Data',

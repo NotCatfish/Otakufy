@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import tempfile
 import threading
 from pathlib import Path
-from typing import Any
+from typing import Any, Hashable
 
 import httpx
 
@@ -130,3 +131,35 @@ def dumps_json_bytes(payload: Any) -> bytes:
     if orjson is not None:
         return orjson.dumps(payload)
     return json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+
+
+class BoundedBytesCache:
+    """Thread-safe LRU-bounded bytes cache to prevent OOM DoS on dynamic keys."""
+
+    def __init__(self, maxsize: int = 128) -> None:
+        self._maxsize = max(1, maxsize)
+        self._store: OrderedDict[Hashable, bytes] = OrderedDict()
+        self._lock = threading.Lock()
+
+    def get(self, key: Hashable) -> bytes | None:
+        with self._lock:
+            val = self._store.get(key)
+            if val is not None:
+                self._store.move_to_end(key)
+            return val
+
+    def set(self, key: Hashable, value: bytes) -> None:
+        with self._lock:
+            if key in self._store:
+                self._store.move_to_end(key)
+            self._store[key] = value
+            while len(self._store) > self._maxsize:
+                self._store.popitem(last=False)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._store.clear()
+
+    def __len__(self) -> int:
+        with self._lock:
+            return len(self._store)
