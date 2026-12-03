@@ -113,7 +113,7 @@ class TestPhase3BackendRoutesAndAudio:
 
         expected_audio = b"ID3\x04\x00mock-mp3-audio-payload"
 
-        async def fake_redirect(_qid: str):
+        async def fake_redirect(_qid: str, user_id=None):
             return RedirectResponse(url="https://cdn.example.com/listening-audio/q1.mp3", status_code=307)
 
         class FakeResp:
@@ -264,3 +264,70 @@ class TestPhase7ListeningAndHeaders:
 
         assert not (API_DIR / "src" / "routers" / "avatar_uploads.py").exists()
         assert not (API_DIR / "src" / "routers" / "score_submissions.py").exists()
+
+
+# ==============================================================================
+# PHASE 13: MED-03 & MED-02 (Batch-Pack Auth/Parsing/Cap + Production Logging)
+# ==============================================================================
+class TestPhase13BatchPackHardening:
+    def test_phase13_batch_pack_requires_csrf_and_caps_guests(self):
+        """MED-03: /api/v1/listening/batch-pack must require anti-CSRF headers, cap guests to 15 URLs, and reject non-demo audio."""
+        from src.routers import listening as listening_mod
+
+        listening_mod.batch_pack_rate_limiter.clear()
+        test_client = TestClient(app)
+
+        # Missing CSRF header -> 403
+        no_csrf = test_client.post("/api/v1/listening/batch-pack", json={"urls": []})
+        assert no_csrf.status_code == 403
+
+        # Guest > 15 URLs -> 400
+        too_many = test_client.post(
+            "/api/v1/listening/batch-pack",
+            headers={"X-Requested-With": "XMLHttpRequest"},
+            json={"urls": [f"/api/v1/listening/audio/demo_{i}" for i in range(16)]},
+        )
+        assert too_many.status_code == 400
+
+        listening_mod.batch_pack_rate_limiter.clear()
+        # Guest requesting unauthorized audio ID (even with query params) -> 401
+        with patch.object(listening_mod, "_load_demo_bank", return_value=({}, {"allowed-demo-id"})):
+            unauth_audio = test_client.post(
+                "/api/v1/listening/batch-pack",
+                headers={"X-Requested-With": "XMLHttpRequest"},
+                json={"urls": ["https://example.com/api/v1/listening/audio/secret-id?foo=bar"]},
+            )
+            assert unauth_audio.status_code == 401
+
+        listening_mod.batch_pack_rate_limiter.clear()
+
+    def test_phase13_get_clip_bytes_propagates_user_id_and_rate_limits(self):
+        """MED-03: _get_clip_bytes_from_url must pass user_id explicitly into get_listening_audio, and endpoint rate limits."""
+        import asyncio
+        from unittest.mock import AsyncMock
+        from src.routers import listening as listening_mod
+
+        listening_mod.batch_pack_rate_limiter.clear()
+        mock_get_audio = AsyncMock(side_effect=HTTPException(status_code=401, detail="blocked"))
+        with patch.object(listening_mod, "get_listening_audio", mock_get_audio):
+            with pytest.raises(HTTPException):
+                asyncio.run(listening_mod._get_clip_bytes_from_url("/api/v1/listening/audio/q123", user_id=None))
+            mock_get_audio.assert_awaited_once_with("q123", user_id=None)
+
+        test_client = TestClient(app)
+        with patch.object(listening_mod, "_load_demo_bank", return_value=({}, {"q1"})):
+            with patch.object(listening_mod, "_fetch_clip_safe", new=AsyncMock(return_value=b"abc")):
+                first = test_client.post(
+                    "/api/v1/listening/batch-pack",
+                    headers={"X-Requested-With": "XMLHttpRequest"},
+                    json={"urls": ["/api/v1/listening/audio/q1"]},
+                )
+                assert first.status_code == 200
+                second = test_client.post(
+                    "/api/v1/listening/batch-pack",
+                    headers={"X-Requested-With": "XMLHttpRequest"},
+                    json={"urls": ["/api/v1/listening/audio/q1"]},
+                )
+                assert second.status_code == 429
+
+        listening_mod.batch_pack_rate_limiter.clear()

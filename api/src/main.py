@@ -3,6 +3,7 @@ from collections import OrderedDict, deque
 from contextlib import asynccontextmanager
 import hashlib
 import hmac
+import logging
 import os
 import time
 from typing import Optional
@@ -111,6 +112,9 @@ async def lifespan(_app: FastAPI):
         _REDIS_CLIENT = None
 
 
+_logger = logging.getLogger("otakufy.security")
+
+
 def create_app() -> FastAPI:
     """Application factory initializing FastAPI, middleware, and routers."""
     is_prod = bool(os.getenv("VERCEL") or os.getenv("ENV", "").lower() == "production")
@@ -119,6 +123,8 @@ def create_app() -> FastAPI:
         or settings.proxy_shared_secret == "otakufy-local-proxy-secret"
     ):
         raise RuntimeError("PROXY_SHARED_SECRET must be set to a non-default secret in production.")
+    if is_prod and _get_redis_client() is None:
+        _logger.warning("UPSTASH_REDIS_REST_URL/TOKEN not configured; rate limiting is per-instance only.")
 
     app = FastAPI(
         title=settings.api_title,

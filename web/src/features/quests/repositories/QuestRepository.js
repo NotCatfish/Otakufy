@@ -38,13 +38,14 @@ class QuestRepository extends BaseRepository {
    * @param {Object} params
    * @returns {Promise<{data: any, error: any}>}
    */
-  async recordQuestProgress({ assignedDate, category, correctCount, maxStreak, queueLength }) {
+  async recordQuestProgress({ assignedDate, category, correctCount, maxStreak, queueLength, sessionId }) {
     return this.client.rpc('record_quest_progress', {
       p_assigned_date: assignedDate,
       p_category: category || '',
       p_correct_count: correctCount || 0,
       p_max_streak: maxStreak || 0,
       p_queue_length: queueLength || 1,
+      p_session_id: sessionId,
     });
   }
 

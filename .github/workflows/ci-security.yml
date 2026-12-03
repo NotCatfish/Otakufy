@@ -14,10 +14,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
 
@@ -37,10 +37,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
 
@@ -52,9 +52,39 @@ jobs:
         working-directory: web
         run: node --test tests/audit_remediation_phases.test.mjs
 
+      - name: Lint Phase 11-12 security-critical files
+        run: |
+          node ./node_modules/eslint/bin/eslint.js --config web/eslint.config.mjs \
+            web/src/app/api/change-email/route.js \
+            web/src/app/api/furigana/route.js \
+            web/src/features/profile/frontend/DefaultAvatar.jsx \
+            web/src/features/profile/repositories/SocialRepository.js \
+            web/src/features/quests/repositories/QuestRepository.js \
+            web/src/features/practice/services/quizCompletionService.js \
+            web/src/components/TelemetryWrapper.jsx
+
       - name: Audit npm high/critical vulnerabilities
         working-directory: web
         run: npm audit --audit-level=high
+
+      - name: Scan tracked files for accidental secrets
+        run: |
+          python3 -c "
+          import re, subprocess, sys
+          pats = [r'sbp_[A-Za-z0-9]{20,}', r'sb_secret_[A-Za-z0-9_-]{20,}', r'AKIA[0-9A-Z]{16}', r'BEGIN (RSA |EC )?PRIVATE KEY']
+          rx = re.compile('|'.join(pats))
+          files = subprocess.check_output(['git', 'ls-files'], text=True).splitlines()
+          hits = []
+          for f in files:
+              if f.startswith('api/data/') or f.endswith(('.png','.jpg','.mp3','.gz','.pdf')): continue
+              try:
+                  txt = open(f, errors='ignore').read()
+                  if rx.search(txt): hits.append(f)
+              except OSError: pass
+          if hits:
+              print('SECRET_PATTERN_HITS:', hits); sys.exit(1)
+          print('Secret scan passed across', len(files), 'tracked files.')
+          "
 
       - name: Build Next.js production bundle
         working-directory: web

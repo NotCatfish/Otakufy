@@ -1,5 +1,14 @@
 import BaseRepository from '../../core/repositories/BaseRepository';
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function assertUuid(value, label = 'id') {
+  if (!value || typeof value !== 'string' || !UUID_RE.test(value)) {
+    throw new Error(`Invalid UUID for ${label}`);
+  }
+  return value;
+}
+
 class SocialRepository extends BaseRepository {
   constructor() {
     super('friendships');
@@ -72,10 +81,12 @@ class SocialRepository extends BaseRepository {
    * @returns {Promise<{data: any, error: any}>}
    */
   async checkFriendshipStatus(userA, userB) {
+    const safeA = assertUuid(userA, 'userA');
+    const safeB = assertUuid(userB, 'userB');
     return this.client
       .from(this.tableName)
       .select('status, requester_id')
-      .or(`and(requester_id.eq.${userA},addressee_id.eq.${userB}),and(requester_id.eq.${userB},addressee_id.eq.${userA})`)
+      .or(`and(requester_id.eq.${safeA},addressee_id.eq.${safeB}),and(requester_id.eq.${safeB},addressee_id.eq.${safeA})`)
       .limit(1);
   }
 
@@ -118,10 +129,12 @@ class SocialRepository extends BaseRepository {
    * @returns {Promise<{error: any}>}
    */
   async unfriend(userA, userB) {
+    const safeA = assertUuid(userA, 'userA');
+    const safeB = assertUuid(userB, 'userB');
     return this.client
       .from(this.tableName)
       .delete()
-      .or(`and(requester_id.eq.${userA},addressee_id.eq.${userB}),and(requester_id.eq.${userB},addressee_id.eq.${userA})`);
+      .or(`and(requester_id.eq.${safeA},addressee_id.eq.${safeB}),and(requester_id.eq.${safeB},addressee_id.eq.${safeA})`);
   }
 }
 

@@ -30,7 +30,7 @@ DEMO_BANK_PATH = API_ROOT / "data" / "demo_bank.json"
 
 import json as _json
 from fastapi import Depends
-from src.config.security import get_optional_verified_user
+from src.config.security import RateLimiter, get_optional_verified_user, verify_csrf_token
 from src.services.data_loader import dumps_json_bytes, read_data_json
 
 _DEMO_BANK: Optional[dict] = None
@@ -358,12 +358,26 @@ async def _extract_response_audio_bytes(resp) -> bytes:
     return Path(resp.path).read_bytes()
 
 
-async def _get_clip_bytes_from_url(raw_url: str) -> bytes:
+_GUEST_BATCH_MAX_URLS = 15
+batch_pack_rate_limiter = RateLimiter(seconds=5, detail="Please wait before packing another audio batch.")
+
+
+def _extract_audio_qid(raw_url: str) -> Optional[str]:
+    if not isinstance(raw_url, str):
+        return None
+    path = urlparse(raw_url).path or ""
+    if "/audio/" not in path:
+        return None
+    qid = path.rsplit("/audio/", 1)[-1].strip("/")
+    return qid or None
+
+
+async def _get_clip_bytes_from_url(raw_url: str, user_id: Optional[str] = None) -> bytes:
     parsed = urlparse(raw_url)
     path = parsed.path or ""
-    if "/audio/" in path:
-        qid = path.rsplit("/audio/", 1)[-1].strip("/")
-        resp = await get_listening_audio(qid)
+    qid = _extract_audio_qid(raw_url)
+    if qid is not None:
+        resp = await get_listening_audio(qid, user_id=user_id)
         return await _extract_response_audio_bytes(resp)
     if path.endswith("/announcement"):
         qs = parse_qs(parsed.query)
@@ -379,10 +393,10 @@ async def _get_clip_bytes_from_url(raw_url: str) -> bytes:
 _BATCH_SEM = asyncio.Semaphore(8)
 
 
-async def _fetch_clip_safe(raw_url: str) -> bytes:
+async def _fetch_clip_safe(raw_url: str, user_id: Optional[str]) -> bytes:
     try:
         async with _BATCH_SEM:
-            return await _get_clip_bytes_from_url(str(raw_url))
+            return await _get_clip_bytes_from_url(str(raw_url), user_id=user_id)
     except Exception:
         return b""
 
@@ -391,17 +405,23 @@ async def _fetch_clip_safe(raw_url: str) -> bytes:
 async def get_listening_batch_pack(
     payload: dict = Body(...),
     user_id: Optional[str] = Depends(get_optional_verified_user),
+    _: bool = Depends(verify_csrf_token),
+    __: None = Depends(batch_pack_rate_limiter),
 ):
     urls = payload.get("urls") or []
     if not isinstance(urls, list) or len(urls) > 100:
         raise HTTPException(status_code=400, detail="Invalid urls list")
     if user_id is None:
+        if len(urls) > _GUEST_BATCH_MAX_URLS:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Guest batch limit exceeded (max {_GUEST_BATCH_MAX_URLS} URLs). Sign in for larger packs.",
+            )
         _, allowed_ids = _load_demo_bank()
         for url in urls:
-            if isinstance(url, str) and "/audio/" in url:
-                qid = url.split("/audio/", 1)[1].split("?", 1)[0].strip("/")
-                if qid not in allowed_ids:
-                    raise HTTPException(status_code=401, detail="Sign in to access full listening audio.")
-    clips = await asyncio.gather(*(_fetch_clip_safe(u) for u in urls))
+            qid = _extract_audio_qid(url) if isinstance(url, str) else None
+            if qid is not None and qid not in allowed_ids:
+                raise HTTPException(status_code=401, detail="Sign in to access full listening audio.")
+    clips = await asyncio.gather(*(_fetch_clip_safe(u, user_id) for u in urls))
     frames = [struct.pack(">I", len(clip)) + clip for clip in clips]
     return Response(content=b"".join(frames), media_type="application/octet-stream")

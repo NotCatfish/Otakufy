@@ -32,7 +32,7 @@ function recordLocalDailyXP(userId, score) {
   }
 }
 
-async function syncDailyQuests({ category, correctCount, maxStreak, queueLength }) {
+async function syncDailyQuests({ category, correctCount, maxStreak, queueLength, quizSessionId }) {
   try {
     const today = getTodayDateString();
     const { error } = await QuestRepository.recordQuestProgress({
@@ -41,6 +41,7 @@ async function syncDailyQuests({ category, correctCount, maxStreak, queueLength 
       correctCount,
       maxStreak,
       queueLength,
+      sessionId: quizSessionId,
     });
     if (error) {
       console.error('Failed to update quests:', error);
@@ -106,6 +107,7 @@ export async function persistQuizCompletion({
     correctCount,
     maxStreak,
     queueLength,
+    quizSessionId,
   });
 
   return { xpSaved: true, leveledUpTo, unlockedBadges };

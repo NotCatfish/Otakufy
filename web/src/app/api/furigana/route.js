@@ -7,6 +7,23 @@ import { BaseApiRoute } from '@/lib/BaseApiRoute';
 let kuroshiro = null;
 let initPromise = null;
 const KANJI_REGEX = /[\u4e00-\u9faf\u3005\u3400-\u4dbf]/;
+const ALLOWED_RUBY_TAG_RE = /<\/?(?:ruby|rt|rp)>/gi;
+
+export function stripUnsafeMarkup(value) {
+    if (typeof value !== 'string') return '';
+    return value.replace(/[<>]/g, '');
+}
+
+export function sanitizeFuriganaHtml(html) {
+    if (typeof html !== 'string') return '';
+    const tokens = [];
+    const withPlaceholders = html.replace(ALLOWED_RUBY_TAG_RE, (tag) => {
+        const idx = tokens.push(tag.toLowerCase()) - 1;
+        return `\u0000RUBY_${idx}\u0000`;
+    });
+    const stripped = withPlaceholders.replace(/[<>]/g, '');
+    return stripped.replace(/\u0000RUBY_(\d+)\u0000/g, (_, idx) => tokens[Number(idx)] || '');
+}
 
 const initKuroshiro = async () => {
     if (kuroshiro) return kuroshiro;
@@ -73,11 +90,12 @@ class FuriganaRoute extends BaseApiRoute {
                 return NextResponse.json({ error: 'Batch text too long (max 10000 characters).' }, { status: 400 });
             }
             
-            const validTexts = texts.filter(t => t && typeof t === 'string' && KANJI_REGEX.test(t));
+            const cleanTexts = texts.map(t => (typeof t === 'string' ? stripUnsafeMarkup(t) : ''));
+            const validTexts = cleanTexts.filter(t => t && KANJI_REGEX.test(t));
             let cachedMap = {};
             
             if (validTexts.length === 0) {
-                return NextResponse.json({ results: texts.map(t => (typeof t === 'string' ? t : '')) });
+                return NextResponse.json({ results: cleanTexts });
             }
 
             try {
@@ -98,13 +116,14 @@ class FuriganaRoute extends BaseApiRoute {
             const k = await initKuroshiro();
             const newEntries = [];
             
-            const results = await Promise.all(texts.map(async (t) => {
-                if (!t || typeof t !== 'string') return '';
+            const results = await Promise.all(cleanTexts.map(async (t) => {
+                if (!t) return '';
                 if (!KANJI_REGEX.test(t)) return t;
-                if (cachedMap[t]) return cachedMap[t];
+                if (cachedMap[t]) return sanitizeFuriganaHtml(cachedMap[t]);
                 
                 try {
-                    const result = await k.convert(t, { mode: 'furigana', to: 'hiragana' });
+                    const rawResult = await k.convert(t, { mode: 'furigana', to: 'hiragana' });
+                    const result = sanitizeFuriganaHtml(rawResult);
                     newEntries.push({ text: t, html: result });
                     return result;
                 } catch (e) {
@@ -122,33 +141,34 @@ class FuriganaRoute extends BaseApiRoute {
             return NextResponse.json({ results });
         } else {
             // Single processing
-            if (text.length > 2000) {
+            const cleanText = stripUnsafeMarkup(text);
+            if (cleanText.length > 2000) {
                 return NextResponse.json({ error: 'Text too long (max 2000 characters).' }, { status: 400 });
             }
-            if (!KANJI_REGEX.test(text)) {
-                return NextResponse.json({ result: text });
+            if (!KANJI_REGEX.test(cleanText)) {
+                return NextResponse.json({ result: cleanText });
             }
             
             try {
                 const { data, error } = await supabase
                     .from('furigana_cache')
                     .select('html')
-                    .eq('text', text)
+                    .eq('text', cleanText)
                     .single();
                 
                 if (!error && data && data.html) {
-                    return NextResponse.json({ result: data.html });
+                    return NextResponse.json({ result: sanitizeFuriganaHtml(data.html) });
                 }
             } catch (dbErr) {
                 console.error("DB Cache fetch error:", dbErr);
             }
             
             const k = await initKuroshiro();
-            const result = await k.convert(text, { mode: 'furigana', to: 'hiragana' });
+            const result = sanitizeFuriganaHtml(await k.convert(cleanText, { mode: 'furigana', to: 'hiragana' }));
             
             if (isAuthenticated && process.env.SUPABASE_SERVICE_ROLE_KEY) {
                 const adminClient = this.getSupabaseAdmin();
-                adminClient.from('furigana_cache').upsert([{ text, html: result }], { onConflict: 'text' })
+                adminClient.from('furigana_cache').upsert([{ text: cleanText, html: result }], { onConflict: 'text' })
                     .then(({ error }) => { if (error) console.error("DB Cache save error:", error); });
             }
                 

@@ -7,8 +7,7 @@ import GlobalKeyHandler from "@/components/GlobalKeyHandler";
 import { LanguageProvider } from "@/context/LanguageContext";
 
 import DynamicSeasonalAnimation from "@/components/DynamicSeasonalAnimation";
-import { Analytics } from "@vercel/analytics/react";
-import { SpeedInsights } from "@vercel/speed-insights/next";
+import TelemetryWrapper from "@/components/TelemetryWrapper";
 
 const notoSerif = Noto_Serif_JP({
   variable: "--font-noto-serif",
@@ -152,8 +151,7 @@ export default async function RootLayout({ children }) {
             <Footer />
           </TransitionProvider>
         </LanguageProvider>
-        <Analytics />
-        <SpeedInsights />
+        <TelemetryWrapper />
       </body>
     </html>
   );

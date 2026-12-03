@@ -55,6 +55,8 @@ export function rateLimit(key, limit = 10, windowMs = 60_000) {
   return { allowed: true, remaining: limit - entry.count, resetAt: entry.resetAt };
 }
 
+let _warnedLocalFallback = false;
+
 export async function rateLimitDistributed(key, limit = 10, windowMs = 60_000) {
   const redisUrl = (process.env.UPSTASH_REDIS_REST_URL || '').trim().replace(/\/$/, '');
   const redisToken = (process.env.UPSTASH_REDIS_REST_TOKEN || '').trim();
@@ -83,6 +85,9 @@ export async function rateLimitDistributed(key, limit = 10, windowMs = 60_000) {
     } catch {
       // Fallback to local memory limiter if Redis is temporarily unreachable
     }
+  } else if (!_warnedLocalFallback && (process.env.VERCEL || process.env.NODE_ENV === 'production')) {
+    _warnedLocalFallback = true;
+    console.warn('[rateLimit] UPSTASH_REDIS_REST_URL/TOKEN not set; using ephemeral per-instance rate limiting.');
   }
   return rateLimit(key, limit, windowMs);
 }

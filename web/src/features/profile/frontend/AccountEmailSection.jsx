@@ -43,27 +43,25 @@ export default function AccountEmailSection({
 
     setChangingEmail(true);
     try {
-      if (!isOAuthUser && currentPassword) {
-        setEmailStatusMessage('Authenticating current credentials...');
-        const { error: authError } = await supabase.auth.signInWithPassword({
-          email: session?.user?.email,
-          password: currentPassword,
-        });
-        if (authError) throw new Error('Authentication failed. Incorrect current password.');
-      }
-
-      setEmailStatusMessage('Generating & dispatching confirmation link to your new address...');
+      setEmailStatusMessage('Verifying credentials & dispatching confirmation link...');
       const res = await fetch('/api/change-email', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
           Authorization: `Bearer ${session.access_token}`,
         },
-        body: JSON.stringify({ targetEmail: newEmail.trim() }),
+        body: JSON.stringify({
+          targetEmail: newEmail.trim(),
+          ...(currentPassword ? { currentPassword } : {}),
+        }),
       });
 
       const data = await res.json();
       if (!res.ok || !data.success) {
+        if (data?.requiresReauth && isOAuthUser) {
+          throw new Error('For security, please sign out and sign back in with Google before changing your email.');
+        }
         throw new Error(data.error || 'Failed to update email address.');
       }
 

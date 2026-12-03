@@ -12,6 +12,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { supabase } from '@/features/auth/frontend/supabaseClient';
 import { PageAnimationGate } from '@/context/PageAnimationContext';
 import { PAGE_KEYS } from '@/config/pageKeys';
+import { ANALYTICS_OPT_OUT_KEY } from '@/components/TelemetryWrapper';
 
 export default function SettingsPage() {
   const { t } = useLanguage();
@@ -23,16 +24,24 @@ export default function SettingsPage() {
   const [disableUiAnim, setDisableUiAnim] = useState(false);
   const [disableParticles, setDisableParticles] = useState(false);
   const [skipEnglishMeaning, setSkipEnglishMeaning] = useState(false);
+  const [analyticsOptOut, setAnalyticsOptOut] = useState(false);
 
   useEffect(() => {
     // Load saved settings via centralized utility
-    setXpGoal(getSetting(SETTINGS_KEYS.XP_GOAL, 500));
-    setShowFurigana(getSetting(SETTINGS_KEYS.SHOW_FURIGANA, true));
-    setAutoPlayAudio(getSetting(SETTINGS_KEYS.AUTO_AUDIO, false));
-    setShowRomaji(getSetting(SETTINGS_KEYS.SHOW_ROMAJI, false));
-    setDisableUiAnim(getSetting(SETTINGS_KEYS.DISABLE_UI_ANIMATIONS, false));
-    setDisableParticles(getSetting(SETTINGS_KEYS.DISABLE_PARTICLES, false));
-    setSkipEnglishMeaning(getSetting(SETTINGS_KEYS.SKIP_ENGLISH_MEANING, false));
+    queueMicrotask(() => {
+      setXpGoal(getSetting(SETTINGS_KEYS.XP_GOAL, 500));
+      setShowFurigana(getSetting(SETTINGS_KEYS.SHOW_FURIGANA, true));
+      setAutoPlayAudio(getSetting(SETTINGS_KEYS.AUTO_AUDIO, false));
+      setShowRomaji(getSetting(SETTINGS_KEYS.SHOW_ROMAJI, false));
+      setDisableUiAnim(getSetting(SETTINGS_KEYS.DISABLE_UI_ANIMATIONS, false));
+      setDisableParticles(getSetting(SETTINGS_KEYS.DISABLE_PARTICLES, false));
+      setSkipEnglishMeaning(getSetting(SETTINGS_KEYS.SKIP_ENGLISH_MEANING, false));
+      try {
+        setAnalyticsOptOut(localStorage.getItem(ANALYTICS_OPT_OUT_KEY) === '1');
+      } catch {
+        setAnalyticsOptOut(false);
+      }
+    });
 
     const fetchUser = async () => {
       const { data: { session } } = await supabase.auth.getSession();
@@ -184,7 +193,7 @@ export default function SettingsPage() {
               />
             </div>
 
-            <div className="flex items-center justify-between gap-4 py-4">
+            <div className="flex items-center justify-between gap-4 py-4 border-b border-[var(--strong-border)]">
               <div>
                 <div className="font-medium text-[15px] mb-1 text-white">{t("Disable Particle Animations")}</div>
                 <div className="text-[13px] text-white/30">{t("Turn off seasonal background effects like falling cherry blossoms.")}</div>
@@ -192,6 +201,24 @@ export default function SettingsPage() {
               <ToggleSwitch 
                 checked={disableParticles} 
                 onChange={() => handleToggle(SETTINGS_KEYS.DISABLE_PARTICLES, !disableParticles, setDisableParticles)} 
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-4 py-4">
+              <div>
+                <div className="font-medium text-[15px] mb-1 text-white">{t("Opt Out of Performance & Usage Analytics")}</div>
+                <div className="text-[13px] text-white/30">{t("Disable Vercel Analytics and Speed Insights telemetry in this browser.")}</div>
+              </div>
+              <ToggleSwitch
+                checked={analyticsOptOut}
+                onChange={() => {
+                  const next = !analyticsOptOut;
+                  setAnalyticsOptOut(next);
+                  try {
+                    localStorage.setItem(ANALYTICS_OPT_OUT_KEY, next ? '1' : '0');
+                    window.dispatchEvent(new CustomEvent('otakufy-telemetry-change'));
+                  } catch {}
+                }}
               />
             </div>
 

@@ -238,3 +238,83 @@ test('Phase 9 [MED-04/MED-01]: Complete GDPR export, legacy avatar delete, and a
   assert.match(furiganaRoute, /isAuthenticated/);
   assert.match(furiganaRoute, /auth\.getUser/);
 });
+
+// ============================================================================
+// PHASE 11: HIGH-01, MED-04, LOW-01, LOW-04 (Quest Session Binding & Avatar DB)
+// ============================================================================
+test('Phase 11 [HIGH-01/MED-04/LOW-01/LOW-04]: Quest session binding, date bounds, quadratic level, and avatar allowlist', () => {
+  const sql = readRel(ROOT_DIR, 'supabase/migrations/20261204_phase11_quest_session_and_avatar_hardening.sql');
+  assert.match(sql, /ADD COLUMN IF NOT EXISTS quest_recorded boolean NOT NULL DEFAULT false/i);
+  assert.match(sql, /v_date < \(CURRENT_DATE - 1\) OR v_date > \(CURRENT_DATE \+ 1\)/i);
+  assert.match(sql, /p_session_id uuid/i);
+  assert.match(sql, /status = 'completed'[\s\S]*?quest_recorded = false/i);
+  assert.match(sql, /SET quest_recorded = true/i);
+  assert.match(sql, /q\.assigned_date BETWEEN \(CURRENT_DATE - 1\) AND \(CURRENT_DATE \+ 1\)/i);
+  assert.match(sql, /FLOOR\(SQRT\(v_new_xp \/ 500\.0\)\)::integer \+ 1/i);
+  assert.doesNotMatch(sql, /WHILE v_new_xp >=/i);
+  assert.match(sql, /REVOKE ALL ON FUNCTION public\.start_quiz_session\(integer\) FROM PUBLIC, anon/i);
+  assert.match(sql, /REVOKE ALL ON FUNCTION public\.award_quiz_xp\(uuid, integer\) FROM PUBLIC, anon/i);
+  assert.match(sql, /REVOKE ALL ON FUNCTION public\.claim_quest_reward\(uuid\) FROM PUBLIC, anon/i);
+  assert.match(sql, /ADD CONSTRAINT profiles_avatar_url_allowlist_chk/i);
+  assert.match(sql, /SET file_size_limit = 10485760,\s*allowed_mime_types = ARRAY\['application\/json'\]/i);
+
+  const questRepo = readRel(WEB_DIR, 'src/features/quests/repositories/QuestRepository.js');
+  assert.match(questRepo, /p_session_id:\s*sessionId/);
+
+  const completionSvc = readRel(WEB_DIR, 'src/features/practice/services/quizCompletionService.js');
+  assert.match(completionSvc, /sessionId:\s*quizSessionId/);
+});
+
+// ============================================================================
+// PHASE 12: MED-01, MED-04 UI, LOW-01, LOW-02, LOW-03
+// ============================================================================
+test('Phase 12 [MED-01/LOW-03]: /api/change-email enforces server re-auth and omits raw user object', () => {
+  const changeEmailRoute = readRel(WEB_DIR, 'src/app/api/change-email/route.js');
+  assert.match(changeEmailRoute, /anonClient\.auth\.signInWithPassword/);
+  assert.match(changeEmailRoute, /REAUTH_WINDOW_SECONDS/);
+  assert.match(changeEmailRoute, /requiresReauth:\s*true/);
+  assert.doesNotMatch(changeEmailRoute, /user:\s*updatedUser/);
+
+  const emailSection = readRel(WEB_DIR, 'src/features/profile/frontend/AccountEmailSection.jsx');
+  assert.match(emailSection, /currentPassword/);
+  assert.match(emailSection, /X-Requested-With/);
+});
+
+test('Phase 12 [MED-04/LOW-01/LOW-02/LOW-03]: Avatar allowlist, UUID filter guard, furigana tag strip, IndexedDB & analytics opt-out', () => {
+  const avatarComp = readRel(WEB_DIR, 'src/features/profile/frontend/DefaultAvatar.jsx');
+  assert.match(avatarComp, /isSafeAvatarUrl/);
+  assert.match(avatarComp, /uuzicvhytitmnccyonno\\\.supabase\\\.co\\\/storage\\\/v1\\\/object\\\/public\\\/avatars/);
+  assert.match(avatarComp, /lh3\\\.googleusercontent\\\.com/);
+
+  const socialRepo = readRel(WEB_DIR, 'src/features/profile/repositories/SocialRepository.js');
+  assert.match(socialRepo, /assertUuid/);
+  assert.match(socialRepo, /UUID_RE/);
+
+  const furiganaRoute = readRel(WEB_DIR, 'src/app/api/furigana/route.js');
+  assert.match(furiganaRoute, /stripUnsafeMarkup/);
+  assert.match(furiganaRoute, /sanitizeFuriganaHtml/);
+
+  const profileSettings = readRel(WEB_DIR, 'src/features/profile/frontend/ProfileSettings.jsx');
+  assert.match(profileSettings, /localforage\.clear\(\)/);
+
+  const layoutJs = readRel(WEB_DIR, 'src/app/layout.js');
+  assert.match(layoutJs, /TelemetryWrapper/);
+  const telemetry = readRel(WEB_DIR, 'src/components/TelemetryWrapper.jsx');
+  assert.match(telemetry, /otakufy_analytics_opt_out/);
+});
+
+// ============================================================================
+// PHASE 14: MED-07 (CI SHA Pinning & Secret Scan)
+// ============================================================================
+test('Phase 14 [MED-07]: CI workflows pin third-party actions to 40-char commit SHAs and run secret scan', () => {
+  const ci = readRel(ROOT_DIR, '.github/workflows/ci-security.yml');
+  assert.match(ci, /permissions:\s*\r?\n\s*contents:\s*read/);
+  assert.match(ci, /actions\/checkout@[0-9a-f]{40}/);
+  assert.match(ci, /actions\/setup-python@[0-9a-f]{40}/);
+  assert.match(ci, /actions\/setup-node@[0-9a-f]{40}/);
+  assert.match(ci, /Scan tracked files for accidental secrets/);
+
+  const seasonal = readRel(ROOT_DIR, '.github/workflows/seasonal-readme.yml');
+  assert.match(seasonal, /actions\/checkout@[0-9a-f]{40}/);
+  assert.match(seasonal, /actions\/setup-python@[0-9a-f]{40}/);
+});

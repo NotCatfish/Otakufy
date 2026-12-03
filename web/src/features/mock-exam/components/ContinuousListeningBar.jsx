@@ -115,7 +115,10 @@ export default function ContinuousListeningBar({
 
     (async () => {
       let count = 0;
-      const authHeaders = await getAuthHeaders({ 'Content-Type': 'application/json' });
+      const authHeaders = await getAuthHeaders({
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      });
       for (const batchUrls of initialBatches) {
         if (cancelled) break;
         const missing = batchUrls.filter((u) => !buffersRef.current[u]);

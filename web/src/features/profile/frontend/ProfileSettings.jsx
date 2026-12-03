@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from 'react';
+import localforage from 'localforage';
 import { supabase } from '../../auth/frontend/supabaseClient';
 import ProfileRepository from '../repositories/ProfileRepository';
 import DefaultAvatar from './DefaultAvatar';
@@ -463,6 +464,7 @@ export default function ProfileSettings() {
                   const data = await res.json();
                   if (!res.ok || !data.success) throw new Error(data.error || 'Deletion failed');
                   await supabase.auth.signOut().catch(() => {});
+                  await localforage.clear().catch(() => {});
                   localStorage.clear();
                   sessionStorage.clear();
                   window.location.href = '/login';

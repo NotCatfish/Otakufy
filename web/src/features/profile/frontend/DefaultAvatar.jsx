@@ -23,9 +23,21 @@ function getColorFromSeed(seed) {
   return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
 }
 
+const ALLOWED_AVATAR_URL_RE =
+  /^https:\/\/(?:uuzicvhytitmnccyonno\.supabase\.co\/storage\/v1\/object\/public\/avatars\/|lh3\.googleusercontent\.com\/)/;
+
+export function isSafeAvatarUrl(url) {
+  if (!url || typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  if (!trimmed || trimmed.length > 512) return false;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return true;
+  return ALLOWED_AVATAR_URL_RE.test(trimmed);
+}
+
 export default function DefaultAvatar({ src, avatarUrl, name, seed, size = 32, className = '', imgClassName = 'w-full h-full object-cover rounded-full' }) {
   const [imgError, setImgError] = React.useState(false);
-  const imageUrl = (!imgError && (src || avatarUrl)) || null;
+  const rawUrl = src || avatarUrl;
+  const imageUrl = (!imgError && isSafeAvatarUrl(rawUrl)) ? rawUrl.trim() : null;
   const imgRef = React.useRef(null);
 
   const [prevSrcUrl, setPrevSrcUrl] = React.useState(src || avatarUrl);
