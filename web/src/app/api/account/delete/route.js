@@ -25,10 +25,28 @@ class DeleteAccountRoute extends BaseApiRoute {
 
     // Best-effort cleanup of user avatar objects (both folder-scoped and legacy prefix)
     try {
+      const paths = new Set();
       const { data: folderFiles } = await admin.storage.from('avatars').list(user.id);
-      if (Array.isArray(folderFiles) && folderFiles.length > 0) {
-        const paths = folderFiles.map((f) => `${user.id}/${f.name}`);
-        await admin.storage.from('avatars').remove(paths);
+      if (Array.isArray(folderFiles)) {
+        folderFiles.forEach((f) => paths.add(`${user.id}/${f.name}`));
+      }
+
+      const { data: profileRow } = await admin
+        .from('profiles')
+        .select('avatar_url')
+        .eq('id', user.id)
+        .maybeSingle();
+      const avatarUrl = profileRow?.avatar_url || '';
+      const marker = '/storage/v1/object/public/avatars/';
+      if (avatarUrl.includes(marker)) {
+        const legacyPath = decodeURIComponent(avatarUrl.split(marker)[1].split('?')[0]);
+        if (legacyPath && legacyPath.startsWith(user.id)) {
+          paths.add(legacyPath);
+        }
+      }
+
+      if (paths.size > 0) {
+        await admin.storage.from('avatars').remove(Array.from(paths));
       }
     } catch (storageErr) {
       console.warn('Avatar cleanup warning during account delete:', storageErr);

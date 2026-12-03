@@ -32,41 +32,18 @@ function recordLocalDailyXP(userId, score) {
   }
 }
 
-async function syncDailyQuests({ userId, category, correctCount, maxStreak, queueLength }) {
+async function syncDailyQuests({ category, correctCount, maxStreak, queueLength }) {
   try {
     const today = getTodayDateString();
-    const { data: activeQuests } = await QuestRepository.getActiveQuestsForProgress(userId, today);
-    if (!activeQuests) return;
-
-    const categoryQuestMap = {
-      kanji: 'kanji_count',
-      vocabulary: 'vocab_count',
-      grammar: 'grammar_count',
-      listening: 'listening_count',
-    };
-
-    const updates = [];
-    for (const quest of activeQuests) {
-      const type = quest.daily_quests_pool.quest_type;
-      if (type === 'streak_count') {
-        if (maxStreak > quest.current_progress) {
-          updates.push(QuestRepository.updateProgress(quest.id, maxStreak));
-        }
-        continue;
-      }
-
-      let increment = 0;
-      if (type === 'session_count') increment = 1;
-      else if (type === 'total_count') increment = correctCount;
-      else if (type === categoryQuestMap[category]) increment = correctCount;
-      else if (type === 'perfect_session' && correctCount === queueLength) increment = 1;
-
-      if (increment > 0) {
-        updates.push(QuestRepository.updateProgress(quest.id, quest.current_progress + increment));
-      }
-    }
-    if (updates.length > 0) {
-      await Promise.all(updates);
+    const { error } = await QuestRepository.recordQuestProgress({
+      assignedDate: today,
+      category,
+      correctCount,
+      maxStreak,
+      queueLength,
+    });
+    if (error) {
+      console.error('Failed to update quests:', error);
     }
   } catch (questErr) {
     console.error('Failed to update quests:', questErr);

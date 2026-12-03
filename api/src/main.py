@@ -140,9 +140,15 @@ def create_app() -> FastAPI:
 
         ip_key = hashlib.sha256(f"{raw_ip}:{settings.proxy_shared_secret}".encode("utf-8")).hexdigest()[:16]
         if await _is_rate_limited(ip_key):
-            return JSONResponse(status_code=429, content={"detail": "Too Many Requests"})
+            response = JSONResponse(status_code=429, content={"detail": "Too Many Requests"})
+        else:
+            response = await call_next(request)
 
-        return await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+        return response
 
     app.add_middleware(GZipMiddleware, minimum_size=500)
     app.add_middleware(

@@ -44,6 +44,20 @@ class FuriganaRoute extends BaseApiRoute {
     async execute(req, ctx) {
         const { anonClient: supabase } = ctx;
         const { text, texts } = await req.json();
+
+        let isAuthenticated = false;
+        const authHeader = req.headers.get('authorization');
+        if (authHeader && authHeader.startsWith('Bearer ')) {
+            const token = authHeader.slice(7).trim();
+            if (token) {
+                try {
+                    const { data: authData } = await supabase.auth.getUser(token);
+                    isAuthenticated = Boolean(authData?.user);
+                } catch {
+                    isAuthenticated = false;
+                }
+            }
+        }
         
         if (!text && (!texts || !Array.isArray(texts))) {
             return NextResponse.json({ result: '' });
@@ -99,7 +113,7 @@ class FuriganaRoute extends BaseApiRoute {
                 }
             }));
             
-            if (newEntries.length > 0 && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+            if (isAuthenticated && newEntries.length > 0 && process.env.SUPABASE_SERVICE_ROLE_KEY) {
                 const adminClient = this.getSupabaseAdmin();
                 adminClient.from('furigana_cache').upsert(newEntries, { onConflict: 'text' })
                     .then(({ error }) => { if (error) console.error("DB Cache save error:", error); });
@@ -132,7 +146,7 @@ class FuriganaRoute extends BaseApiRoute {
             const k = await initKuroshiro();
             const result = await k.convert(text, { mode: 'furigana', to: 'hiragana' });
             
-            if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
+            if (isAuthenticated && process.env.SUPABASE_SERVICE_ROLE_KEY) {
                 const adminClient = this.getSupabaseAdmin();
                 adminClient.from('furigana_cache').upsert([{ text, html: result }], { onConflict: 'text' })
                     .then(({ error }) => { if (error) console.error("DB Cache save error:", error); });

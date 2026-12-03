@@ -312,8 +312,8 @@ async def get_listening_announcement(
             raise HTTPException(status_code=404, detail="No rei example for this question type")
         cache_key = f"rei_{qt}"
         cache_file = ann_dir / f"{cache_key}.mp3"
-    if not cache_file.resolve().is_relative_to(ann_dir.resolve()):
-        raise HTTPException(status_code=400, detail="Invalid announcement path")
+        if not cache_file.resolve().is_relative_to(ann_dir.resolve()):
+            raise HTTPException(status_code=400, detail="Invalid announcement path")
         if not cache_file.exists() or cache_file.stat().st_size == 0:
             tasks = [_synthesize_text(line, VOICE_MAP.get(spk, VOICE_MAP["Narrator"])) for spk, line in script]
             parts = await asyncio.gather(*tasks)

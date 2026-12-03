@@ -222,3 +222,45 @@ class TestPhase6SupplyChainAndContainer:
         assert "@sha256:" in dockerfile, "Dockerfile FROM must pin @sha256 digest"
         user_lines = [ln.strip() for ln in dockerfile.splitlines() if ln.strip().upper().startswith("USER ")]
         assert user_lines and "root" not in user_lines[-1].lower(), "Dockerfile must switch to a non-root USER"
+
+
+# ==============================================================================
+# PHASE 7: MED-02, LOW-01, LOW-03 (Announcement Fix, Security Headers, Dead Code)
+# ==============================================================================
+class TestPhase7ListeningAndHeaders:
+    def test_phase7_listening_announcement_all_kinds(self, tmp_path):
+        """MED-02: /api/v1/listening/announcement must handle all valid kinds without UnboundLocalError or dead rei branch."""
+        from unittest.mock import AsyncMock
+        from src.routers import listening as listening_mod
+
+        with (
+            patch.object(listening_mod, "CACHE_DIR", tmp_path),
+            patch.object(listening_mod, "_synthesize_text", new=AsyncMock(return_value=b"ID3fake-mp3-bytes")),
+        ):
+            test_client = TestClient(app)
+            for params in (
+                {"kind": "exam_start"},
+                {"kind": "exam_end"},
+                {"kind": "mondai_intro", "qtype": "task_comprehension", "mondai_num": 1},
+                {"kind": "qnum", "num": 2},
+                {"kind": "rei", "qtype": "task_comprehension"},
+            ):
+                resp = test_client.get("/api/v1/listening/announcement", params=params)
+                assert resp.status_code == 200, f"Announcement failed for {params}: {resp.status_code} {resp.text}"
+                assert resp.content.startswith(b"ID3fake-mp3-bytes")
+
+            bad_kind = test_client.get("/api/v1/listening/announcement", params={"kind": "invalid_kind"})
+            assert bad_kind.status_code == 400
+
+    def test_phase7_api_security_headers_and_dead_routers_removed(self):
+        """LOW-01/LOW-03: FastAPI responses include security headers and broken dead routers are removed."""
+        test_client = TestClient(app)
+        resp = test_client.get("/api/v1/health/")
+        assert resp.status_code == 200
+        assert resp.headers.get("x-content-type-options") == "nosniff"
+        assert resp.headers.get("x-frame-options") == "DENY"
+        assert resp.headers.get("referrer-policy") == "no-referrer"
+        assert "frame-ancestors 'none'" in (resp.headers.get("content-security-policy") or "")
+
+        assert not (API_DIR / "src" / "routers" / "avatar_uploads.py").exists()
+        assert not (API_DIR / "src" / "routers" / "score_submissions.py").exists()

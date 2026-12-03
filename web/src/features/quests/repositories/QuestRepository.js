@@ -23,44 +23,29 @@ class QuestRepository extends BaseRepository {
   }
   
   /**
-   * Fetch limited details of a user's active quests for updating progress.
-   * @param {string} userId 
-   * @param {string} dateString 
+   * Server-side assign daily quests if none exist for the date.
+   * @param {string} dateString
    * @returns {Promise<{data: any, error: any}>}
    */
-  async getActiveQuestsForProgress(userId, dateString) {
-    return this.client
-      .from(this.tableName)
-      .select(`id, current_progress, daily_quests_pool ( id, quest_type )`)
-      .eq('user_id', userId)
-      .eq('assigned_date', dateString);
+  async assignDailyQuests(dateString) {
+    return this.client.rpc('assign_daily_quests', {
+      p_assigned_date: dateString,
+    });
   }
 
   /**
-   * Update quest progress.
-   * @param {string} questId 
-   * @param {number} newProgress 
+   * Server-side record quest progress after a completed quiz session.
+   * @param {Object} params
    * @returns {Promise<{data: any, error: any}>}
    */
-  async updateProgress(questId, newProgress) {
-    return this.update(questId, { current_progress: newProgress });
-  }
-
-  /**
-   * Fetch all quests from the master pool.
-   * @returns {Promise<{data: any, error: any}>}
-   */
-  async getQuestPool() {
-    return this.client.from('daily_quests_pool').select('*');
-  }
-
-  /**
-   * Assign new quests to a user.
-   * @param {Object[]} questsToInsert 
-   * @returns {Promise<{error: any}>}
-   */
-  async assignQuests(questsToInsert) {
-    return this.insert(questsToInsert);
+  async recordQuestProgress({ assignedDate, category, correctCount, maxStreak, queueLength }) {
+    return this.client.rpc('record_quest_progress', {
+      p_assigned_date: assignedDate,
+      p_category: category || '',
+      p_correct_count: correctCount || 0,
+      p_max_streak: maxStreak || 0,
+      p_queue_length: queueLength || 1,
+    });
   }
 
   /**

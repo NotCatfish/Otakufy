@@ -167,3 +167,74 @@ test('Phase 6 [LOW-01]: CI security workflow exists and unused dotenv/pg removed
   assert.equal(rootPkg.dependencies?.dotenv, undefined);
   assert.equal(rootPkg.dependencies?.pg, undefined);
 });
+
+// ============================================================================
+// PHASE 7 & PHASE 8: CSP, Proxy Private Cache, Sentry, Quest/RLS Lockdown
+// ============================================================================
+test('Phase 7 [LOW-01/LOW-02/LOW-03]: CSP allows Google avatars, proxy preserves private/3xx cache, Sentry sampled', () => {
+  const proxyMw = readRel(WEB_DIR, 'src/proxy.js');
+  assert.match(proxyMw, /https:\/\/lh3\.googleusercontent\.com/);
+
+  const proxyHelper = readRel(WEB_DIR, 'src/lib/backendProxy.js');
+  assert.match(proxyHelper, /upstreamCache\.includes\('private'\)/);
+  assert.match(proxyHelper, /upstream\.status < 300/);
+
+  const sentryServer = readRel(WEB_DIR, 'sentry.server.config.js');
+  const sentryEdge = readRel(WEB_DIR, 'sentry.edge.config.js');
+  assert.doesNotMatch(sentryServer, /tracesSampleRate\s*:\s*1\b/);
+  assert.doesNotMatch(sentryEdge, /tracesSampleRate\s*:\s*1\b/);
+});
+
+test('Phase 8 [HIGH-01/HIGH-02/MED-03/INFO-01]: Progression lockdown migration and Quest RPC refactor', () => {
+  const sql = readRel(ROOT_DIR, 'supabase/migrations/20261203_phase8_progression_and_rls_lockdown.sql');
+  assert.match(sql, /REVOKE INSERT, UPDATE, DELETE ON public\.quiz_sessions FROM anon, authenticated/i);
+  assert.match(sql, /REVOKE INSERT, UPDATE, DELETE ON public\.user_active_quests FROM anon, authenticated/i);
+  assert.match(sql, /CREATE OR REPLACE FUNCTION public\.award_quiz_xp[\s\S]*?SECURITY DEFINER/i);
+  assert.match(sql, /CREATE OR REPLACE FUNCTION public\.assign_daily_quests[\s\S]*?SECURITY DEFINER/i);
+  assert.match(sql, /CREATE OR REPLACE FUNCTION public\.record_quest_progress[\s\S]*?SECURITY DEFINER/i);
+  assert.match(sql, /JOIN public\.daily_quests_pool p ON p\.id = q\.quest_id/i);
+  assert.match(sql, /ON public\.suggestions[\s\S]*?auth\.uid\(\) = user_id/i);
+  assert.match(sql, /ON public\.suggestion_votes[\s\S]*?auth\.uid\(\) = user_id/i);
+  assert.match(sql, /ON public\.vocabulary_questions[\s\S]*?TO authenticated/i);
+  assert.match(sql, /ADD CONSTRAINT srs_reviews_user_id_fkey[\s\S]*?ON DELETE CASCADE/i);
+
+  const questRepo = readRel(WEB_DIR, 'src/features/quests/repositories/QuestRepository.js');
+  assert.match(questRepo, /rpc\('assign_daily_quests'/);
+  assert.match(questRepo, /rpc\('record_quest_progress'/);
+  assert.doesNotMatch(questRepo, /this\.insert\(|this\.update\(/);
+
+  const useQuests = readRel(WEB_DIR, 'src/features/quests/hooks/useQuests.js');
+  assert.match(useQuests, /assignDailyQuests/);
+
+  const completionSvc = readRel(WEB_DIR, 'src/features/practice/services/quizCompletionService.js');
+  assert.match(completionSvc, /recordQuestProgress/);
+});
+
+// ============================================================================
+// PHASE 9: MED-04 & MED-01 (GDPR Export/Delete Completeness & Furigana Write Gate)
+// ============================================================================
+test('Phase 9 [MED-04/MED-01]: Complete GDPR export, legacy avatar delete, and authenticated furigana DB writes', () => {
+  const exportRoute = readRel(WEB_DIR, 'src/app/api/account/export/route.js');
+  for (const tbl of [
+    'profiles',
+    'quiz_sessions',
+    'srs_reviews',
+    'user_item_progress',
+    'user_active_quests',
+    'friendships',
+    'suggestions',
+    'suggestion_votes',
+    'user_active_batches',
+    'user_switch_passes',
+  ]) {
+    assert.ok(exportRoute.includes(`'${tbl}'`), `export route must include ${tbl}`);
+  }
+
+  const deleteRoute = readRel(WEB_DIR, 'src/app/api/account/delete/route.js');
+  assert.match(deleteRoute, /avatar_url/);
+  assert.match(deleteRoute, /\/storage\/v1\/object\/public\/avatars\//);
+
+  const furiganaRoute = readRel(WEB_DIR, 'src/app/api/furigana/route.js');
+  assert.match(furiganaRoute, /isAuthenticated/);
+  assert.match(furiganaRoute, /auth\.getUser/);
+});

@@ -30,39 +30,14 @@ export const useQuests = (userId) => {
             if (activeQuests && activeQuests.length > 0) {
                 setQuests(activeQuests);
             } else {
-                // 2. Assign new quests if none exist for today
-                const { data: pool } = await QuestRepository.getQuestPool();
-                if (!pool || pool.length === 0) {
-                    setLoading(false);
-                    fetchingRef.current = false;
-                    return;
-                }
+                // 2. Server-side assign new quests if none exist for today
+                const { error: assignErr } = await QuestRepository.assignDailyQuests(today);
 
-                const easy = pool.filter(q => q.difficulty === 'easy').sort(() => 0.5 - Math.random());
-                const med = pool.filter(q => q.difficulty === 'medium').sort(() => 0.5 - Math.random());
-                const hard = pool.filter(q => q.difficulty === 'hard').sort(() => 0.5 - Math.random());
-
-                // Select exactly 2 Easy, 1 Medium, 1 Hard
-                const selected = [
-                    easy[0],
-                    easy[1],
-                    med[0],
-                    hard[0]
-                ].filter(Boolean);
-
-                const newInserts = selected.map(q => ({
-                    user_id: userId,
-                    quest_id: q.id,
-                    assigned_date: today,
-                    current_progress: 0 // Start fresh at 0
-                }));
-
-                const { error: insertErr } = await QuestRepository.assignQuests(newInserts);
-
-                if (!insertErr) {
+                if (!assignErr) {
                     const { data: newlyAssigned } = await QuestRepository.getActiveQuestsForDate(userId, today);
-                        
                     if (newlyAssigned) setQuests(newlyAssigned);
+                } else {
+                    console.error("Error assigning daily quests:", assignErr);
                 }
             }
             setLoading(false);

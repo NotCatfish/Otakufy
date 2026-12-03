@@ -23,6 +23,9 @@ class ExportAccountRoute extends BaseApiRoute {
       questsRes,
       friendshipsRes,
       suggestionsRes,
+      suggestionVotesRes,
+      activeBatchesRes,
+      switchPassesRes,
     ] = await Promise.all([
       userClient.from('profiles').select('*').eq('id', user.id).maybeSingle(),
       userClient.from('quiz_sessions').select('*').eq('user_id', user.id),
@@ -34,6 +37,9 @@ class ExportAccountRoute extends BaseApiRoute {
         .select('*')
         .or(`requester_id.eq.${user.id},addressee_id.eq.${user.id}`),
       userClient.from('suggestions').select('*').eq('user_id', user.id),
+      userClient.from('suggestion_votes').select('*').eq('user_id', user.id),
+      userClient.from('user_active_batches').select('*').eq('user_id', user.id),
+      userClient.from('user_switch_passes').select('*').eq('user_id', user.id),
     ]);
 
     const exportPayload = {
@@ -52,6 +58,9 @@ class ExportAccountRoute extends BaseApiRoute {
       user_active_quests: questsRes.data || [],
       friendships: friendshipsRes.data || [],
       suggestions: suggestionsRes.data || [],
+      suggestion_votes: suggestionVotesRes.data || [],
+      user_active_batches: activeBatchesRes.data || [],
+      user_switch_passes: switchPassesRes.data || [],
     };
 
     return new NextResponse(JSON.stringify(exportPayload, null, 2), {
