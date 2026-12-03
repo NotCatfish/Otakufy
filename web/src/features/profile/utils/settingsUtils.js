@@ -34,19 +34,6 @@ const getUserId = () => {
   return 'guest';
 };
 
-export const syncSettingsUserId = (userId) => {
-  if (typeof window === 'undefined') return;
-  try {
-    if (userId) {
-      localStorage.setItem('otakufy_active_uid', userId);
-    } else {
-      localStorage.removeItem('otakufy_active_uid');
-    }
-  } catch (e) {
-    // Ignore storage errors
-  }
-};
-
 const getScopedKey = (key) => `${key}_${getUserId()}`;
 
 export const getSetting = (key, defaultValue = false) => {

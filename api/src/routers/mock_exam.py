@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Optional
 
 from datetime import datetime, timezone
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 from src.config.security import get_optional_verified_user, verify_supabase_user

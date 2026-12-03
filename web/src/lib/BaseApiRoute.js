@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { rateLimit, rateLimitDistributed, getClientIp } from '@/lib/rateLimit';
+import { rateLimitDistributed, getClientIp } from '@/lib/rateLimit';
 
 export class BaseApiRoute {
     constructor({ 

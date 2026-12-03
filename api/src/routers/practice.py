@@ -1,12 +1,11 @@
 from __future__ import annotations
 
-import json
 import random
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field, StrictInt
 
 from src.config.security import get_optional_verified_user, verify_supabase_user
@@ -141,16 +140,6 @@ def _build_guest_demo_payload(cat: str, lvl: str, sub_type: Optional[str], reque
 
 def _now_utc() -> datetime:
     return datetime.now(timezone.utc)
-
-
-def _parse_iso(ts: str) -> datetime:
-    cleaned = (ts or "").strip()
-    if cleaned.endswith("Z"):
-        cleaned = cleaned[:-1] + "+00:00"
-    dt = datetime.fromisoformat(cleaned)
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    return dt
 
 
 def _normalize_category(category: Optional[str]) -> str:

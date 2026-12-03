@@ -1,3 +1,0 @@
--- DEPRECATED: Do not use this legacy snapshot.
--- The authoritative schema, RLS policies, triggers, and RPCs are maintained in:
---   supabase/migrations/

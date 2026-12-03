@@ -1,5 +1,4 @@
 import asyncio
-import json
 import re
 import struct
 from pathlib import Path
@@ -28,7 +27,6 @@ except OSError:
     CACHE_DIR = Path("/tmp/otakufy_listening_cache")
 DEMO_BANK_PATH = API_ROOT / "data" / "demo_bank.json"
 
-import json as _json
 from fastapi import Depends
 from src.config.security import RateLimiter, get_optional_verified_user, verify_csrf_token
 from src.services.data_loader import BoundedBytesCache, dumps_json_bytes, read_data_json
