@@ -7,6 +7,7 @@ from typing import Optional
 
 from datetime import datetime, timezone
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response
+from pydantic import BaseModel, Field
 
 from src.config.security import get_optional_verified_user, verify_supabase_user
 from src.services.batch_store import BaseBatchStore, get_batch_store
@@ -351,11 +352,37 @@ async def submit_mock_exam_part(
     }
 
 
+class ReviewDetailsRequest(BaseModel):
+    question_ids: list[str] = Field(default_factory=list, max_length=50)
+
+
+def _allowed_demo_listening_ids() -> set[str]:
+    allowed: set[str] = set()
+    for level_exams in (_load_demo_exams() or {}).values():
+        if not isinstance(level_exams, dict):
+            continue
+        for exam_payload in level_exams.values():
+            if not isinstance(exam_payload, dict):
+                continue
+            for q in exam_payload.get("part2_listening") or []:
+                if isinstance(q, dict) and q.get("id") is not None:
+                    allowed.add(str(q["id"]))
+    return allowed
+
+
 @router.post("/review-details")
-async def get_mock_review_details(payload: dict = Body(...)):
-    q_ids = payload.get("question_ids") or []
+async def get_mock_review_details(
+    payload: ReviewDetailsRequest,
+    user_id: Optional[str] = Depends(get_optional_verified_user),
+):
+    q_ids = payload.question_ids
     if not q_ids:
         return {}
+    if user_id is None:
+        allowed_ids = _allowed_demo_listening_ids()
+        q_ids = [qid for qid in q_ids if str(qid) in allowed_ids]
+        if not q_ids:
+            return {}
     by_id = _get_index("listening_questions.json")["by_id"]
     details = {}
     for qid in q_ids:

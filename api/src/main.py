@@ -15,7 +15,7 @@ import httpx
 
 from src.config.security import close_security_http_client
 from src.config.settings import settings
-from src.routers import health, score_submissions, avatar_uploads, listening, mock_exam, practice
+from src.routers import health, listening, mock_exam, practice
 from src.services.batch_store import close_batch_store
 from src.services.data_loader import LOCAL_DATA_DIR, close_data_client
 
@@ -87,7 +87,7 @@ async def _is_rate_limited(ip_key: str) -> bool:
 class RouterRegistry:
     """OOP Registry responsible for consolidating and attaching API routers."""
 
-    routers = (health.router, avatar_uploads.router, score_submissions.router, listening.router, mock_exam.router, practice.router)
+    routers = (health.router, listening.router, mock_exam.router, practice.router)
 
     @classmethod
     def register_all(cls, app: FastAPI, prefix: str = "/api/v1") -> None:
@@ -113,11 +113,18 @@ async def lifespan(_app: FastAPI):
 
 def create_app() -> FastAPI:
     """Application factory initializing FastAPI, middleware, and routers."""
+    is_prod = bool(os.getenv("VERCEL") or os.getenv("ENV", "").lower() == "production")
+    if is_prod and (
+        not settings.proxy_shared_secret
+        or settings.proxy_shared_secret == "otakufy-local-proxy-secret"
+    ):
+        raise RuntimeError("PROXY_SHARED_SECRET must be set to a non-default secret in production.")
+
     app = FastAPI(
         title=settings.api_title,
         version=settings.version,
-        docs_url="/api/docs",
-        openapi_url="/api/openapi.json",
+        docs_url=None if is_prod else "/api/docs",
+        openapi_url=None if is_prod else "/api/openapi.json",
         lifespan=lifespan,
     )
 
@@ -142,8 +149,8 @@ def create_app() -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "X-Requested-With"],
     )
     RouterRegistry.register_all(app)
     return app

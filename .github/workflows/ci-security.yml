@@ -1,0 +1,65 @@
+name: CI Security & Test Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  backend-tests-and-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install backend dependencies and test tools
+        run: |
+          pip install --no-cache-dir -r api/requirements.txt pytest pip-audit
+
+      - name: Run FastAPI test suite
+        run: |
+          pytest api/tests -v --ignore=api/tests/load_test_10k.py
+
+      - name: Run Python dependency vulnerability audit
+        run: |
+          pip-audit -r api/requirements.txt
+
+  frontend-tests-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install frontend dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: Run frontend/security contract tests
+        working-directory: web
+        run: node --test tests/audit_remediation_phases.test.mjs
+
+      - name: Audit npm high/critical vulnerabilities
+        working-directory: web
+        run: npm audit --audit-level=high
+
+      - name: Build Next.js production bundle
+        working-directory: web
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-anon-key
+          PROXY_SHARED_SECRET: ci-placeholder-proxy-secret
+        run: npm run build

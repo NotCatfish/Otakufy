@@ -55,13 +55,44 @@ export function rateLimit(key, limit = 10, windowMs = 60_000) {
   return { allowed: true, remaining: limit - entry.count, resetAt: entry.resetAt };
 }
 
+export async function rateLimitDistributed(key, limit = 10, windowMs = 60_000) {
+  const redisUrl = (process.env.UPSTASH_REDIS_REST_URL || '').trim().replace(/\/$/, '');
+  const redisToken = (process.env.UPSTASH_REDIS_REST_TOKEN || '').trim();
+  if (redisUrl && redisToken) {
+    try {
+      const windowSec = Math.max(1, Math.ceil(windowMs / 1000));
+      const bucket = Math.floor(Date.now() / windowMs);
+      const redisKey = `web_rl:${key}:${bucket}`;
+      const res = await fetch(`${redisUrl}/pipeline`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${redisToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify([['INCR', redisKey], ['EXPIRE', redisKey, windowSec + 10]]),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const count = Number(data?.[0]?.result || 0);
+        return {
+          allowed: count <= limit,
+          remaining: Math.max(0, limit - count),
+          resetAt: (bucket + 1) * windowMs,
+        };
+      }
+    } catch {
+      // Fallback to local memory limiter if Redis is temporarily unreachable
+    }
+  }
+  return rateLimit(key, limit, windowMs);
+}
+
 /**
- * Get the best available IP from the request headers.
+ * Get the best available client IP from trusted Vercel/proxy headers.
  */
 export function getClientIp(request) {
   return (
     request.headers.get('x-vercel-forwarded-for') ||
-    request.headers.get('cf-connecting-ip') ||
     request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
     request.headers.get('x-real-ip') ||
     'unknown'

@@ -220,6 +220,26 @@ async def get_listening_audio(
     cache_file = CACHE_DIR / f"{question_id}.mp3"
 
     if cdn_base and not cache_file.exists():
+        sb_url = (settings.next_public_supabase_url or "").strip().rstrip("/")
+        srk = (settings.supabase_service_role_key or "").strip()
+        if "/storage/v1/object/public/listening-audio" in cdn_base and sb_url and srk:
+            from src.config.security import _get_http_client
+
+            client = _get_http_client()
+            sign_resp = await client.post(
+                f"{sb_url}/storage/v1/object/sign/listening-audio/{question_id}.mp3",
+                headers={"apikey": srk, "Authorization": f"Bearer {srk}"},
+                json={"expiresIn": 300},
+            )
+            if sign_resp.status_code == 200:
+                signed_path = (sign_resp.json() or {}).get("signedURL") or ""
+                if signed_path:
+                    signed_url = signed_path if signed_path.startswith("http") else f"{sb_url}/storage/v1{signed_path}"
+                    return RedirectResponse(
+                        url=signed_url,
+                        status_code=307,
+                        headers={"Cache-Control": "private, max-age=180"},
+                    )
         return RedirectResponse(url=f"{cdn_base}/{question_id}.mp3", status_code=307, headers=AUDIO_CACHE_HEADERS)
 
     if not cache_file.exists() or cache_file.stat().st_size == 0:
@@ -280,7 +300,9 @@ async def get_listening_announcement(
     elif kind == "mondai_intro":
         n = max(1, min(10, mondai_num or 1))
         qt = (qtype or "task_comprehension").lower()
-        template = MONDAI_ANNOUNCEMENTS.get(qt, "問題{n}。では、始めます。")
+        if qt not in MONDAI_ANNOUNCEMENTS:
+            raise HTTPException(status_code=400, detail="Invalid question type")
+        template = MONDAI_ANNOUNCEMENTS[qt]
         cache_key = f"mondai_{n}_{qt}"
         text = template.format(n=n)
     elif kind == "rei":
@@ -290,6 +312,8 @@ async def get_listening_announcement(
             raise HTTPException(status_code=404, detail="No rei example for this question type")
         cache_key = f"rei_{qt}"
         cache_file = ann_dir / f"{cache_key}.mp3"
+    if not cache_file.resolve().is_relative_to(ann_dir.resolve()):
+        raise HTTPException(status_code=400, detail="Invalid announcement path")
         if not cache_file.exists() or cache_file.stat().st_size == 0:
             tasks = [_synthesize_text(line, VOICE_MAP.get(spk, VOICE_MAP["Narrator"])) for spk, line in script]
             parts = await asyncio.gather(*tasks)
@@ -308,6 +332,8 @@ async def get_listening_announcement(
         raise HTTPException(status_code=400, detail="Invalid announcement kind")
 
     cache_file = ann_dir / f"{cache_key}.mp3"
+    if not cache_file.resolve().is_relative_to(ann_dir.resolve()):
+        raise HTTPException(status_code=400, detail="Invalid announcement path")
     if not cache_file.exists() or cache_file.stat().st_size == 0:
         audio_bytes = await _synthesize_text(text, VOICE_MAP["Narrator"])
         if not audio_bytes:
@@ -319,13 +345,26 @@ async def get_listening_announcement(
     return _audio_response(cache_file)
 
 
+async def _extract_response_audio_bytes(resp) -> bytes:
+    if isinstance(resp, RedirectResponse) or (not hasattr(resp, "path") and hasattr(resp, "headers")):
+        location = resp.headers.get("location")
+        if not location:
+            return b""
+        from src.config.security import _get_http_client
+
+        client = _get_http_client()
+        cdn_resp = await client.get(location)
+        return cdn_resp.content if cdn_resp.status_code == 200 else b""
+    return Path(resp.path).read_bytes()
+
+
 async def _get_clip_bytes_from_url(raw_url: str) -> bytes:
     parsed = urlparse(raw_url)
     path = parsed.path or ""
     if "/audio/" in path:
         qid = path.rsplit("/audio/", 1)[-1].strip("/")
         resp = await get_listening_audio(qid)
-        return Path(resp.path).read_bytes()
+        return await _extract_response_audio_bytes(resp)
     if path.endswith("/announcement"):
         qs = parse_qs(parsed.query)
         kind = (qs.get("kind") or [""])[0]
@@ -333,7 +372,7 @@ async def _get_clip_bytes_from_url(raw_url: str) -> bytes:
         mondai_num = int((qs.get("mondai_num") or [1])[0])
         num = int((qs.get("num") or [1])[0])
         resp = await get_listening_announcement(kind=kind, qtype=qtype, mondai_num=mondai_num, num=num)
-        return Path(resp.path).read_bytes()
+        return await _extract_response_audio_bytes(resp)
     raise HTTPException(status_code=400, detail=f"Unsupported batch URL: {raw_url}")
 
 

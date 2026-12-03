@@ -22,8 +22,12 @@ create policy "Users can insert their own profile." on profiles
 
 
 -- Create a trigger to automatically create a profile for every new user
-create function public.handle_new_user()
-returns trigger as $$
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
 declare
   random_disc text;
   handle text;
@@ -38,7 +42,7 @@ begin
   values (new.id, handle, random_disc, new.raw_user_meta_data->>'avatar_url');
   return new;
 end;
-$$ language plpgsql security definer;
+$$;
 
 create trigger on_auth_user_created
   after insert on auth.users

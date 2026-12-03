@@ -91,7 +91,7 @@ export const FuriganaText = ({ text, showFurigana, fallbackReading }) => {
 
   const safeHtml = useMemo(() => {
     if (!needsFurigana || typeof window === 'undefined') return text;
-    return DOMPurify.sanitize(html, { ADD_TAGS: ['ruby', 'rt', 'rp'] });
+    return DOMPurify.sanitize(html, { ALLOWED_TAGS: ['ruby', 'rt', 'rp'], ALLOWED_ATTR: [] });
   }, [html, needsFurigana, text]);
 
   if (!needsFurigana) return <>{text}</>;

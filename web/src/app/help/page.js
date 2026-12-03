@@ -107,10 +107,10 @@ export default function HelpPage() {
             </a>
 
             <div className="flex flex-col p-4 bg-[var(--surface)] border border-[var(--strong-border)] rounded-xl mt-2">
-                <span className="font-medium text-white text-[13px]">{t("Direct Support")}</span>
-                <span className="text-[12px] text-white/30 mt-1">{t("For critical account or billing issues:")}</span>
-                <a href="mailto:support@otakufy.dummy.com" className="text-white/50 mb-mono text-[12px] mt-2 hover:text-white transition-colors">
-                    support@otakufy.dummy.com
+                <span className="font-medium text-white text-[13px]">{t("Direct Support & Privacy Requests")}</span>
+                <span className="text-[12px] text-white/30 mt-1">{t("For account, security, or privacy inquiries:")}</span>
+                <a href="https://github.com/NotCatfish/Otakufy/issues" target="_blank" rel="noreferrer" className="text-white/50 mb-mono text-[12px] mt-2 hover:text-white transition-colors">
+                    github.com/NotCatfish/Otakufy/issues
                 </a>
             </div>
         </SmoothFade>

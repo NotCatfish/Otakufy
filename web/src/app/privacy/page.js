@@ -12,10 +12,10 @@ export default function PrivacyPage() {
 
   const sections = [
     {
-      title: lang === 'ja' ? '1. 適用範囲とデータ最小化の原則' : '1. Scope & Data Minimization',
+      title: lang === 'ja' ? '1. 管理者情報・適用範囲・法的根拠' : '1. Controller Identity, Scope & Lawful Basis',
       content: lang === 'ja'
-        ? '本プライバシーポリシーは、Otakufy（以下「本サービス」）における利用者情報の収集、保管、保護、および利用方法を定めるものです。本サービスはデータ最小化の原則に基づき、学習機能の提供に不可欠な情報（メールアドレス、任意の表示名・プロフィール設定、および獲得XP・連続学習日数・SRS復習間隔・バッチ進捗・クイズ履歴等の学習テレメトリ）のみを収集します。電話番号、クレジットカード番号、政府発行ID、住所等の機微な個人情報は一切収集いたしません。'
-        : 'This Privacy Policy governs how Otakufy ("the Platform") collects, stores, safeguards, and processes your information. Under strict data-minimization principles, we collect only the minimum data necessary to operate your account and synchronize your study progress: your email address, optional display name/avatar, and learning telemetry (XP, streaks, SRS review intervals, active practice batches, and mock exam results). We never collect phone numbers, payment cards, government IDs, or physical addresses.',
+        ? '本サービス（Otakufy）のデータ管理者は、Otakufyプロジェクト運営者（連絡先: https://github.com/NotCatfish/Otakufy/issues および公式Discord）です。本サービスはGDPR第6条に基づき、(a) アカウント認証および学習進捗同期のための契約の履行、(b) 利用者の明示的同意（利用規約・ポリシーへの同意チェックボックス）、および (c) 不正アクセスやスクレイピング防止のための正当な利益に基づいて最小限のデータ（メールアドレス、任意の表示名・アバター、学習テレメトリ）のみを処理します。'
+        : 'The Data Controller for Otakufy is the Otakufy Project Maintainer (contact via https://github.com/NotCatfish/Otakufy/issues or our official Discord). Under GDPR Art. 6, we process only the minimum data necessary—email address, optional display name/avatar, and learning telemetry—under: (a) performance of a contract (operating your account and study sync), (b) your explicit consent (clickwrap agreement), and (c) legitimate interests (rate limiting, anti-scraping, and service security).',
     },
     {
       title: lang === 'ja' ? '2. メールアドレス・認証情報・パスワードの暗号化保護' : '2. Safeguarding Email, Passwords & Authentication Data',
@@ -36,16 +36,16 @@ export default function PrivacyPage() {
         : 'Your email address and study data are processed solely to: (a) authenticate your account and deliver security/password-recovery emails; (b) synchronize your SRS intervals, practice batches, and mock exam history across devices; (c) display optional opt-in leaderboard rankings; and (d) enforce rate limits and abuse prevention. We never sell, rent, trade, or monetize your personal data to advertisers or data brokers.',
     },
     {
-      title: lang === 'ja' ? '5. 第三者インフラプロバイダーと残存リスクの開示' : '5. Third-Party Sub-Processors & Residual Risk Disclosure',
+      title: lang === 'ja' ? '5. 復処理者（サブプロセッサ）および越境移転の開示' : '5. Sub-Processors & International Transfers',
       content: lang === 'ja'
-        ? '本サービスは、マネージドデータベースおよび認証基盤としてSupabase、グローバルエッジ配信・サーバーレス実行基盤としてVercel（および任意のGoogle OAuth連携）を利用しています。インターネット上のデータ送信やクラウド保管において100%の安全性を保証するシステムは存在しないため、各プロバイダーや通信経路における不可抗力・ゼロデイ脆弱性・利用者のパスワード使い回し等に起因する残存リスクについては、利用規約に定める免責および責任制限条項が適用されます。'
-        : 'Otakufy relies on enterprise cloud sub-processors—specifically Supabase (database, authentication, and private object storage) and Vercel (application hosting and edge delivery), plus Google OAuth if you choose social sign-in. While we implement industry-standard safeguards, no internet transmission or cloud storage system can be guaranteed 100% impervious to zero-day exploits, upstream provider outages, or credential-stuffing attacks from third-party password reuse. Your use of the Platform is subject to the risk allocation and limitation of liability provisions in our Terms of Service.',
+        ? '本サービスは、(1) Supabase（データベース・認証・ストレージ）、(2) Vercel（ホスティング、Vercel Analytics、Speed Insights）、(3) Google OAuth（任意のソーシャルログイン）、(4) Sentry（エラー監視・パフォーマンス診断、明示的同意なきセッションリプレイは無効化）、(5) Brevo SMTP（認証メール配信）、および (6) Microsoft Edge TTS（音声合成）を利用しています。各事業者のデータは標準契約条項（SCC）等の適切な保護措置のもとで処理されます。'
+        : 'Otakufy relies on the following sub-processors: (1) Supabase (PostgreSQL database, authentication, and object storage), (2) Vercel (application hosting, Vercel Analytics, and Vercel Speed Insights), (3) Google OAuth (optional social sign-in), (4) Sentry (error diagnostics with Session Replay disabled by default), (5) Brevo SMTP (transactional authentication emails), and (6) Microsoft Edge TTS (audio synthesis). Cross-border transfers rely on applicable safeguards such as Standard Contractual Clauses (SCCs).',
     },
     {
-      title: lang === 'ja' ? '6. クッキー・ローカルストレージ・アカウント削除権' : '6. Local Storage, Retention & Account Deletion',
+      title: lang === 'ja' ? '6. ブラウザ保存領域・保持期間・利用者の権利（GDPR）' : '6. Browser Storage, Retention & Your GDPR Rights',
       content: lang === 'ja'
-        ? '本サービスは行動追跡型広告クッキーを使用しません。ブラウザのlocalStorageは、UIテーマ・音量設定およびセッション維持のためにのみ使用されます。利用者はプロフィール設定または削除申請により、いつでもアカウントおよび関連する学習データの削除を求める権利を有します。'
-        : 'We do not use third-party advertising or cross-site tracking cookies. Browser localStorage is used strictly for UI preferences (theme, audio volume) and session state. We retain your account data only as long as your account remains active, and you may request or initiate account and study-data deletion at any time through your profile settings.',
+        ? '本サービスは広告トラッキングクッキーを使用しません。ブラウザのlocalStorage（テーマ、学習設定、進捗キャッシュ、同意記録）、sessionStorage（リーダーボード・フレンドの一時キャッシュ）、およびIndexedDB（localforageによる問題デッキキャッシュ）を使用します。アカウントデータは退会まで保持され、プロフィール設定からいつでもデータエクスポート（JSON）およびアカウントの完全削除を実行できます。また、アクセス権、訂正権、処理制限・異議申立権、および監督機関への不服申立権を有します。'
+        : 'We do not use advertising or cross-site tracking cookies. Browser storage is used for functional state: localStorage (theme, user preferences, study saves, and consent state), sessionStorage (temporary leaderboard and friends cache), and IndexedDB via localforage (offline question deck caching). Account data is retained while your account is active. Under GDPR Art. 15–20, you have the right to access, rectify, export (JSON download in Profile Settings), erase (Delete Account in Profile Settings), restrict or object to processing, and lodge a complaint with a supervisory authority.',
     },
   ];
 

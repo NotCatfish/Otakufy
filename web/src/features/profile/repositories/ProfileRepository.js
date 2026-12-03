@@ -31,6 +31,20 @@ class ProfileRepository extends BaseRepository {
       .getPublicUrl(filePath);
     return data.publicUrl;
   }
+
+  /**
+   * Remove an avatar file from the 'avatars' bucket using its public URL or storage path.
+   * @param {string | null} avatarUrlOrPath
+   * @returns {Promise<{data: any, error: any}>}
+   */
+  async removeAvatarFile(avatarUrlOrPath) {
+    if (!avatarUrlOrPath) return { data: null, error: null };
+    const marker = '/storage/v1/object/public/avatars/';
+    const idx = avatarUrlOrPath.indexOf(marker);
+    const storagePath = idx !== -1 ? avatarUrlOrPath.slice(idx + marker.length).split('?')[0] : avatarUrlOrPath;
+    if (!storagePath) return { data: null, error: null };
+    return this.client.storage.from('avatars').remove([storagePath]);
+  }
 }
 
 export default new ProfileRepository();

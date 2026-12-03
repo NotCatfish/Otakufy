@@ -3,9 +3,5 @@
   "private": true,
   "workspaces": [
     "web"
-  ],
-  "dependencies": {
-    "dotenv": "^17.4.2",
-    "pg": "^8.22.0"
-  }
+  ]
 }

@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import { Noto_Serif_JP, Noto_Sans_JP, Geist_Mono } from "next/font/google";
 
 import "./globals.css";
@@ -70,8 +71,6 @@ export const metadata = {
 export const viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
 };
 
 import { TransitionProvider } from "@/context/TransitionContext";
@@ -79,11 +78,13 @@ import { TransitionProvider } from "@/context/TransitionContext";
 import EmailVerificationCloser from "@/components/EmailVerificationCloser";
 import Footer from "@/components/Footer";
 
-export default function RootLayout({ children }) {
+export default async function RootLayout({ children }) {
+  const nonce = (await headers()).get('x-nonce') || undefined;
   return (
     <html lang="en" className={`${notoSerif.variable} ${notoSans.variable} ${geistMono.variable} font-serif h-full antialiased`} suppressHydrationWarning>
       <head>
         <script
+          nonce={nonce}
           dangerouslySetInnerHTML={{
             __html: `
               (function() {
@@ -108,16 +109,18 @@ export default function RootLayout({ children }) {
                     root.classList.add('dark');
                   }
 
-                  var userId = 'guest';
-                  for (var i = 0; i < localStorage.length; i++) {
-                    var k = localStorage.key(i);
-                    if (k && k.indexOf('sb-') === 0 && k.indexOf('-auth-token') > 0) {
-                      try {
-                        var session = JSON.parse(localStorage.getItem(k));
-                        if (session && session.user && session.user.id) {
-                          userId = session.user.id;
-                        }
-                      } catch(e) {}
+                  var userId = localStorage.getItem('otakufy_active_uid') || 'guest';
+                  if (userId === 'guest') {
+                    for (var i = 0; i < localStorage.length; i++) {
+                      var k = localStorage.key(i);
+                      if (k && k.indexOf('sb-') === 0 && k.indexOf('-auth-token') > 0) {
+                        try {
+                          var session = JSON.parse(localStorage.getItem(k));
+                          if (session && session.user && session.user.id) {
+                            userId = session.user.id;
+                          }
+                        } catch(e) {}
+                      }
                     }
                   }
                   var animKey = 'otakufy_disable_ui_anim_' + userId;

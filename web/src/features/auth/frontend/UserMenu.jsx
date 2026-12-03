@@ -42,6 +42,27 @@ export default function UserMenu() {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       const currentUser = session?.user ?? null;
       setUser(currentUser);
+      if (typeof window !== 'undefined') {
+        try {
+          if (currentUser?.id) {
+            localStorage.setItem('otakufy_active_uid', currentUser.id);
+            const pendingConsentRaw = localStorage.getItem('otakufy_terms_accepted');
+            if (pendingConsentRaw && !currentUser.user_metadata?.terms_accepted_at) {
+              const parsed = JSON.parse(pendingConsentRaw);
+              supabase.auth.updateUser({
+                data: {
+                  terms_accepted_at: parsed?.acceptedAt || new Date().toISOString(),
+                  terms_version: parsed?.version || '2026-12',
+                },
+              }).then(({ error }) => {
+                if (!error) localStorage.removeItem('otakufy_terms_accepted');
+              });
+            }
+          } else {
+            localStorage.removeItem('otakufy_active_uid');
+          }
+        } catch {}
+      }
       if (currentUser?.id) {
         fetchProfileData(currentUser.id);
       } else {
@@ -87,28 +108,30 @@ export default function UserMenu() {
   }, [dropdownOpen]);
 
   const handleLogout = async () => {
-    if (typeof window !== 'undefined') {
-      const keysToRemove = [];
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (key && key.startsWith('sb-')) {
-          keysToRemove.push(key);
-        }
-      }
-      keysToRemove.forEach(k => localStorage.removeItem(k));
-      
-      // Force clear all cookies to prevent stuck Supabase SSR sessions
-      document.cookie.split(";").forEach(function(c) {
-        document.cookie = c.replace(/^ +/, "").replace(/=.*/, "=;expires=" + new Date().toUTCString() + ";path=/");
-      });
-    }
-    
     try {
       await supabase.auth.signOut();
     } catch (err) {
       console.warn("Supabase signOut error (likely network or expired session), clearing locally anyway:", err);
+    } finally {
+      if (typeof window !== 'undefined') {
+        const keysToRemove = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i);
+          if (key && (key.startsWith('sb-') || key.startsWith('otakufy_'))) {
+            keysToRemove.push(key);
+          }
+        }
+        keysToRemove.forEach((k) => localStorage.removeItem(k));
+        try {
+          sessionStorage.clear();
+        } catch {}
+
+        document.cookie.split(";").forEach(function(c) {
+          document.cookie = c.replace(/^ +/, "").replace(/=.*/, "=;expires=" + new Date().toUTCString() + ";path=/");
+        });
+      }
     }
-    
+
     window.location.href = '/login';
   };
 

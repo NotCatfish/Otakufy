@@ -68,7 +68,7 @@ class SupabaseBatchStore:
                 status_code=503,
                 detail="Active batch tables are not migrated yet on Supabase.",
             )
-        raise HTTPException(status_code=502, detail=f"Supabase batch store error ({resp.status_code}): {detail}")
+        raise HTTPException(status_code=502, detail="Upstream batch store error.")
 
     async def get_batch(self, user_id: str, mode_key: str) -> Optional[dict]:
         url = f"{self.base_url}/rest/v1/user_active_batches"

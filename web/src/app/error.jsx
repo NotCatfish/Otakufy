@@ -2,13 +2,14 @@
 
 import { useEffect } from 'react';
 import Link from 'next/link';
+import * as Sentry from '@sentry/nextjs';
 import PageContainer from '../components/PageContainer';
 import { useLanguage } from '@/context/LanguageContext';
 
 export default function ErrorBoundary({ error, reset }) {
   const { t } = useLanguage();
   useEffect(() => {
-    // Log the error to console or error reporting service
+    Sentry.captureException(error);
     console.error("Otakufy Route Error:", error);
   }, [error]);
 
@@ -32,8 +33,8 @@ export default function ErrorBoundary({ error, reset }) {
         {t("An unexpected disturbance disrupted your study session. Don't worry, your Satori points and streak data are safe.")}
       </p>
 
-      {/* Error Details (Only visible if dev or message present) */}
-      {error?.message && (
+      {/* Error Details (Only visible in development) */}
+      {process.env.NODE_ENV === 'development' && error?.message && (
         <div className="w-full max-w-md p-4 mb-8 bg-[var(--error-surface)] border border-[var(--strong-border)] rounded-xl text-left font-mono text-xs text-[var(--muted-text)] overflow-x-auto">
           <span className="text-red-400 font-semibold block mb-1">{t("Error Details:")}</span>
           {error.message}

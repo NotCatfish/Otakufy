@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { rateLimit, getClientIp } from '@/lib/rateLimit';
+import { rateLimit, rateLimitDistributed, getClientIp } from '@/lib/rateLimit';
 
 export class BaseApiRoute {
     constructor({ 
@@ -37,11 +37,11 @@ export class BaseApiRoute {
         return null;
     }
 
-    applyRateLimit(req) {
+    async applyRateLimit(req) {
         if (this.rateLimitMax <= 0) return null; // 0 means no limit
 
         const ip = getClientIp(req);
-        const { allowed } = rateLimit(`${this.actionName}:${ip}`, this.rateLimitMax, this.rateLimitWindow);
+        const { allowed } = await rateLimitDistributed(`${this.actionName}:${ip}`, this.rateLimitMax, this.rateLimitWindow);
         if (!allowed) {
             return NextResponse.json(
                 { success: false, error: 'Too many requests. Please wait a moment.' },
@@ -105,7 +105,7 @@ export class BaseApiRoute {
             const csrfError = this.verifyCsrf(req);
             if (csrfError) return csrfError;
 
-            const rateLimitError = this.applyRateLimit(req);
+            const rateLimitError = await this.applyRateLimit(req);
             if (rateLimitError) return rateLimitError;
 
             const ctx = {
@@ -133,7 +133,7 @@ export class BaseApiRoute {
             return await this.execute(req, ctx);
         } catch (error) {
             console.error(`Error in ${this.actionName} route:`, error);
-            return NextResponse.json({ success: false, error: error.message || 'Internal server error' }, { status: 500 });
+            return NextResponse.json({ success: false, error: 'Internal server error' }, { status: 500 });
         }
     }
 }

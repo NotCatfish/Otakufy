@@ -23,6 +23,10 @@ export default function ProfileSettings() {
   const [showEmailChangeForm, setShowEmailChangeForm] = useState(false);
   const [emailStatusMessage, setEmailStatusMessage] = useState('');
   const [isResetMode, setIsResetMode] = useState(false);
+  const [exportingData, setExportingData] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [gdprMessage, setGdprMessage] = useState('');
 
   useEffect(() => {
     const fetchProfile = async () => {
@@ -80,7 +84,7 @@ export default function ProfileSettings() {
             const { data: { session: updatedSession } } = await supabase.auth.refreshSession();
             if (updatedSession) setSession(updatedSession);
             setEmailStatusMessage(
-              `Success! Google account linked and primary email updated to ${googleEmail} directly in database.`
+              data.message || `Google account linked (${googleEmail}). Check your email to confirm any email change.`
             );
             setShowEmailChangeForm(true);
           } catch (err) {
@@ -156,19 +160,20 @@ export default function ProfileSettings() {
         throw new Error('Security check: File size exceeds 2MB limit. Please compress your image.');
       }
 
-      const allowedMimeTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+      const allowedMimeTypes = ['image/jpeg', 'image/png', 'image/webp'];
       if (!allowedMimeTypes.includes(file.type)) {
         throw new Error(
-          'Security check: Invalid image format. Only safe raster images (JPG, PNG, WEBP, GIF) are allowed. SVG and scripts are blocked.'
+          'Security check: Invalid image format. Only safe raster images (JPG, PNG, WEBP) are allowed. SVG and scripts are blocked.'
         );
       }
 
       const fileExt = file.name.split('.').pop().toLowerCase();
-      if (!['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(fileExt)) {
+      if (!['jpg', 'jpeg', 'png', 'webp'].includes(fileExt)) {
         throw new Error('Security check: File extension not permitted.');
       }
 
-      const filePath = `${session.user.id}-${Date.now()}.${fileExt}`;
+      const filePath = `${session.user.id}/${Date.now()}.${fileExt}`;
+      const previousAvatarUrl = profile?.avatar_url;
       const { error: uploadError } = await ProfileRepository.uploadAvatar(filePath, file);
       if (uploadError) throw uploadError;
 
@@ -179,6 +184,9 @@ export default function ProfileSettings() {
       if (updateError) throw updateError;
 
       await supabase.auth.updateUser({ data: { avatar_url: publicUrl } });
+      if (previousAvatarUrl && previousAvatarUrl !== publicUrl) {
+        await ProfileRepository.removeAvatarFile(previousAvatarUrl).catch(() => {});
+      }
       if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('profile_updated'));
       setProfile({ ...profile, avatar_url: publicUrl });
       setMessage('Avatar synchronized.');
@@ -195,8 +203,12 @@ export default function ProfileSettings() {
     try {
       setUploading(true);
       setMessage('');
+      const oldAvatarUrl = profile?.avatar_url;
       const { error } = await ProfileRepository.update(session?.user?.id, { avatar_url: null });
       if (error) throw error;
+      if (oldAvatarUrl) {
+        await ProfileRepository.removeAvatarFile(oldAvatarUrl).catch(() => {});
+      }
       await supabase.auth.updateUser({ data: { avatar_url: null } });
       if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('profile_updated'));
       setProfile({ ...profile, avatar_url: null });
@@ -380,6 +392,94 @@ export default function ProfileSettings() {
       />
 
       <PrivacyVisibilityCard privacySetting={privacySetting} onChangePrivacy={handlePrivacyChange} t={t} />
+
+      <div className="bg-[var(--surface)] border border-[var(--strong-border)] rounded-2xl p-6 sm:p-8 shadow-xl space-y-5">
+        <div>
+          <h2 className="text-lg font-semibold text-white">{t('Privacy & Data Rights (GDPR)')}</h2>
+          <p className="text-[13px] text-white/50 mt-1">
+            {t('Download a portable JSON copy of your profile and study telemetry, or permanently delete your account.')}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            disabled={exportingData}
+            onClick={async () => {
+              try {
+                setExportingData(true);
+                setGdprMessage('');
+                const res = await fetch('/api/account/export', {
+                  headers: { Authorization: `Bearer ${session.access_token}` },
+                });
+                if (!res.ok) throw new Error('Export failed');
+                const blob = await res.blob();
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'otakufy-data-export.json';
+                a.click();
+                URL.revokeObjectURL(url);
+                setGdprMessage('Data export downloaded.');
+              } catch {
+                setGdprMessage('Could not export data right now.');
+              } finally {
+                setExportingData(false);
+              }
+            }}
+            className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-[var(--strong-border)] text-xs font-semibold uppercase tracking-wider text-white transition-colors disabled:opacity-50"
+          >
+            {exportingData ? t('Exporting...') : t('Export My Data (JSON)')}
+          </button>
+        </div>
+
+        <div className="pt-4 border-t border-[var(--strong-border)] space-y-3">
+          <p className="text-xs text-red-300/90">
+            {t('Permanent Account Deletion: Type DELETE below to permanently erase your account, avatars, and study data.')}
+          </p>
+          <div className="flex flex-col sm:flex-row gap-3">
+            <input
+              type="text"
+              value={deleteConfirmText}
+              onChange={(e) => setDeleteConfirmText(e.target.value)}
+              placeholder="Type DELETE to confirm"
+              className="flex-1 bg-[var(--input-bg)] border border-[var(--strong-border)] rounded-xl px-4 py-2 text-sm text-white focus:outline-none"
+            />
+            <button
+              type="button"
+              disabled={deletingAccount || deleteConfirmText !== 'DELETE'}
+              onClick={async () => {
+                try {
+                  setDeletingAccount(true);
+                  setGdprMessage('');
+                  const res = await fetch('/api/account/delete', {
+                    method: 'POST',
+                    headers: {
+                      'Content-Type': 'application/json',
+                      'X-Requested-With': 'XMLHttpRequest',
+                      Authorization: `Bearer ${session.access_token}`,
+                    },
+                  });
+                  const data = await res.json();
+                  if (!res.ok || !data.success) throw new Error(data.error || 'Deletion failed');
+                  await supabase.auth.signOut().catch(() => {});
+                  localStorage.clear();
+                  sessionStorage.clear();
+                  window.location.href = '/login';
+                } catch (err) {
+                  setGdprMessage(err.message || 'Could not delete account right now.');
+                } finally {
+                  setDeletingAccount(false);
+                }
+              }}
+              className="px-4 py-2 rounded-xl bg-red-500/20 hover:bg-red-500/30 border border-red-500/40 text-xs font-semibold uppercase tracking-wider text-red-200 transition-colors disabled:opacity-40"
+            >
+              {deletingAccount ? t('Deleting...') : t('Delete Account')}
+            </button>
+          </div>
+          {gdprMessage && <p className="text-xs text-white/70">{gdprMessage}</p>}
+        </div>
+      </div>
     </div>
   );
 }

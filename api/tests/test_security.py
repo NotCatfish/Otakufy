@@ -1,91 +1,71 @@
-import pytest
-from fastapi.testclient import TestClient
-import time
-import sys
+import base64
+import json
 import os
+import sys
 
-# Add src to path for imports
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+import pytest
+
+# Add api root to path for imports
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+from src.config.security import RateLimiter, verify_csrf_token, _precheck_jwt_structure
 from src.main import app
 
 client = TestClient(app)
 
-@pytest.fixture(autouse=True)
-def reset_rate_limiters():
-    """Ensure clean test isolation across rate-limited endpoints via OOP RateLimiter.clear()"""
-    from src.config.security import submission_rate_limiter, upload_rate_limiter
-    submission_rate_limiter.clear()
-    upload_rate_limiter.clear()
-    yield
 
-def test_sql_injection_attempt_in_submission():
-    """Test that the submission endpoint rejects SQL injection payloads due to strict regex allow-listing."""
-    payload = {
-        "username": "admin' OR 1=1--",
-        "score": 500,
-        "session_token": "a1b2c3d4-e5f6-7g8h-9i0j-k1l2m3n4o5p6"
-    }
-    response = client.post("/api/v1/submission/score", json=payload, headers={"x-csrf-token": "expected_secure_csrf_token"})
-    assert response.status_code == 422
-    assert "String should match pattern" in response.text
+def _unsigned_token(alg: str = "none") -> str:
+    hdr = base64.urlsafe_b64encode(json.dumps({"alg": alg, "typ": "JWT"}).encode()).decode().rstrip("=")
+    pld = base64.urlsafe_b64encode(json.dumps({"sub": "11111111-1111-4111-8111-111111111111", "exp": 4102444800}).encode()).decode().rstrip("=")
+    return f"{hdr}.{pld}.sig"
 
-def test_xss_attempt_in_submission():
-    """Test that the submission endpoint rejects XSS payloads due to strict regex allow-listing."""
-    payload = {
-        "username": "<script>alert(1)</script>",
-        "score": 500,
-        "session_token": "a1b2c3d4-e5f6-7g8h-9i0j-k1l2m3n4o5p6"
-    }
-    response = client.post("/api/v1/submission/score", json=payload, headers={"x-csrf-token": "expected_secure_csrf_token"})
-    assert response.status_code == 422
 
-def test_missing_csrf_token():
-    """Test that state-changing endpoints reject requests without a valid CSRF token."""
-    payload = {
-        "username": "valid_user",
-        "score": 500,
-        "session_token": "a1b2c3d4e5f67890a1b2c3d4e5f67890"
-    }
-    # No header provided
-    response = client.post("/api/v1/submission/score", json=payload)
-    assert response.status_code == 422 # Pydantic Header requires it
-    
-    from src.config.security import submission_rate_limiter
-    submission_rate_limiter.clear()
+def test_retired_legacy_endpoints_return_404():
+    """Retired legacy endpoints (/api/v1/submission/score, /api/v1/upload/avatar) must return 404."""
+    r1 = client.post("/api/v1/submission/score", json={"username": "user1", "score": 100, "session_token": "a" * 32})
+    assert r1.status_code == 404
 
-    # Invalid header provided
-    response = client.post("/api/v1/submission/score", json=payload, headers={"x-csrf-token": "hacker_token"})
-    assert response.status_code == 403
-    assert response.json()["detail"] == "Invalid or missing Anti-CSRF token"
+    r2 = client.post(
+        "/api/v1/upload/avatar",
+        files={"file": ("avatar.jpg", b"\xFF\xD8\xFF\xE0", "image/jpeg")},
+    )
+    assert r2.status_code == 404
 
-def test_secure_file_upload_spoofed_extension():
-    """Test that a file with a .jpg extension but missing the magic number is rejected."""
-    # Create a dummy file that is NOT a real JPEG (e.g. attempting to upload a PHP shell)
-    files = {"file": ("malicious.php.jpg", b"<?php echo 'hacked'; ?>", "image/jpeg")}
-    response = client.post("/api/v1/upload/avatar", files=files)
-    assert response.status_code == 415
-    assert "Invalid file signature" in response.text
 
-def test_secure_file_upload_valid_magic_number():
-    """Test that a valid JPEG file is accepted and renamed to UUID."""
-    # Wait to bypass rate limiting from previous test if any
-    time.sleep(10)
-    
-    # Valid JPEG magic number
-    valid_jpeg_content = b"\xFF\xD8\xFF\xE0\x00\x10JFIF\x00\x01\x01\x01\x00H\x00H\x00\x00"
-    files = {"file": ("avatar.jpg", valid_jpeg_content, "image/jpeg")}
-    response = client.post("/api/v1/upload/avatar", files=files)
-    assert response.status_code == 200
-    assert "file_id" in response.json()
-    assert response.json()["file_id"].endswith(".jpg")
+def test_verify_csrf_token_requires_custom_or_auth_header():
+    """verify_csrf_token rejects requests missing X-Requested-With, X-Client-Info, and Authorization."""
+    with pytest.raises(HTTPException) as exc:
+        verify_csrf_token(request=None, x_requested_with=None, x_client_info=None, authorization=None)
+    assert exc.value.status_code == 403
+    assert verify_csrf_token(request=None, x_requested_with="XMLHttpRequest", x_client_info=None, authorization=None) is True
 
-def test_rate_limiting():
-    """Test that the endpoints strictly rate-limit aggressive requests."""
-    # First request
-    files = {"file": ("avatar2.jpg", b"\xFF\xD8\xFF", "image/jpeg")}
-    res1 = client.post("/api/v1/upload/avatar", files=files)
-    
-    # Second request immediately (should fail due to 10s rate limit)
-    res2 = client.post("/api/v1/upload/avatar", files=files)
-    assert res2.status_code == 429
-    assert "Too many requests" in res2.text
+
+def test_jwt_precheck_rejects_unsigned_and_malformed_tokens():
+    """_precheck_jwt_structure rejects alg=none and malformed tokens."""
+    with pytest.raises(HTTPException) as exc_none:
+        _precheck_jwt_structure(f"Bearer {_unsigned_token('none')}")
+    assert exc_none.value.status_code == 401
+
+    with pytest.raises(HTTPException) as exc_bad:
+        _precheck_jwt_structure("Bearer not.a.valid.jwt.token")
+    assert exc_bad.value.status_code == 401
+
+
+def test_rate_limiter_enforces_window():
+    """RateLimiter rejects rapid repeat requests from the same IP and resets cleanly."""
+    limiter = RateLimiter(seconds=10, detail="Too many requests. Please wait.")
+
+    class FakeClient:
+        host = "203.0.113.10"
+
+    class FakeRequest:
+        headers = {}
+        client = FakeClient()
+
+    limiter(FakeRequest())
+    with pytest.raises(HTTPException) as exc:
+        limiter(FakeRequest())
+    assert exc.value.status_code == 429
+    limiter.clear()
+    limiter(FakeRequest())

@@ -51,6 +51,9 @@ class FuriganaRoute extends BaseApiRoute {
         
         if (texts) {
             // Batch processing
+            if (texts.length > 100) {
+                return NextResponse.json({ error: 'Too many batch items (max 100).' }, { status: 400 });
+            }
             const totalLength = texts.reduce((acc, val) => acc + (val ? val.length : 0), 0);
             if (totalLength > 10000) {
                 return NextResponse.json({ error: 'Batch text too long (max 10000 characters).' }, { status: 400 });
@@ -96,8 +99,9 @@ class FuriganaRoute extends BaseApiRoute {
                 }
             }));
             
-            if (newEntries.length > 0) {
-                supabase.from('furigana_cache').upsert(newEntries, { onConflict: 'text' })
+            if (newEntries.length > 0 && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+                const adminClient = this.getSupabaseAdmin();
+                adminClient.from('furigana_cache').upsert(newEntries, { onConflict: 'text' })
                     .then(({ error }) => { if (error) console.error("DB Cache save error:", error); });
             }
             
@@ -128,8 +132,11 @@ class FuriganaRoute extends BaseApiRoute {
             const k = await initKuroshiro();
             const result = await k.convert(text, { mode: 'furigana', to: 'hiragana' });
             
-            supabase.from('furigana_cache').upsert([{ text, html: result }], { onConflict: 'text' })
-                .then(({ error }) => { if (error) console.error("DB Cache save error:", error); });
+            if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
+                const adminClient = this.getSupabaseAdmin();
+                adminClient.from('furigana_cache').upsert([{ text, html: result }], { onConflict: 'text' })
+                    .then(({ error }) => { if (error) console.error("DB Cache save error:", error); });
+            }
                 
             return NextResponse.json({ result });
         }

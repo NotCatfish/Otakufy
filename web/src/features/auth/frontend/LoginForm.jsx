@@ -50,17 +50,15 @@ export default function LoginForm() {
         const { data, error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) {
           console.warn("Auth Terminal Log [Login Error]:", error);
-          const msg = error.message?.toLowerCase() || '';
-          if (msg.includes('confirm') || msg.includes('verified')) {
-            setErrorMsg("Your email address is not verified yet. Please check your inbox or spam folder to confirm before logging in.");
-          } else {
-            setErrorMsg("Invalid email or password. Please double-check your credentials.");
-          }
+          setErrorMsg("Invalid email or password. Please double-check your credentials.");
           return;
         }
         setMessage("Login successful! Redirecting to your dashboard...");
         setTimeout(() => {
-          window.location.href = '/';
+          const params = new URLSearchParams(window.location.search);
+          const nextPath = params.get('redirect');
+          const safeRedirect = nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : '/';
+          window.location.href = safeRedirect;
         }, 1000);
       } else {
         if (!acceptedTerms) {

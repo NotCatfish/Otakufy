@@ -19,6 +19,31 @@ function buildCleanForwardHeaders(request) {
   return headers;
 }
 
+const ALLOWED_SERVICE_ROUTES = {
+  practice: ['meta', 'demo', 'session', 'advance', 'switch'],
+  listening: ['count', 'questions', 'announcement', 'batch-pack', /^audio\/[A-Za-z0-9_-]+$/],
+  'mock-exam': ['generate', 'submit-part', 'review-details'],
+};
+
+function isSafeAllowedSubPath(servicePrefix, rawSubPath) {
+  let decoded;
+  try {
+    decoded = decodeURIComponent(rawSubPath);
+  } catch {
+    return false;
+  }
+  if (!decoded || decoded.includes('\\') || decoded.includes('\0') || /%2e|%2f|%5c/i.test(rawSubPath)) {
+    return false;
+  }
+  const segments = decoded.split('/');
+  if (segments.some((s) => !s || s === '.' || s === '..')) {
+    return false;
+  }
+  const rules = ALLOWED_SERVICE_ROUTES[servicePrefix];
+  if (!rules) return false;
+  return rules.some((rule) => (typeof rule === 'string' ? decoded === rule : rule.test(decoded)));
+}
+
 export async function forwardToFastApi(request, { params }, servicePrefix, fallbackErrorMessage) {
   if (!PROXY_SECRET) {
     return new Response(JSON.stringify({ detail: 'Proxy secret not configured' }), {
@@ -28,6 +53,12 @@ export async function forwardToFastApi(request, { params }, servicePrefix, fallb
   }
   const { path } = await params;
   const subPath = Array.isArray(path) ? path.join('/') : path || '';
+  if (!isSafeAllowedSubPath(servicePrefix, subPath)) {
+    return new Response(JSON.stringify({ detail: 'Invalid API route path' }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' },
+    });
+  }
   const url = new URL(request.url);
   const targetUrl = `${API_BASE}/api/v1/${servicePrefix}/${subPath}${url.search}`;
 

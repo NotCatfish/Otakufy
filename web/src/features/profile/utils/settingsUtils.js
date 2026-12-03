@@ -13,10 +13,12 @@ export const SETTINGS_KEYS = {
   SKIP_ENGLISH_MEANING: 'otakufy_skip_english_meaning',
 };
 
-// Internal helper to get current Supabase user ID synchronously from localStorage
+// Internal helper to get current Supabase user ID synchronously (cookies SSR + localStorage fallback)
 const getUserId = () => {
   if (typeof window === 'undefined') return 'guest';
   try {
+    const activeUid = localStorage.getItem('otakufy_active_uid');
+    if (activeUid) return activeUid;
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       if (k && k.startsWith('sb-') && k.endsWith('-auth-token')) {
@@ -30,6 +32,19 @@ const getUserId = () => {
     // Ignore parse errors
   }
   return 'guest';
+};
+
+export const syncSettingsUserId = (userId) => {
+  if (typeof window === 'undefined') return;
+  try {
+    if (userId) {
+      localStorage.setItem('otakufy_active_uid', userId);
+    } else {
+      localStorage.removeItem('otakufy_active_uid');
+    }
+  } catch (e) {
+    // Ignore storage errors
+  }
 };
 
 const getScopedKey = (key) => `${key}_${getUserId()}`;

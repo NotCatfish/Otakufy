@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import hashlib
+import hmac
 import json
 import time
 import uuid
@@ -24,7 +25,13 @@ class RateLimiter:
         self.db: dict[str, float] = {}
 
     def __call__(self, request: Request):
-        client_ip = request.client.host if request.client else "unknown"
+        proxy_secret = request.headers.get("x-proxy-secret") or ""
+        trusted_proxy = bool(proxy_secret) and hmac.compare_digest(proxy_secret, settings.proxy_shared_secret)
+        if trusted_proxy:
+            fwd = request.headers.get("x-forwarded-for") or request.headers.get("x-real-ip") or ""
+            client_ip = fwd.split(",")[0].trim() if hasattr(str, "trim") else (fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "unknown"))
+        else:
+            client_ip = request.client.host if request.client else "unknown"
         now = time.time()
 
         if len(self.db) > 1000:
@@ -58,25 +65,6 @@ def verify_csrf_token(
             detail="Forbidden: Missing custom client headers required for Anti-CSRF protection.",
         )
     return True
-
-
-def extract_unverified_jwt_token(authorization: str = Header(...)) -> str:
-    """Structural Bearer JWT extractor (legacy route compatibility)."""
-    if not authorization.startswith("Bearer "):
-        raise HTTPException(status_code=401, detail="Invalid authorization header format. Expected Bearer token.")
-    token = authorization.split("Bearer ", 1)[-1].strip()
-    if len(token.split(".")) != 3:
-        raise HTTPException(status_code=401, detail="Malformed JWT token structure.")
-    return token
-
-
-def get_secure_deps(rate_limiter: RateLimiter) -> list:
-    """Standard array of security dependencies for legacy routers."""
-    return [
-        Depends(verify_csrf_token),
-        Depends(extract_unverified_jwt_token),
-        Depends(rate_limiter),
-    ]
 
 
 # Short-lived verified JWT cache: sha256(token) -> (user_id, cache_expires_at)
@@ -193,13 +181,17 @@ def _verify_jws_locally(token: str, jwk: dict, sb_url: str) -> Optional[str]:
 
     iss = claims.get("iss")
     expected_iss = f"{sb_url}/auth/v1"
-    if iss and str(iss).rstrip("/") != expected_iss:
+    if not iss or str(iss).rstrip("/") != expected_iss:
         raise HTTPException(status_code=401, detail="Invalid JWT issuer.")
 
     aud = claims.get("aud")
-    if isinstance(aud, str) and aud != "authenticated":
-        raise HTTPException(status_code=401, detail="Invalid JWT audience.")
-    if isinstance(aud, list) and "authenticated" not in aud:
+    if isinstance(aud, str):
+        if aud != "authenticated":
+            raise HTTPException(status_code=401, detail="Invalid JWT audience.")
+    elif isinstance(aud, list):
+        if "authenticated" not in aud:
+            raise HTTPException(status_code=401, detail="Invalid JWT audience.")
+    else:
         raise HTTPException(status_code=401, detail="Invalid JWT audience.")
 
     return str(claims.get("sub"))
@@ -270,7 +262,7 @@ async def verify_supabase_token(authorization: str) -> str:
                 if len(_VERIFIED_TOKEN_CACHE) >= _MAX_TOKEN_CACHE:
                     for old_k in list(_VERIFIED_TOKEN_CACHE.keys())[:1000]:
                         _VERIFIED_TOKEN_CACHE.pop(old_k, None)
-                _VERIFIED_TOKEN_CACHE[token_hash] = (local_uid, min(token_exp, now + 300.0))
+                _VERIFIED_TOKEN_CACHE[token_hash] = (local_uid, min(token_exp, now + 60.0))
                 return local_uid
 
     if not sb_key:
