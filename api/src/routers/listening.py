@@ -359,7 +359,7 @@ async def _extract_response_audio_bytes(resp) -> bytes:
 
 
 _GUEST_BATCH_MAX_URLS = 15
-batch_pack_rate_limiter = RateLimiter(seconds=5, detail="Please wait before packing another audio batch.")
+batch_pack_rate_limiter = RateLimiter(seconds=5, detail="Please wait before packing another audio batch.", scope="batch-pack")
 
 
 def _extract_audio_qid(raw_url: str) -> Optional[str]:
@@ -406,7 +406,7 @@ async def get_listening_batch_pack(
     payload: dict = Body(...),
     user_id: Optional[str] = Depends(get_optional_verified_user),
     _: bool = Depends(verify_csrf_token),
-    __: None = Depends(batch_pack_rate_limiter),
+    __: None = Depends(batch_pack_rate_limiter.enforce),
 ):
     urls = payload.get("urls") or []
     if not isinstance(urls, list) or len(urls) > 100:

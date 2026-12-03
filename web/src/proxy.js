@@ -69,7 +69,7 @@ export async function proxy(request) {
   )
   supabaseResponse.headers.set(
     'Content-Security-Policy',
-    `default-src 'self'; script-src 'self' 'nonce-${nonce}' https://*.supabase.co https://*.sentry.io; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.supabase.co https://*.sentry.io https://lh3.googleusercontent.com; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.sentry.io; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self';`
+    `default-src 'self'; script-src 'self' 'nonce-${nonce}' https://*.supabase.co https://*.sentry.io; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.supabase.co https://*.sentry.io https://*.googleusercontent.com; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.sentry.io; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self';`
   )
 
   return supabaseResponse

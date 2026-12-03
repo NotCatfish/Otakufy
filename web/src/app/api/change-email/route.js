@@ -1,31 +1,8 @@
 import { NextResponse } from 'next/server';
 import { BaseApiRoute } from '@/lib/BaseApiRoute';
+import { decodeJwtClaims, getLatestAuthTimestamp } from '@/lib/authClaims';
 
 const REAUTH_WINDOW_SECONDS = 900; // 15 minutes
-
-function decodeJwtClaims(token) {
-  try {
-    const parts = String(token || '').split('.');
-    if (parts.length !== 3 || !parts[1]) return null;
-    const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-    const json = Buffer.from(b64, 'base64').toString('utf8');
-    return JSON.parse(json);
-  } catch {
-    return null;
-  }
-}
-
-function getLatestAuthTimestamp(claims) {
-  if (!claims || typeof claims !== 'object') return 0;
-  let latest = Number(claims.iat || 0);
-  if (Array.isArray(claims.amr)) {
-    for (const entry of claims.amr) {
-      const ts = Number(entry?.timestamp || 0);
-      if (ts > latest) latest = ts;
-    }
-  }
-  return latest;
-}
 
 class ChangeEmailRoute extends BaseApiRoute {
   constructor() {

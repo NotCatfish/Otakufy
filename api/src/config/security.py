@@ -3,6 +3,7 @@ import base64
 import hashlib
 import hmac
 import json
+import os
 import time
 import uuid
 from typing import Optional
@@ -17,21 +18,24 @@ from src.config.settings import settings
 
 
 class RateLimiter:
-    """OOP Token-Bucket / Window Rate Limiter Dependency."""
+    """OOP Token-Bucket / Window Rate Limiter Dependency with Upstash Redis support."""
 
-    def __init__(self, seconds: int, detail: str = "Rate limit exceeded. Please wait."):
+    def __init__(self, seconds: int, detail: str = "Rate limit exceeded. Please wait.", scope: str = "ep"):
         self.seconds = seconds
         self.detail = detail
+        self.scope = scope
         self.db: dict[str, float] = {}
 
-    def __call__(self, request: Request):
+    def _extract_client_ip(self, request: Request) -> str:
         proxy_secret = request.headers.get("x-proxy-secret") or ""
         trusted_proxy = bool(proxy_secret) and hmac.compare_digest(proxy_secret, settings.proxy_shared_secret)
         if trusted_proxy:
             fwd = request.headers.get("x-forwarded-for") or request.headers.get("x-real-ip") or ""
-            client_ip = fwd.split(",")[0].trim() if hasattr(str, "trim") else (fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "unknown"))
-        else:
-            client_ip = request.client.host if request.client else "unknown"
+            return fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "unknown")
+        return request.client.host if request.client else "unknown"
+
+    def __call__(self, request: Request):
+        client_ip = self._extract_client_ip(request)
         now = time.time()
 
         if len(self.db) > 1000:
@@ -43,13 +47,40 @@ class RateLimiter:
             raise HTTPException(status_code=429, detail=self.detail)
         self.db[client_ip] = now
 
+    async def enforce(self, request: Request):
+        """Distributed Upstash Redis SET NX EX cooldown with in-memory fallback."""
+        redis_url = (settings.upstash_redis_rest_url or os.getenv("UPSTASH_REDIS_REST_URL") or "").strip().rstrip("/")
+        redis_token = (settings.upstash_redis_rest_token or os.getenv("UPSTASH_REDIS_REST_TOKEN") or "").strip()
+        if redis_url and redis_token:
+            client_ip = self._extract_client_ip(request)
+            ip_hash = hashlib.sha256(f"{client_ip}:{settings.proxy_shared_secret}".encode("utf-8")).hexdigest()[:16]
+            redis_key = f"ep_rl:{self.scope}:{ip_hash}"
+            try:
+                client = _get_http_client()
+                resp = await client.post(
+                    f"{redis_url}/pipeline",
+                    headers={"Authorization": f"Bearer {redis_token}"},
+                    json=[["SET", redis_key, "1", "EX", self.seconds, "NX"]],
+                )
+                if resp.status_code == 200:
+                    data = resp.json()
+                    res = (data[0] or {}).get("result") if isinstance(data, list) and data else "OK"
+                    if res is None:
+                        raise HTTPException(status_code=429, detail=self.detail)
+                    return
+            except HTTPException:
+                raise
+            except Exception:
+                pass
+        self(request)
+
     def clear(self):
         """Reset rate limiter store (useful for testing)."""
         self.db.clear()
 
 
-submission_rate_limiter = RateLimiter(seconds=5, detail="Rate limit exceeded. Please wait.")
-upload_rate_limiter = RateLimiter(seconds=10, detail="Too many requests. Please wait.")
+submission_rate_limiter = RateLimiter(seconds=5, detail="Rate limit exceeded. Please wait.", scope="submit")
+upload_rate_limiter = RateLimiter(seconds=10, detail="Too many requests. Please wait.", scope="upload")
 
 
 def verify_csrf_token(

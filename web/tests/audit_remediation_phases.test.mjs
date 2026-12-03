@@ -173,7 +173,7 @@ test('Phase 6 [LOW-01]: CI security workflow exists and unused dotenv/pg removed
 // ============================================================================
 test('Phase 7 [LOW-01/LOW-02/LOW-03]: CSP allows Google avatars, proxy preserves private/3xx cache, Sentry sampled', () => {
   const proxyMw = readRel(WEB_DIR, 'src/proxy.js');
-  assert.match(proxyMw, /https:\/\/lh3\.googleusercontent\.com/);
+  assert.match(proxyMw, /https:\/\/(?:\*|lh3)\.googleusercontent\.com/);
 
   const proxyHelper = readRel(WEB_DIR, 'src/lib/backendProxy.js');
   assert.match(proxyHelper, /upstreamCache\.includes\('private'\)/);
@@ -284,7 +284,7 @@ test('Phase 12 [MED-04/LOW-01/LOW-02/LOW-03]: Avatar allowlist, UUID filter guar
   const avatarComp = readRel(WEB_DIR, 'src/features/profile/frontend/DefaultAvatar.jsx');
   assert.match(avatarComp, /isSafeAvatarUrl/);
   assert.match(avatarComp, /uuzicvhytitmnccyonno\\\.supabase\\\.co\\\/storage\\\/v1\\\/object\\\/public\\\/avatars/);
-  assert.match(avatarComp, /lh3\\\.googleusercontent\\\.com/);
+  assert.match(avatarComp, /lh\[3-6\]\\\.googleusercontent\\\.com/);
 
   const socialRepo = readRel(WEB_DIR, 'src/features/profile/repositories/SocialRepository.js');
   assert.match(socialRepo, /assertUuid/);
@@ -317,4 +317,83 @@ test('Phase 14 [MED-07]: CI workflows pin third-party actions to 40-char commit 
   const seasonal = readRel(ROOT_DIR, '.github/workflows/seasonal-readme.yml');
   assert.match(seasonal, /actions\/checkout@[0-9a-f]{40}/);
   assert.match(seasonal, /actions\/setup-python@[0-9a-f]{40}/);
+});
+
+// ============================================================================
+// PHASE 16 & PHASE 17: MED-01, MED-02, MED-03, LOW-01, LOW-03
+// ============================================================================
+test('Phase 16 [MED-01]: getLatestAuthTimestamp prioritizes interactive amr over iat refresh', async () => {
+  const { getLatestAuthTimestamp } = await import('../src/lib/authClaims.js');
+  const nowSec = Math.floor(Date.now() / 1000);
+  // Refreshed token: iat is now, but interactive oauth login was 3600s ago -> must return 3600s ago!
+  const staleOAuth = getLatestAuthTimestamp({
+    iat: nowSec,
+    amr: [
+      { method: 'oauth', timestamp: nowSec - 3600 },
+      { method: 'refresh', timestamp: nowSec },
+    ],
+  });
+  assert.equal(staleOAuth, nowSec - 3600);
+  // Fallback to iat only when amr is absent
+  assert.equal(getLatestAuthTimestamp({ iat: nowSec - 120 }), nowSec - 120);
+});
+
+test('Phase 16 [MED-02/MED-03]: backendProxy forwards x-requested-with, rateLimit hashes IPs, privacy discloses Upstash', async () => {
+  const { buildCleanForwardHeaders } = await import('../src/lib/backendProxy.js');
+  const req = new Request('https://otakufy.vercel.app/api/listening/batch-pack', {
+    method: 'POST',
+    headers: {
+      'x-requested-with': 'XMLHttpRequest',
+      'x-client-info': 'otakufy-web',
+      'x-user-id': 'spoofed-attacker',
+      'x-forwarded-for': '203.0.113.55',
+    },
+  });
+  const fwdHeaders = buildCleanForwardHeaders(req);
+  assert.equal(fwdHeaders['x-requested-with'], 'XMLHttpRequest');
+  assert.equal(fwdHeaders['x-client-info'], 'otakufy-web');
+  assert.equal(fwdHeaders['x-user-id'], undefined);
+
+  const { rateLimitDistributed } = await import('../src/lib/rateLimit.js');
+  const origFetch = globalThis.fetch;
+  const origUrl = process.env.UPSTASH_REDIS_REST_URL;
+  const origTok = process.env.UPSTASH_REDIS_REST_TOKEN;
+  const origSecret = process.env.PROXY_SHARED_SECRET;
+  let capturedBody = '';
+  process.env.UPSTASH_REDIS_REST_URL = 'https://mock-redis.upstash.io';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'mock-token';
+  process.env.PROXY_SHARED_SECRET = 'mock-secret';
+  globalThis.fetch = async (_url, opts) => {
+    capturedBody = String(opts?.body || '');
+    return new Response(JSON.stringify([{ result: 1 }]), { status: 200 });
+  };
+  try {
+    const res = await rateLimitDistributed('change-email:203.0.113.55', 5, 60000);
+    assert.equal(res.allowed, true);
+    assert.ok(!capturedBody.includes('203.0.113.55'), 'Raw client IP must not be sent to Upstash');
+    assert.match(capturedBody, /web_rl:[0-9a-f]{24}:/);
+  } finally {
+    globalThis.fetch = origFetch;
+    if (origUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL; else process.env.UPSTASH_REDIS_REST_URL = origUrl;
+    if (origTok === undefined) delete process.env.UPSTASH_REDIS_REST_TOKEN; else process.env.UPSTASH_REDIS_REST_TOKEN = origTok;
+    if (origSecret === undefined) delete process.env.PROXY_SHARED_SECRET; else process.env.PROXY_SHARED_SECRET = origSecret;
+  }
+
+  const privacy = readRel(WEB_DIR, 'src/app/privacy/page.js');
+  assert.match(privacy, /\(7\)\s*Upstash/);
+});
+
+test('Phase 17 [LOW-01/LOW-03]: Migration revokes PUBLIC/anon RPC grants, validates avatar in handle_new_user, widens Google shards', () => {
+  const sql = readRel(ROOT_DIR, 'supabase/migrations/20261204_phase17_rpc_acl_and_avatar_trigger.sql');
+  for (const fn of ['cast_suggestion_vote', 'submit_review', 'submit_suggestion', 'handle_new_user', 'protect_profile_fields', 'enforce_profile_insert_defaults', 'protect_quest_claim_integrity']) {
+    assert.ok(sql.includes(`public.${fn}`), `Phase 17 migration must lock down ${fn}`);
+  }
+  assert.match(sql, /lh\[3-6\]\\\.googleusercontent\\\.com/);
+  assert.match(sql, /safe_avatar := NULL/);
+
+  const avatar = readRel(WEB_DIR, 'src/features/profile/frontend/DefaultAvatar.jsx');
+  assert.match(avatar, /lh\[3-6\]\\\.googleusercontent\\\.com/);
+
+  const proxyMw = readRel(WEB_DIR, 'src/proxy.js');
+  assert.match(proxyMw, /https:\/\/\*\.googleusercontent\.com/);
 });

@@ -38,8 +38,8 @@ export default function PrivacyPage() {
     {
       title: lang === 'ja' ? '5. 復処理者（サブプロセッサ）および越境移転の開示' : '5. Sub-Processors & International Transfers',
       content: lang === 'ja'
-        ? '本サービスは、(1) Supabase（データベース・認証・ストレージ）、(2) Vercel（ホスティング、Vercel Analytics、Speed Insights）、(3) Google OAuth（任意のソーシャルログイン）、(4) Sentry（エラー監視・パフォーマンス診断、明示的同意なきセッションリプレイは無効化）、(5) Brevo SMTP（認証メール配信）、および (6) Microsoft Edge TTS（音声合成）を利用しています。各事業者のデータは標準契約条項（SCC）等の適切な保護措置のもとで処理されます。'
-        : 'Otakufy relies on the following sub-processors: (1) Supabase (PostgreSQL database, authentication, and object storage), (2) Vercel (application hosting, Vercel Analytics, and Vercel Speed Insights), (3) Google OAuth (optional social sign-in), (4) Sentry (error diagnostics with Session Replay disabled by default), (5) Brevo SMTP (transactional authentication emails), and (6) Microsoft Edge TTS (audio synthesis). Cross-border transfers rely on applicable safeguards such as Standard Contractual Clauses (SCCs).',
+        ? '本サービスは、(1) Supabase（データベース・認証・ストレージ）、(2) Vercel（ホスティング、Vercel Analytics、Speed Insights）、(3) Google OAuth（任意のソーシャルログイン）、(4) Sentry（エラー監視・パフォーマンス診断、明示的同意なきセッションリプレイは無効化）、(5) Brevo SMTP（認証メール配信）、(6) Microsoft Edge TTS（音声合成）、および (7) Upstash（ハッシュ化識別子を用いた分散レート制限・不正アクセス防止）を利用しています。各事業者のデータは標準契約条項（SCC）等の適切な保護措置のもとで処理されます。'
+        : 'Otakufy relies on the following sub-processors: (1) Supabase (PostgreSQL database, authentication, and object storage), (2) Vercel (application hosting, Vercel Analytics, and Vercel Speed Insights), (3) Google OAuth (optional social sign-in), (4) Sentry (error diagnostics with Session Replay disabled by default), (5) Brevo SMTP (transactional authentication emails), (6) Microsoft Edge TTS (audio synthesis), and (7) Upstash (distributed Redis rate limiting and abuse prevention using hashed request identifiers). Cross-border transfers rely on applicable safeguards such as Standard Contractual Clauses (SCCs).',
     },
     {
       title: lang === 'ja' ? '6. ブラウザ保存領域・保持期間・利用者の権利（GDPR）' : '6. Browser Storage, Retention & Your GDPR Rights',

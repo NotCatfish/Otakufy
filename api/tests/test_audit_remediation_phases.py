@@ -331,3 +331,47 @@ class TestPhase13BatchPackHardening:
                 assert second.status_code == 429
 
         listening_mod.batch_pack_rate_limiter.clear()
+
+
+# ==============================================================================
+# PHASE 18: LOW-02 (Distributed Per-Endpoint FastAPI RateLimiter)
+# ==============================================================================
+class TestPhase18DistributedRateLimiter:
+    def test_phase18_rate_limiter_enforce_uses_redis_nx_and_hashes_ip(self):
+        """LOW-02: RateLimiter.enforce() uses Upstash SET NX EX with hashed IP and falls back cleanly."""
+        import asyncio
+        from unittest.mock import AsyncMock
+        from src.config import security
+
+        limiter = security.RateLimiter(seconds=5, detail="Cooldown active", scope="batch-pack")
+
+        class FakeClient:
+            host = "203.0.113.55"
+
+        class FakeRequest:
+            headers = {}
+            client = FakeClient()
+
+        class FakeResp:
+            status_code = 200
+
+            def json(self):
+                return [{"result": None}]
+
+        mock_http = AsyncMock()
+        mock_http.post = AsyncMock(return_value=FakeResp())
+
+        with (
+            patch.dict(
+                os.environ,
+                {"UPSTASH_REDIS_REST_URL": "https://mock.upstash.io", "UPSTASH_REDIS_REST_TOKEN": "tok"},
+                clear=False,
+            ),
+            patch.object(security, "_get_http_client", return_value=mock_http),
+        ):
+            with pytest.raises(HTTPException) as exc:
+                asyncio.run(limiter.enforce(FakeRequest()))
+            assert exc.value.status_code == 429
+            sent_json = mock_http.post.call_args.kwargs.get("json") or []
+            assert "203.0.113.55" not in str(sent_json)
+            assert "ep_rl:batch-pack:" in str(sent_json)

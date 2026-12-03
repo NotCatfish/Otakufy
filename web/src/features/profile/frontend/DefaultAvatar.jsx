@@ -24,7 +24,7 @@ function getColorFromSeed(seed) {
 }
 
 const ALLOWED_AVATAR_URL_RE =
-  /^https:\/\/(?:uuzicvhytitmnccyonno\.supabase\.co\/storage\/v1\/object\/public\/avatars\/|lh3\.googleusercontent\.com\/)/;
+  /^https:\/\/(?:uuzicvhytitmnccyonno\.supabase\.co\/storage\/v1\/object\/public\/avatars\/|lh[3-6]\.googleusercontent\.com\/)/;
 
 export function isSafeAvatarUrl(url) {
   if (!url || typeof url !== 'string') return false;

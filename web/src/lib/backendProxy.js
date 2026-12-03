@@ -3,7 +3,7 @@ const PROXY_SECRET =
   (process.env.NODE_ENV === 'production' ? '' : 'otakufy-local-proxy-secret');
 const API_BASE = (process.env.BACKEND_INTERNAL_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
 
-function buildCleanForwardHeaders(request) {
+export function buildCleanForwardHeaders(request) {
   const fwd = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || '127.0.0.1';
   const headers = {
     'x-proxy-secret': PROXY_SECRET,
@@ -14,6 +14,16 @@ function buildCleanForwardHeaders(request) {
   const auth = request.headers.get('authorization');
   if (auth) {
     headers.Authorization = auth;
+  }
+
+  // Forward safe Anti-CSRF custom headers required by guest FastAPI endpoints
+  const xRequestedWith = request.headers.get('x-requested-with');
+  if (xRequestedWith) {
+    headers['x-requested-with'] = xRequestedWith;
+  }
+  const xClientInfo = request.headers.get('x-client-info');
+  if (xClientInfo) {
+    headers['x-client-info'] = xClientInfo;
   }
 
   return headers;

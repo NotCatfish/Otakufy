@@ -1,3 +1,5 @@
+import crypto from 'node:crypto';
+
 /**
  * Simple in-memory rate limiter with LRU size bound and automatic cleanup.
  * Resets per server restart (good enough for serverless/edge; each instance has its own store).
@@ -57,6 +59,14 @@ export function rateLimit(key, limit = 10, windowMs = 60_000) {
 
 let _warnedLocalFallback = false;
 
+function hashRateLimitKey(rawKey) {
+  const salt = (process.env.PROXY_SHARED_SECRET || process.env.UPSTASH_REDIS_REST_TOKEN || '').trim();
+  if (salt) {
+    return crypto.createHmac('sha256', salt).update(String(rawKey)).digest('hex').slice(0, 24);
+  }
+  return crypto.createHash('sha256').update(String(rawKey)).digest('hex').slice(0, 24);
+}
+
 export async function rateLimitDistributed(key, limit = 10, windowMs = 60_000) {
   const redisUrl = (process.env.UPSTASH_REDIS_REST_URL || '').trim().replace(/\/$/, '');
   const redisToken = (process.env.UPSTASH_REDIS_REST_TOKEN || '').trim();
@@ -64,7 +74,8 @@ export async function rateLimitDistributed(key, limit = 10, windowMs = 60_000) {
     try {
       const windowSec = Math.max(1, Math.ceil(windowMs / 1000));
       const bucket = Math.floor(Date.now() / windowMs);
-      const redisKey = `web_rl:${key}:${bucket}`;
+      const hashedKey = hashRateLimitKey(key);
+      const redisKey = `web_rl:${hashedKey}:${bucket}`;
       const res = await fetch(`${redisUrl}/pipeline`, {
         method: 'POST',
         headers: {
