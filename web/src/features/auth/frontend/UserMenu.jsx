@@ -77,6 +77,15 @@ export default function UserMenu() {
       return true;
     };
 
+    if (typeof window !== 'undefined') {
+      const hash = window.location.hash || '';
+      const path = window.location.pathname;
+      if (hash.includes('type=recovery') && path !== '/login' && path !== '/profile') {
+        window.location.href = `/login?reset=true${hash}`;
+        return;
+      }
+    }
+
     supabase.auth.getSession().then(({ data: { session } }) => {
       const currentUser = session?.user ?? null;
       if (!verifyOAuthOrAccept(currentUser, session)) return;
@@ -86,7 +95,16 @@ export default function UserMenu() {
       }
     });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (
+        event === 'PASSWORD_RECOVERY' &&
+        typeof window !== 'undefined' &&
+        window.location.pathname !== '/login' &&
+        window.location.pathname !== '/profile'
+      ) {
+        window.location.href = '/login?reset=true';
+        return;
+      }
       const currentUser = session?.user ?? null;
       if (!verifyOAuthOrAccept(currentUser, session)) return;
       setUser(currentUser);

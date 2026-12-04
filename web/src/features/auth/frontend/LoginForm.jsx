@@ -21,11 +21,27 @@ export default function LoginForm() {
   const [authMode, setAuthMode] = useState('');
   const [gatewayTab, setGatewayTab] = useState('login'); // 'login' | 'register'
   const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [isRecoveryMode, setIsRecoveryMode] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
+      const hash = window.location.hash || '';
+      if (params.get('reset') === 'true' || hash.includes('type=recovery')) {
+        queueMicrotask(() => {
+          if (!cancelled) {
+            setIsRecoveryMode(true);
+            setShowForgotPassword(false);
+            setErrorMsg('');
+            setMessage('');
+          }
+        });
+      }
       if (params.get('oauth_error') === 'unlinked') {
         queueMicrotask(() => {
           if (!cancelled) {
@@ -86,7 +102,13 @@ export default function LoginForm() {
       if (cancelled || !sessionObj?.user) return;
       if (typeof window === 'undefined') return;
       const search = window.location.search;
-      if (search.includes('oauth_login=1') || search.includes('reset=true') || search.includes('oauth_error=')) {
+      const hash = window.location.hash || '';
+      if (
+        search.includes('oauth_login=1') ||
+        search.includes('reset=true') ||
+        search.includes('oauth_error=') ||
+        hash.includes('type=recovery')
+      ) {
         return;
       }
       const hasEmailIdentity =
@@ -107,7 +129,12 @@ export default function LoginForm() {
 
     const { data: authListener } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (event === 'PASSWORD_RECOVERY') {
-        window.location.href = '/profile?reset=true';
+        if (!cancelled) {
+          setIsRecoveryMode(true);
+          setShowForgotPassword(false);
+          setErrorMsg('');
+          setMessage('');
+        }
       } else if (event === 'SIGNED_IN' && nextSession) {
         verifyOAuthLogin(nextSession);
         handleVerifiedSessionRedirect(nextSession);
@@ -115,9 +142,6 @@ export default function LoginForm() {
         verifyOAuthLogin(nextSession);
       }
     });
-    if (typeof window !== 'undefined' && window.location.search.includes('reset=true')) {
-      window.location.href = '/profile?reset=true';
-    }
     return () => {
       cancelled = true;
       authListener?.subscription?.unsubscribe();
@@ -274,23 +298,68 @@ export default function LoginForm() {
 
   const handleForgotPassword = async (e) => {
     e.preventDefault();
+    setErrorMsg('');
     if (!resetEmail || !resetEmail.includes('@')) {
-      setMessage('Please enter a valid account email address below.');
+      setErrorMsg('Please enter a valid account email address below.');
       return;
     }
     setLoading(true);
     setMessage('Sending recovery email...');
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(resetEmail.trim(), {
-        redirectTo: `${window.location.origin}/profile?reset=true`
+        redirectTo: `${window.location.origin}/login?reset=true`
       });
-      if (error) console.warn("Auth Terminal Log [Recovery Error]:", error);
-      setMessage('Recovery email dispatched. Check your inbox to reset your password.');
+      if (error) {
+        console.warn("Auth Terminal Log [Recovery Error]:", error);
+        setMessage('');
+        setErrorMsg(error.message || 'Could not send recovery email right now. Please try again.');
+        return;
+      }
+      setMessage('Recovery email dispatched. Check your inbox and click the link to set your new password.');
       setShowForgotPassword(false);
     } catch (err) {
       console.warn("Auth Terminal Log [Recovery Exception]:", err);
-      setMessage('Recovery email dispatched. Check your inbox to reset your password.');
-      setShowForgotPassword(false);
+      setMessage('');
+      setErrorMsg('Could not send recovery email right now. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCompletePasswordReset = async (e) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setMessage('');
+    if (!isPasswordValid(newPassword)) {
+      setErrorMsg('Password must satisfy all criteria shown below.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setErrorMsg('Passwords do not match.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const { data: { session: activeSession } } = await supabase.auth.getSession();
+      if (!activeSession) {
+        setErrorMsg('Your recovery link has expired or is invalid. Please request a new recovery email.');
+        return;
+      }
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) throw error;
+      setMessage('Password updated successfully! Redirecting to your dashboard...');
+      setNewPassword('');
+      setConfirmPassword('');
+      if (typeof window !== 'undefined' && window.history.replaceState) {
+        window.history.replaceState({}, document.title, '/login');
+      }
+      setTimeout(() => {
+        window.location.href = '/';
+      }, 900);
+    } catch (err) {
+      console.warn("Auth Terminal Log [Complete Password Reset Error]:", err);
+      setErrorMsg(err?.message || 'Could not update password. Please request a new recovery link.');
     } finally {
       setLoading(false);
     }
@@ -300,11 +369,86 @@ export default function LoginForm() {
     <div className="p-8 border border-[var(--strong-border)] bg-[var(--surface)] rounded-2xl max-w-sm w-full mx-auto space-y-6 text-white font-medium shadow-xl">
       <div className="text-center">
         <h2 className="text-2xl font-semibold tracking-tight text-white">
-          {gatewayTab === 'login' ? t('Login Gateway') : t('Register Gateway')}
+          {isRecoveryMode
+            ? t('Reset Password')
+            : gatewayTab === 'login'
+              ? t('Login Gateway')
+              : t('Register Gateway')}
         </h2>
-        <p className="text-[12px] text-white/50 uppercase tracking-[0.2em] mt-1">{t("Identify Yourself")}</p>
+        <p className="text-[12px] text-white/50 uppercase tracking-[0.2em] mt-1">
+          {isRecoveryMode ? t('Choose A New Password') : t('Identify Yourself')}
+        </p>
       </div>
 
+      {isRecoveryMode ? (
+        <form onSubmit={handleCompletePasswordReset} noValidate className="space-y-4 animate-fade-in">
+          <div className="p-3 bg-[var(--card-bg)] border border-[var(--strong-border)] rounded-xl text-[13px] text-white/75">
+            {t("Enter your new password below to regain access to your account.")}
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-medium uppercase tracking-wider text-white/50 mb-1">
+              {t("New Password")}
+            </label>
+            <div className="relative">
+              <input
+                type={showNewPassword ? 'text' : 'password'}
+                required
+                placeholder="••••••••"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="w-full bg-[var(--input-bg)] border border-[var(--strong-border)] rounded-xl px-4 py-3 text-sm pr-11 focus:outline-none focus:border-[var(--divider)] transition-colors placeholder:text-white/20"
+              />
+              <button
+                type="button"
+                onClick={() => setShowNewPassword(!showNewPassword)}
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-white/40 hover:text-white transition-colors"
+                aria-label={showNewPassword ? "Hide password" : "Show password"}
+              >
+                {showNewPassword ? <EyeClosedIcon /> : <EyeOpenIcon />}
+              </button>
+            </div>
+          </div>
+
+          <PasswordChecklist password={newPassword} />
+
+          <div>
+            <label className="block text-[11px] font-medium uppercase tracking-wider text-white/50 mb-1">
+              {t("Confirm New Password")}
+            </label>
+            <div className="relative">
+              <input
+                type={showConfirmPassword ? 'text' : 'password'}
+                required
+                placeholder="••••••••"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="w-full bg-[var(--input-bg)] border border-[var(--strong-border)] rounded-xl px-4 py-3 text-sm pr-11 focus:outline-none focus:border-[var(--divider)] transition-colors placeholder:text-white/20"
+              />
+              <button
+                type="button"
+                onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-white/40 hover:text-white transition-colors"
+                aria-label={showConfirmPassword ? "Hide password" : "Show password"}
+              >
+                {showConfirmPassword ? <EyeClosedIcon /> : <EyeOpenIcon />}
+              </button>
+            </div>
+          </div>
+
+          {errorMsg && <AlertError message={errorMsg} />}
+          {message && <AlertSuccess message={message} />}
+
+          <button
+            type="submit"
+            disabled={loading || !isPasswordValid(newPassword) || newPassword !== confirmPassword}
+            className="w-full bg-[var(--card-bg)] border border-[var(--strong-border)] text-white py-3 rounded-xl text-sm font-semibold hover:bg-white hover:text-black transition-all disabled:opacity-50 cursor-pointer"
+          >
+            {loading ? "..." : t("Update Password & Continue")}
+          </button>
+        </form>
+      ) : (
+        <>
       {!showForgotPassword && (
         <div className="grid grid-cols-2 gap-3">
           <button
@@ -530,6 +674,7 @@ export default function LoginForm() {
             />
           </div>
 
+          {errorMsg && <AlertError message={errorMsg} />}
           {message && <AlertSuccess message={message} />}
 
           <div className="flex gap-3 pt-2">
@@ -552,6 +697,8 @@ export default function LoginForm() {
             </button>
           </div>
         </form>
+      )}
+        </>
       )}
     </div>
   );
