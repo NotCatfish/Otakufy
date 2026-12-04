@@ -284,10 +284,16 @@ body {
 }
 
 html {
+  background-color: var(--background);
   scroll-behavior: smooth;
   overflow-x: clip;
   max-width: 100vw;
   scrollbar-gutter: stable;
+}
+
+:root.dark,
+:root.dark body {
+  background-color: #000000;
 }
 
 ::-webkit-scrollbar {
