@@ -75,14 +75,14 @@ export default function Navigation() {
           </TransitionLink>
 
           {/* Desktop Main Navigation */}
-          <div className="hidden md:flex gap-6 lg:gap-8 text-[13px] font-serif items-center">
+          <div className="hidden md:flex gap-6 lg:gap-8 text-[15px] font-serif items-center">
             {NAV_LINKS.map(link => {
               const isActive = pathname === link.href || (link.href !== "/" && pathname?.startsWith(link.href));
               return (
                 <TransitionLink
                   key={link.href}
                   href={link.href}
-                  className={`transition-colors py-1 relative ${isActive ? "text-[var(--foreground)] font-medium" : "text-[var(--muted-text)] hover:text-[var(--foreground)]"
+                  className={`transition-colors py-1 relative ${isActive ? "text-[var(--foreground)] font-medium" : "text-[var(--foreground)]/80 hover:text-[var(--foreground)]"
                     }`}
                 >
                   <RevealText text={t(link.label)} baseDelay={0.2 + (0.2 * NAV_LINKS.indexOf(link))} disabled={!isInitialLoad} ignoreExit={true} />

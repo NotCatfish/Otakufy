@@ -175,7 +175,7 @@ export default function DashboardClient({ initialProfile }) {
                 return (
                   <SmoothFade 
                     delay={4.4}
-                    className={`inline-flex items-center px-3.5 py-1.5 rounded-full bg-[var(--surface)] border font-medium text-[14px] mb-mono transition-all duration-500 ${isGoalReached ? 'border-[var(--theme-color)] text-[var(--theme-color)] shadow-[0_0_15px_rgba(var(--theme-rgb),0.4)]' : 'border-[var(--strong-border)] text-[var(--muted-text)]'}`}
+                    className={`inline-flex items-center px-3.5 py-1.5 rounded-full bg-[var(--badge-xp-bg)] border border-[var(--badge-xp-border)] text-[var(--badge-xp-text)] font-medium text-[14px] mb-mono transition-all duration-500 ${isGoalReached ? 'shadow-[0_0_15px_rgba(var(--theme-rgb),0.4)]' : ''}`}
                   >
                     <span>{`${dailyXp} / ${xpGoal} ${t("Daily XP")}`}</span>
                   </SmoothFade>
@@ -232,7 +232,7 @@ export default function DashboardClient({ initialProfile }) {
                 <div className="text-[10px] text-[var(--muted-text)] tracking-[0.16em] uppercase mb-1">
                   <RevealText text={t("LEVEL")} baseDelay={1.2}  />
                 </div>
-                <div className="text-[11px] text-[var(--foreground)] mb-mono tnum">
+                <div className="text-[12px] text-[var(--foreground)] mb-mono tnum">
                   <RevealText text={`${toKanji(currentLevelXp)}`} baseDelay={1.4}  />
                   <span className="opacity-50">
                     <RevealText text={` / ${toKanji(xpForNext)}`} baseDelay={1.4}  />
@@ -249,7 +249,7 @@ export default function DashboardClient({ initialProfile }) {
               <h2 className="text-[22px] font-semibold text-[var(--foreground)] mb-2 tracking-wide">
                 {lang === 'ja' ? 'JLPT 模擬試験' : 'JLPT Mock Exam'}
               </h2>
-              <p className="text-[var(--muted-text)] text-[14.5px] leading-relaxed max-w-2xl">
+              <p className="text-[var(--muted-text)] text-[16.5px] leading-relaxed max-w-2xl">
                 {lang === 'ja'
                   ? 'N5〜N1およびランダムの公式形式模擬試験。筆記（語彙・文法・読解）と聴解の2部構成。'
                   : 'Simulate the official JLPT across N5–N1 or Random. Split into Part 1 (Written) and Part 2 (Listening).'}
@@ -271,7 +271,7 @@ export default function DashboardClient({ initialProfile }) {
               <RevealText text={t("study_modules")} baseDelay={2.0} />
             </h2>
             {!profile?.id && (
-              <span className="text-xs tracking-wide px-3 py-1 rounded-full border border-[var(--strong-border)] bg-[var(--surface)] text-[var(--muted-text)] self-start sm:self-auto">
+              <span className="text-[14px] tracking-wide px-3.5 py-1.5 rounded-full border border-[var(--strong-border)] bg-[var(--surface)] text-[var(--muted-text)] self-start sm:self-auto">
                 {lang === 'ja' ? 'デモモード：30問セット制限中（ログインで全問解放）' : 'Demo Mode: Limited to 30-question set — Sign in to unlock all access'}
               </span>
             )}
@@ -312,7 +312,7 @@ export default function DashboardClient({ initialProfile }) {
                 <span className="text-[var(--foreground)] font-medium text-[16px]">
                   <RevealText text={t("Spaced Repetition")} baseDelay={3.0}  />
                 </span>
-                <SmoothFade as="p" delay={3.2} className="text-[var(--muted-text)] text-[14.5px] leading-relaxed">
+                <SmoothFade as="p" delay={3.2} className="text-[var(--foreground)]/85 text-[14.5px] leading-relaxed">
                   {t("Power through your due SRS reviews. The algorithm determines exactly what you need to study for optimal long-term retention. If your queue is empty, you'll automatically start a random") + " " + (lang === 'ja' ? toKanji(autoJlptLevel).replace('N', 'Ｎ') : autoJlptLevel) + " " + t("deck.")}
                 </SmoothFade>
               </div>

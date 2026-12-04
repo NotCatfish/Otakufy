@@ -38,7 +38,7 @@
   --badge-xp-border: rgba(var(--theme-rgb), 0.35);
   --badge-xp-text: var(--theme-color);
   --xp-pill-border: rgba(var(--theme-rgb), 0.35);
-  --muted-text: rgba(var(--foreground-rgb), 0.65);
+  --muted-text: rgba(var(--foreground-rgb), 0.85);
   --label-text: var(--theme-color);
   --divider: rgba(var(--theme-rgb), 0.25);
   --scrollbar-thumb: rgba(var(--theme-rgb), 0.4);
@@ -140,8 +140,8 @@
   --badge-xp-border: rgba(var(--theme-rgb), 0.28);
   --badge-xp-text: var(--theme-color);
   --xp-pill-border: rgba(var(--theme-rgb), 0.28);
-  --muted-text: rgba(var(--foreground-rgb), 0.65);
-  --label-text: rgba(var(--foreground-rgb), 0.5);
+  --muted-text: rgba(var(--foreground-rgb), 0.85);
+  --label-text: rgba(var(--foreground-rgb), 0.78);
   --divider: rgba(var(--foreground-rgb), 0.15);
   --scrollbar-thumb: rgba(255, 255, 255, 0.15);
   --scrollbar-thumb-hover: rgba(255, 255, 255, 0.3);

@@ -16,7 +16,7 @@ export default function Footer() {
   const displayLang = mounted ? lang : 'en';
 
   return (
-    <footer className="w-full py-8 text-center text-[12px] text-[var(--muted-text)] relative z-10 border-t border-[var(--divider)]/50 mt-12 font-sans" suppressHydrationWarning>
+    <footer className="w-full py-8 text-center text-[12px] text-[var(--foreground)]/80 relative z-10 border-t border-[var(--divider)]/50 mt-12 font-sans" suppressHydrationWarning>
       <div className="max-w-4xl mx-auto px-4 flex flex-col items-center gap-3" suppressHydrationWarning>
         {/* Navigation Links */}
         <nav className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-[12px] font-medium" aria-label="Footer navigation">
@@ -43,7 +43,7 @@ export default function Footer() {
         </nav>
 
         {/* Brand & Copyright */}
-        <p className="text-[11px] text-[var(--muted-text)]/80 tracking-wide" suppressHydrationWarning>
+        <p className="text-[11px] text-[var(--foreground)]/70 tracking-wide" suppressHydrationWarning>
           {displayLang === 'ja'
             ? '© 2026 Otakufy · 日本語学習者のための教育プラットフォーム'
             : '© 2026 Otakufy · Built for Japanese Language Learners'}

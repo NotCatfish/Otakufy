@@ -47,7 +47,7 @@ class CheckRegisterEmailRoute extends BaseApiRoute {
         {
           success: false,
           available: false,
-          error: 'An account with this email already exists. Please use the Login gateway instead.',
+          error: 'An account with this email already exists. Please login instead.',
         },
         { status: 409 }
       );

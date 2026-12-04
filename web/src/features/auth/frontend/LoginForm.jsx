@@ -214,7 +214,7 @@ export default function LoginForm() {
         if (!availRes.ok || availData?.available === false) {
           setErrorMsg(
             availData?.error ||
-              "An account with this email already exists. Please use the Login gateway instead."
+              "An account with this email already exists. Please login instead."
           );
           setLoading(false);
           return;
@@ -238,7 +238,7 @@ export default function LoginForm() {
           if (error.status === 429 || error.message?.toLowerCase().includes('rate limit')) {
             setErrorMsg("Security rate limit reached. Please wait a moment before trying again, or check your inbox if you recently requested a code.");
           } else if (error.message?.toLowerCase().includes('already registered') || error.message?.toLowerCase().includes('already exists')) {
-            setErrorMsg("An account with this email already exists. Please use the Login gateway instead.");
+            setErrorMsg("An account with this email already exists. Please login instead.");
           } else {
             setErrorMsg(error.message || "Could not complete registration right now.");
           }
@@ -246,7 +246,7 @@ export default function LoginForm() {
         }
 
         if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-          setErrorMsg("An account with this email already exists. Please use the Login gateway instead.");
+          setErrorMsg("An account with this email already exists. Please login instead.");
           return;
         }
 
@@ -614,7 +614,7 @@ export default function LoginForm() {
               </button>
 
               <div className="flex justify-center pt-1 text-xs">
-                <span className="text-white/50 uppercase tracking-widest font-medium">{t("Or")}</span>
+                <span className="text-[var(--foreground)]/75 uppercase tracking-widest font-medium">{t("Or")}</span>
               </div>
 
               <button 
@@ -624,9 +624,9 @@ export default function LoginForm() {
                 className="w-full flex items-center justify-center gap-3 bg-[var(--card-bg)] border border-[var(--strong-border)] py-3 rounded-xl text-sm font-semibold text-white hover:bg-white hover:text-black transition-all disabled:opacity-50 cursor-pointer"
               >
                 <GoogleIcon />
-                {t("Login with Linked Google")}
+                {t("Login with Google")}
               </button>
-              <p className="text-[11px] text-center text-white/45 leading-relaxed font-sans">
+              <p className="text-[11px] text-center text-[var(--foreground)]/80 leading-relaxed font-sans">
                 {t("Google login works only if you already connected Google in your Profile.")}
               </p>
             </>
@@ -640,13 +640,13 @@ export default function LoginForm() {
               >
                 {loading && authMode === 'register' ? "..." : t("Register with Email")}
               </button>
-              <p className="text-[11px] text-center text-white/45 leading-relaxed font-sans">
+              <p className="text-[11px] text-center text-[var(--foreground)]/80 leading-relaxed font-sans">
                 {t("Registration is strictly Email & Password only. You can connect a secondary Google login later in your Profile.")}
               </p>
             </>
           )}
 
-          <p className="text-[11px] text-center text-white/50 pt-2 leading-relaxed font-sans">
+          <p className="text-[11px] text-center text-[var(--foreground)]/80 pt-2 leading-relaxed font-sans">
             {t("By signing in, registering, or continuing, you agree to our")}{" "}
             <Link href="/terms" className="text-[var(--theme-color)] hover:underline font-medium">
               {t("Terms of Service")}

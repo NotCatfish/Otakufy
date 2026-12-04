@@ -340,3 +340,19 @@ html.reduce-motion *::after {
 .otakufy-spin-fast {
   animation: otakufy-spin 1s linear infinite !important;
 }
+
+/* Global site-wide text contrast boost for muted white/foreground opacity utilities */
+.text-white\/40,
+.text-white\/45,
+.text-white\/50 {
+  color: color-mix(in srgb, var(--foreground) 80%, transparent);
+}
+
+.text-white\/60,
+.text-white\/70 {
+  color: color-mix(in srgb, var(--foreground) 88%, transparent);
+}
+
+.text-white\/80 {
+  color: color-mix(in srgb, var(--foreground) 92%, transparent);
+}

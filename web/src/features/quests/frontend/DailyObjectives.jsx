@@ -113,9 +113,9 @@ export default function DailyObjectives({ userId, isInitialLoad = false }) {
           <div className="text-[22px] font-semibold text-[var(--foreground)] tracking-wide">
             <RevealText text={t("daily_objectives")} baseDelay={2.8} disabled={!isInitialLoad} />
           </div>
-          <span className="text-[13px] text-[var(--muted-text)] mb-mono tnum">
+          <span className="text-[13px] text-[var(--foreground)]/80 mb-mono tnum">
             <RevealText text={`${toKanji(completedCount, lang)}`} baseDelay={3.0} disabled={!isInitialLoad} />
-            <span className="opacity-50">
+            <span className="opacity-75">
               <RevealText text={` / ${toKanji(quests.length, lang)}`} baseDelay={3.0} disabled={!isInitialLoad} />
             </span>
           </span>
@@ -143,7 +143,7 @@ export default function DailyObjectives({ userId, isInitialLoad = false }) {
                                 {isComplete && <Check className="w-2.5 h-2.5 text-[var(--background)]" />}
                             </div>
                         )}
-                        <span className={`text-[13.5px] line-clamp-2 text-[var(--foreground)] ${isInitialLoad ? 'opacity-0 animate-fade-in' : 'opacity-100'} ${isClaimed || isComplete ? 'line-through opacity-50' : 'opacity-90'}`} style={{ animationDelay: isInitialLoad ? `${3.2 + (0.2 * index)}s` : '0s', animationFillMode: 'forwards' }}>
+                        <span className={`text-[13.5px] line-clamp-2 text-[var(--foreground)] ${isInitialLoad ? 'opacity-0 animate-fade-in' : 'opacity-100'} ${isClaimed || isComplete ? 'line-through opacity-50' : 'opacity-100'}`} style={{ animationDelay: isInitialLoad ? `${3.2 + (0.2 * index)}s` : '0s', animationFillMode: 'forwards' }}>
                           {toKanji(t(pool.description), lang)}
                         </span>
                     </div>
@@ -158,13 +158,13 @@ export default function DailyObjectives({ userId, isInitialLoad = false }) {
                         </button>
                     ) : (
                         <>
-                            <span className="mb-mono text-[13px] text-[var(--muted-text)] text-right tnum">
+                            <span className="mb-mono text-[13px] text-[var(--foreground)]/85 text-right tnum">
                               <RevealText text={`${toKanji(Math.min(quest.current_progress, pool.target_amount), lang)}`} baseDelay={3.4 + (0.2 * index)} disabled={!isInitialLoad} />
-                              <span className="opacity-50">
+                              <span className="opacity-75">
                                 <RevealText text={`/${toKanji(pool.target_amount, lang)}`} baseDelay={3.4 + (0.2 * index)} disabled={!isInitialLoad} />
                               </span>
                             </span>
-                            <span className={`mb-mono text-[13px] text-right tnum text-[var(--foreground)] ${isClaimed ? 'opacity-30' : 'opacity-60'}`}>
+                            <span className={`mb-mono text-[13px] text-right tnum text-[var(--foreground)] ${isClaimed ? 'opacity-30' : 'opacity-85'}`}>
                               <RevealText text={`+${toKanji(pool.xp_reward, lang)}${lang === 'ja' ? '経験値' : 'xp'}`} baseDelay={3.4 + (0.2 * index)} disabled={!isInitialLoad} />
                             </span>
                         </>
