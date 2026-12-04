@@ -82,7 +82,7 @@ export default function Navigation() {
                 <TransitionLink
                   key={link.href}
                   href={link.href}
-                  className={`transition-colors py-1 relative ${isActive ? "text-[var(--foreground)] font-medium" : "text-[var(--foreground)]/80 hover:text-[var(--foreground)]"
+                  className={`transition-colors py-1 relative ${isActive ? "text-[var(--foreground)] font-semibold" : "text-[var(--foreground)] hover:text-[var(--theme-color)] font-medium"
                     }`}
                 >
                   <RevealText text={t(link.label)} baseDelay={0.2 + (0.2 * NAV_LINKS.indexOf(link))} disabled={!isInitialLoad} ignoreExit={true} />

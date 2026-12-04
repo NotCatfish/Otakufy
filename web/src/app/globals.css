@@ -112,12 +112,26 @@
   animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 1.8s;
+  animation-timing-function: ease-in-out;
+}
+
+::view-transition-old(seasonal-canvas) {
+  display: none;
+}
+
+::view-transition-new(seasonal-canvas) {
+  animation: none;
+}
+
 body.theme-eclipse-transition,
 body.theme-eclipse-transition div,
 body.theme-eclipse-transition span,
 body.theme-eclipse-transition nav,
 body.theme-eclipse-transition header {
-  transition: background-color 2.5s ease-in-out, color 2.5s ease-in-out, border-color 2.5s ease-in-out !important;
+  transition: background-color 1.8s ease-in-out, color 1.8s ease-in-out, border-color 1.8s ease-in-out !important;
 }
 
 body {
@@ -147,7 +161,7 @@ body {
 }
 
 .hover-glow:hover {
-  box-shadow: 0 0 24px 2px rgba(217, 70, 118, 0.2);
+  box-shadow: 0 0 10px 0px rgba(217, 70, 118, 0.05);
 }
 
 .mb-bg {
@@ -161,8 +175,8 @@ body {
 
 .mb-card,
 .mb-module {
-  background: var(--hover-bg);
-  border: 1.25px solid var(--hover-border);
+  background: var(--card-bg);
+  border: 1.25px solid var(--card-border);
   border-radius: 20px;
   backdrop-filter: var(--card-blur, blur(12px));
   -webkit-backdrop-filter: var(--card-blur, blur(12px));
@@ -172,34 +186,34 @@ body {
 }
 
 .mb-card:hover {
-  border-color: var(--card-border);
-  background: var(--card-bg);
+  border-color: var(--hover-border);
+  background: var(--hover-bg);
   transform: translateY(-2px);
-  box-shadow: 0 0 34px 4px var(--ring-track);
+  box-shadow: 0 0 22px 2px color-mix(in srgb, var(--ring-track) 40%, transparent);
 }
 
 .mb-module:hover {
-  border-color: var(--card-border);
-  background: var(--card-bg);
+  border-color: var(--hover-border);
+  background: var(--hover-bg);
   transform: translateY(-4px) scale(1.01);
-  box-shadow: 0 0 36px 4px var(--ring-track);
+  box-shadow: 0 0 22px 2px color-mix(in srgb, var(--ring-track) 40%, transparent);
 }
 
 .dark .mb-card,
 .dark .mb-module {
-  background: rgba(25, 25, 25, 0.7) !important;
+  background: rgba(10, 10, 10, 0.6) !important;
   backdrop-filter: blur(12px) !important;
   -webkit-backdrop-filter: blur(12px) !important;
   border: 1.25px solid rgba(var(--theme-rgb), 0.25) !important;
-  box-shadow: 0 0 28px 2px rgba(var(--theme-rgb), 0.16) !important;
+  box-shadow: 0 0 12px 0px rgba(var(--theme-rgb), 0.04) !important;
   border-radius: 20px !important;
 }
 
 .dark .mb-card:hover,
 .dark .mb-module:hover {
-  background: rgba(10, 10, 10, 0.6) !important;
-  border-color: rgba(var(--theme-rgb), 0.4) !important;
-  box-shadow: 0 0 36px 4px rgba(var(--theme-rgb), 0.26) !important;
+  background: rgba(38, 38, 38, 0.88) !important;
+  border-color: rgba(var(--theme-rgb), 0.45) !important;
+  box-shadow: 0 0 22px 2px rgba(var(--theme-rgb), 0.14) !important;
 }
 
 .mb-track {
@@ -328,7 +342,7 @@ html {
 :root:not(.dark) .bg-\[var\(--card-bg\)\] {
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  box-shadow: 0 0 28px 2px var(--ring-track);
+  box-shadow: 0 0 12px 0px color-mix(in srgb, var(--ring-track) 25%, transparent);
   transition: box-shadow 0.5s ease, background-color 0.3s ease;
 }
 
@@ -351,16 +365,22 @@ html.reduce-motion *::after {
 .text-white\/40,
 .text-white\/45,
 .text-white\/50 {
-  color: color-mix(in srgb, var(--foreground) 80%, transparent);
+  color: color-mix(in srgb, var(--foreground) 88%, transparent);
 }
 
 .text-white\/60,
 .text-white\/70 {
-  color: color-mix(in srgb, var(--foreground) 88%, transparent);
+  color: color-mix(in srgb, var(--foreground) 94%, transparent);
 }
 
 .text-white\/80 {
-  color: color-mix(in srgb, var(--foreground) 92%, transparent);
+  color: color-mix(in srgb, var(--foreground) 97%, transparent);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: color-mix(in srgb, var(--foreground) 35%, transparent) !important;
+  opacity: 1 !important;
 }
 
 /* Global 1.25x border thickness */

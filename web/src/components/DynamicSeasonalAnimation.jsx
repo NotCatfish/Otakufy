@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, memo } from "react";
 import { SETTINGS_KEYS, getSetting } from "@/features/profile/utils/settingsUtils";
-import { createSeasonalParticles } from "@/config/seasonalParticles";
+import { createSeasonalParticles, getCurrentSeasonTheme } from "@/config/seasonalParticles";
 
 function isDarkModeActive() {
   const cls = document.documentElement.classList;
@@ -27,6 +27,8 @@ const DynamicSeasonalAnimation = memo(function DynamicSeasonalAnimation() {
     let lastIsDark = null;
     let isInitialLoad = true;
     let isForceStopped = false;
+    let colorLerp = null;
+    let lastFrameTime = 0;
 
     function resize() {
       canvas.width = window.innerWidth;
@@ -42,8 +44,11 @@ const DynamicSeasonalAnimation = memo(function DynamicSeasonalAnimation() {
       });
     }
 
-    function animate() {
+    function animate(now = performance.now()) {
       if (!isActive) return;
+
+      const dtScale = lastFrameTime ? Math.min(3, Math.max(0.5, (now - lastFrameTime) / 16.6667)) : 1;
+      lastFrameTime = now;
 
       if (currentAlpha < targetAlpha) {
         currentAlpha = Math.min(1.0, currentAlpha + 0.015);
@@ -69,13 +74,49 @@ const DynamicSeasonalAnimation = memo(function DynamicSeasonalAnimation() {
       }
 
       ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (colorLerp) {
+        colorLerp.t = Math.min(1, colorLerp.t + 0.012);
+        const r = Math.round(colorLerp.from[0] + (colorLerp.to[0] - colorLerp.from[0]) * colorLerp.t);
+        const g = Math.round(colorLerp.from[1] + (colorLerp.to[1] - colorLerp.from[1]) * colorLerp.t);
+        const b = Math.round(colorLerp.from[2] + (colorLerp.to[2] - colorLerp.from[2]) * colorLerp.t);
+        const rgb = `${r}, ${g}, ${b}`;
+        particles.forEach((p) => {
+          p.color = rgb;
+        });
+        if (colorLerp.t >= 1) colorLerp = null;
+      }
       ctx.globalAlpha = currentAlpha;
       particles.forEach((p) => {
+        const prevX = p.x;
+        const prevY = p.y;
+        const prevAngle = p.angle;
         p.update();
+        if (dtScale !== 1 && Math.abs(p.y - prevY) < 100 && Math.abs(p.x - prevX) < 100) {
+          p.x = prevX + (p.x - prevX) * dtScale;
+          p.y = prevY + (p.y - prevY) * dtScale;
+          if (typeof prevAngle === "number" && typeof p.angle === "number") {
+            p.angle = prevAngle + (p.angle - prevAngle) * dtScale;
+          }
+        }
         p.draw(ctx);
       });
 
       animId = requestAnimationFrame(animate);
+    }
+
+    function syncParticleTheme(isDark) {
+      const theme = getCurrentSeasonTheme();
+      if (particles.length > 0 && (theme === "WINTER" || theme === "SPRING")) {
+        if (theme === "WINTER") {
+          colorLerp = {
+            from: isDark ? [186, 230, 253] : [255, 255, 255],
+            to: isDark ? [255, 255, 255] : [186, 230, 253],
+            t: 0,
+          };
+        }
+        return true;
+      }
+      return false;
     }
 
     function checkTheme() {
@@ -102,7 +143,7 @@ const DynamicSeasonalAnimation = memo(function DynamicSeasonalAnimation() {
                 animate();
               }
             }, 1000);
-          } else {
+          } else if (!syncParticleTheme(isDark)) {
             initParticles(false);
           }
         }
@@ -110,6 +151,9 @@ const DynamicSeasonalAnimation = memo(function DynamicSeasonalAnimation() {
         animate();
       } else if (isDark !== lastIsDark) {
         lastIsDark = isDark;
+        if (!syncParticleTheme(isDark)) {
+          initParticles(false);
+        }
       }
     }
 
@@ -170,7 +214,13 @@ const DynamicSeasonalAnimation = memo(function DynamicSeasonalAnimation() {
         isForceStopped = false;
         isFadingOutState = false;
         if (getSetting(SETTINGS_KEYS.DISABLE_PARTICLES, false)) return;
-        initParticles(false);
+        const isDark = isDarkModeActive();
+        lastIsDark = isDark;
+        if (particles.length === 0) {
+          initParticles(false);
+        } else {
+          syncParticleTheme(isDark);
+        }
         targetAlpha = 1.0;
         if (!isActive) {
           isActive = true;
@@ -207,6 +257,7 @@ const DynamicSeasonalAnimation = memo(function DynamicSeasonalAnimation() {
         height: "100%",
         pointerEvents: "none",
         zIndex: 1,
+        viewTransitionName: "seasonal-canvas",
       }}
       aria-hidden="true"
     />

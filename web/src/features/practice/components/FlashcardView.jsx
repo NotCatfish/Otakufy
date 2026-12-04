@@ -391,12 +391,12 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
               autoComplete="off"
               autoCorrect="off"
               spellCheck="false"
-              className="w-full bg-transparent border-b border-sakura/40 dark:border-white/20 py-3 text-center text-lg font-medium dark:font-light text-sakura-dark dark:text-white placeholder-sakura/60 dark:placeholder-white/30 focus:outline-none focus:border-sakura-dark dark:focus:border-white transition-colors disabled:opacity-50"
+              className="w-full bg-transparent border-b border-[var(--strong-border)] dark:border-white/25 py-3 text-center text-[21px] font-medium text-[var(--foreground)] placeholder:text-[var(--foreground)]/35 focus:outline-none focus:border-[var(--foreground)] transition-colors disabled:opacity-50"
             />
           </div>
 
           {!skipEnglish && (
-            <div className="flex flex-col mb-8">
+            <div className="flex flex-col mb-10">
               <input
                 id="meaning-input"
                 type="text"
@@ -404,7 +404,7 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
                 value={meaningInput}
                 onChange={(e) => setMeaningInput(e.target.value)}
                 disabled={status !== 'idle' || showSaveModal}
-                className="w-full bg-transparent border-b border-sakura/40 dark:border-white/20 py-3 text-center text-lg font-medium dark:font-light text-sakura-dark dark:text-white placeholder-sakura/60 dark:placeholder-white/30 focus:outline-none focus:border-sakura-dark dark:focus:border-white transition-colors disabled:opacity-50"
+                className="w-full bg-transparent border-b border-[var(--strong-border)] dark:border-white/25 py-3 text-center text-[21px] font-medium text-[var(--foreground)] placeholder:text-[var(--foreground)]/35 focus:outline-none focus:border-[var(--foreground)] transition-colors disabled:opacity-50"
               />
             </div>
           )}
@@ -412,23 +412,28 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
           <div className="flex justify-center w-full">
             {status === 'idle' ? (
               <div className="flex flex-col gap-4 w-full">
-                <p className="text-center text-[10px] uppercase tracking-widest text-sakura-dark dark:text-white/50 font-medium mb-0 mt-[-10px]">
-                  <kbd className="px-1.5 py-0.5 border border-sakura/40 dark:border-white/20 rounded mx-1 bg-sakura/10 dark:bg-transparent font-mono font-bold text-sakura dark:text-white">Enter</kbd>{' '}
+                <p className="text-center text-[13px] uppercase tracking-widest text-[var(--foreground)] font-bold mb-0 mt-3">
+                  <kbd className="px-2 py-0.5 border border-[var(--strong-border)] dark:border-white/25 rounded mx-1 bg-sakura/10 dark:bg-transparent font-mono font-bold text-[var(--foreground)]">Enter</kbd>{' '}
                   {tLocal('Submit')} &nbsp;•&nbsp;
-                  <kbd className="px-1.5 py-0.5 border border-sakura/40 dark:border-white/20 rounded mx-1 bg-sakura/10 dark:bg-transparent font-mono font-bold text-sakura dark:text-white">→</kbd>{' '}
+                  <kbd className="inline-flex items-center justify-center px-2 py-1 border border-[var(--strong-border)] dark:border-white/25 rounded mx-1 bg-sakura/10 dark:bg-transparent align-middle text-[var(--foreground)]">
+                    <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M5 12h14" />
+                      <path d="m13 6 6 6-6 6" />
+                    </svg>
+                  </kbd>{' '}
                   {tLocal('Skip')}
                 </p>
                 <div className="flex gap-6 w-full">
                   <button
                     type="submit"
-                    className="flex-1 py-3 border border-sakura dark:border-white/20 rounded-full text-xs uppercase tracking-[0.2em] bg-sakura dark:bg-transparent text-white hover:bg-sakura-dark dark:hover:bg-white dark:hover:text-black transition-all font-bold shadow-md dark:shadow-none"
+                    className="flex-1 py-3 border border-sakura dark:border-white/25 rounded-full text-[15px] uppercase tracking-[0.2em] bg-sakura dark:bg-transparent text-white hover:bg-sakura-dark dark:hover:bg-white dark:hover:text-black transition-all font-bold shadow-md dark:shadow-none"
                   >
                     {tLocal('Submit')}
                   </button>
                   <button
                     type="button"
                     onClick={handleSkip}
-                    className="flex-1 py-3 border border-sakura/40 dark:border-white/20 rounded-full text-xs uppercase tracking-[0.2em] hover:bg-sakura dark:hover:bg-white hover:text-white dark:hover:text-black transition-all text-sakura-dark dark:text-white/60 font-medium"
+                    className="flex-1 py-3 border border-[var(--strong-border)] dark:border-white/25 rounded-full text-[15px] uppercase tracking-[0.2em] hover:bg-sakura dark:hover:bg-white hover:text-white dark:hover:text-black transition-all text-[var(--foreground)] font-bold"
                   >
                     {tLocal('Skip')}
                   </button>
@@ -440,14 +445,14 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
                       setValidationError('');
                       engineState.navigateBack();
                     }}
-                    className="flex-1 py-3 border border-sakura/40 dark:border-white/20 rounded-full text-xs uppercase tracking-[0.2em] hover:bg-red-500 hover:text-white hover:border-red-500 transition-all text-sakura-dark dark:text-white/60 font-medium"
+                    className="flex-1 py-3 border border-[var(--strong-border)] dark:border-white/25 rounded-full text-[15px] uppercase tracking-[0.2em] hover:bg-red-500 hover:text-white hover:border-red-500 transition-all text-[var(--foreground)] font-bold"
                   >
                     {tLocal('Quit')}
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowSaveModal(true)}
-                    className="flex-1 py-3 border border-sakura/40 dark:border-white/20 rounded-full text-xs uppercase tracking-[0.2em] hover:bg-sakura dark:hover:bg-white hover:text-white dark:hover:text-black transition-all text-sakura-dark dark:text-white/60 font-medium"
+                    className="flex-1 py-3 border border-[var(--strong-border)] dark:border-white/25 rounded-full text-[15px] uppercase tracking-[0.2em] hover:bg-sakura dark:hover:bg-white hover:text-white dark:hover:text-black transition-all text-[var(--foreground)] font-bold"
                   >
                     {tLocal('Save')}
                   </button>
@@ -455,14 +460,14 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
               </div>
             ) : (
               <div className="flex flex-col gap-2 w-full">
-                <p className="text-center text-[10px] uppercase tracking-widest text-sakura-dark dark:text-white/50 font-medium mb-0">
-                  <kbd className="px-1.5 py-0.5 border border-sakura/40 dark:border-white/20 rounded mx-1 bg-sakura/10 dark:bg-transparent font-mono font-bold text-sakura dark:text-white">Enter</kbd>{' '}
+                <p className="text-center text-[13px] uppercase tracking-widest text-[var(--foreground)] font-bold mb-0">
+                  <kbd className="px-2 py-0.5 border border-[var(--strong-border)] dark:border-white/25 rounded mx-1 bg-sakura/10 dark:bg-transparent font-mono font-bold text-[var(--foreground)]">Enter</kbd>{' '}
                   {tLocal('Next')}
                 </p>
                 <button
                   type="button"
                   onClick={handleNext}
-                  className="w-full py-4 bg-sakura dark:bg-white text-white dark:text-black rounded-full text-xs uppercase tracking-[0.2em] hover:bg-sakura-dark dark:hover:bg-white/90 transition-all font-bold shadow-md dark:shadow-none"
+                  className="w-full py-4 bg-sakura dark:bg-white text-white dark:text-black rounded-full text-[15px] uppercase tracking-[0.2em] hover:bg-sakura-dark dark:hover:bg-white/90 transition-all font-bold shadow-md dark:shadow-none"
                 >
                   {currentIndex + 1 >= queue.length ? tLocal('Finish') : tLocal('Next')}
                 </button>

@@ -25,9 +25,9 @@
   /* Glassmorphism & Semantic Tokens */
   --card-bg: #FFFFFF;
   --card-border: rgba(var(--theme-rgb), 0.35);
-  --card-shadow: 0 0 28px 2px rgba(var(--theme-rgb), 0.18);
+  --card-shadow: 0 0 12px 0px rgba(var(--theme-rgb), 0.045);
   --card-blur: blur(12px);
-  --hover-bg: rgba(var(--theme-rgb), 0.12);
+  --hover-bg: rgba(var(--theme-rgb), 0.18);
   --hover-border: rgba(var(--theme-rgb), 0.6);
   --ring-track: rgba(var(--theme-rgb), 0.2);
   --ring-fill: url(#ring-gradient);
@@ -38,7 +38,7 @@
   --badge-xp-border: rgba(var(--theme-rgb), 0.35);
   --badge-xp-text: var(--theme-color);
   --xp-pill-border: rgba(var(--theme-rgb), 0.35);
-  --muted-text: rgba(var(--foreground-rgb), 0.85);
+  --muted-text: rgba(var(--foreground-rgb), 0.92);
   --label-text: var(--theme-color);
   --divider: rgba(var(--theme-rgb), 0.25);
   --scrollbar-thumb: rgba(var(--theme-rgb), 0.4);
@@ -140,8 +140,8 @@
   --badge-xp-border: rgba(var(--theme-rgb), 0.28);
   --badge-xp-text: var(--theme-color);
   --xp-pill-border: rgba(var(--theme-rgb), 0.28);
-  --muted-text: rgba(var(--foreground-rgb), 0.85);
-  --label-text: rgba(var(--foreground-rgb), 0.78);
+  --muted-text: rgba(var(--foreground-rgb), 0.92);
+  --label-text: rgba(var(--foreground-rgb), 0.88);
   --divider: rgba(var(--foreground-rgb), 0.15);
   --scrollbar-thumb: rgba(255, 255, 255, 0.15);
   --scrollbar-thumb-hover: rgba(255, 255, 255, 0.3);

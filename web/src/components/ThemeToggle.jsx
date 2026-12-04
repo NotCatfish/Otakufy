@@ -44,58 +44,35 @@ export default function ThemeToggle() {
   const toggleTheme = () => {
     if (isTransitioning) return;
     setIsTransitioning(true);
-    
-    let timeoutId;
 
-    // Stage 1: Wait for canvas to finish fading, then trigger the DOM switch
-    const onCanvasFaded = () => {
-      window.removeEventListener("canvas-faded-out", onCanvasFaded);
-      clearTimeout(timeoutId);
-      
-      const root = window.document.documentElement;
-
-      const toggleDOM = () => {
-        if (isDark) {
-          root.classList.remove("dark");
-          localStorage.setItem("theme", "light");
-          setIsDark(false);
-        } else {
-          root.classList.add("dark");
-          localStorage.setItem("theme", "dark");
-          setIsDark(true);
-        }
-      };
-
-      const finishTransition = () => {
-        // Stage 3: Wait 2.5s for fast DOM transition to finish, then fade canvas back in
-        setTimeout(() => {
-          document.body.classList.remove("theme-eclipse-transition");
-          window.dispatchEvent(new CustomEvent("sakura-control", { detail: { action: "fade_in" } }));
-          setIsTransitioning(false);
-        }, 2500);
-      };
-
-      if (document.startViewTransition) {
-        document.startViewTransition(() => {
-          toggleDOM();
-        });
-        finishTransition();
+    const root = window.document.documentElement;
+    const toggleDOM = () => {
+      if (isDark) {
+        root.classList.remove("dark");
+        localStorage.setItem("theme", "light");
+        setIsDark(false);
       } else {
-        // Fallback for older browsers
-        document.body.classList.add("theme-eclipse-transition");
-        toggleDOM();
-        finishTransition();
+        root.classList.add("dark");
+        localStorage.setItem("theme", "dark");
+        setIsDark(true);
       }
     };
 
-    // Stage 2: Add listener FIRST so we don't miss a synchronous reply
-    window.addEventListener("canvas-faded-out", onCanvasFaded);
-
-    // Stage 3: Tell canvas to smoothly fade out all particles
-    window.dispatchEvent(new CustomEvent("sakura-control", { detail: { action: "fade_out" } }));
-    
-    // Safety fallback: if canvas-faded-out never fires (e.g., animation is unmounted or disabled), force proceed after 1s
-    timeoutId = setTimeout(onCanvasFaded, 1000);
+    if (document.startViewTransition) {
+      const transition = document.startViewTransition(() => {
+        toggleDOM();
+      });
+      Promise.resolve(transition.finished)
+        .catch(() => {})
+        .finally(() => setIsTransitioning(false));
+    } else {
+      document.body.classList.add("theme-eclipse-transition");
+      toggleDOM();
+      setTimeout(() => {
+        document.body.classList.remove("theme-eclipse-transition");
+        setIsTransitioning(false);
+      }, 1850);
+    }
   };
 
   return (
