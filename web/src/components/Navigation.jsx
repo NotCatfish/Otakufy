@@ -63,7 +63,7 @@ export default function Navigation() {
 
   return (
     <nav
-      className="sticky top-0 z-50 text-[var(--foreground)] dark:text-white backdrop-blur-xl py-3.5 font-light w-full transition-all duration-500 bg-[rgba(255,255,255,0.08)] border-b border-[rgba(var(--theme-rgb),0.3)] shadow-[0_16px_40px_rgba(var(--theme-rgb),0.15)] dark:bg-black/90 dark:border-[var(--divider)] dark:shadow-none"
+      className="sticky top-0 z-50 text-[var(--foreground)] dark:text-white backdrop-blur-xl py-3.5 font-light w-full transition-all duration-500 bg-[rgba(255,255,255,0.08)] border-b border-[rgba(var(--theme-rgb),0.3)] shadow-[0_0_28px_rgba(var(--theme-rgb),0.14)] dark:bg-black/90 dark:border-[var(--divider)]"
     >
       <SmoothFade as="div" delay={0.2} disabled={!isInitialLoad} ignoreExit={true} className="flex justify-between items-center w-full px-4 md:px-6 max-w-[1440px] mx-auto gap-2">
         {/* Far Left: Otakufy Logo & Core Links */}

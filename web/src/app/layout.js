@@ -9,6 +9,7 @@ import { LanguageProvider } from "@/context/LanguageContext";
 
 import DynamicSeasonalAnimation from "@/components/DynamicSeasonalAnimation";
 import TelemetryWrapper from "@/components/TelemetryWrapper";
+import SmoothScroll from "@/components/SmoothScroll";
 
 const notoSerif = Noto_Serif_JP({
   variable: "--font-noto-serif",
@@ -141,6 +142,7 @@ export default async function RootLayout({ children }) {
       <body className="min-h-full flex flex-col mb-bg text-[var(--foreground)] transition-colors" suppressHydrationWarning>
         <LanguageProvider>
           <TransitionProvider>
+            <SmoothScroll />
             <EmailVerificationCloser />
             <Navigation />
             

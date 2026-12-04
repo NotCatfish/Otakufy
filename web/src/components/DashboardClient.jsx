@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import TransitionLink from '@/components/TransitionLink';
-import { PenTool, BookOpen, Asterisk, BookText, Headphones, Shuffle, Play } from 'lucide-react';
+import { Play } from 'lucide-react';
 import DailyObjectives from '@/features/quests/frontend/DailyObjectives';
 import { prefetchCategory } from '@/features/practice/utils/prefetchCategory';
 import { fetchPracticeMeta } from '@/features/practice/services/deckCacheService';
@@ -23,6 +23,7 @@ export default function DashboardClient({ initialProfile }) {
   const { lang, t } = useLanguage();
   const { hasSeenIntro } = useTransitionContext();
   const [profile, setProfile] = useState(initialProfile || null);
+  const [authResolved, setAuthResolved] = useState(Boolean(initialProfile?.id));
   const [mounted, setMounted] = useState(false);
   const [dailyXp, setDailyXp] = useState(0);
   const [xpGoal, setXpGoal] = useState(100);
@@ -75,19 +76,31 @@ export default function DashboardClient({ initialProfile }) {
   };
 
   useEffect(() => {
-    if (!profile) {
+    let active = true;
+    if (!initialProfile?.id) {
       const fetchProfile = async () => {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (session?.user) {
-          const { data } = await supabase.from('profiles').select('*').eq('id', session.user.id).single();
-          if (data) setProfile(data);
+        try {
+          const { data: { session } } = await supabase.auth.getSession();
+          if (session?.user && active) {
+            const { data } = await supabase.from('profiles').select('*').eq('id', session.user.id).single();
+            if (active) {
+              setProfile(data || { id: session.user.id });
+            }
+          }
+        } finally {
+          if (active) setAuthResolved(true);
         }
       };
       fetchProfile();
+    } else {
+      setAuthResolved(true);
     }
-    
+
     setMounted(true);
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [initialProfile?.id]);
 
   const { calculatedLevel, currentLevelXp, xpForNext, xpPercent, totalXp } = calculateLevelStats(profile?.xp || 0);
   const autoJlptLevel = getAutoJlptLevel(calculatedLevel);
@@ -270,7 +283,7 @@ export default function DashboardClient({ initialProfile }) {
             <h2 className="text-[22px] font-semibold text-[var(--foreground)] tracking-wide">
               <RevealText text={t("study_modules")} baseDelay={2.0} />
             </h2>
-            {!profile?.id && (
+            {authResolved && !profile?.id && (
               <span className="text-[14px] tracking-wide px-3.5 py-1.5 rounded-full border border-[var(--strong-border)] bg-[var(--surface)] text-[var(--muted-text)] self-start sm:self-auto">
                 {lang === 'ja' ? 'デモモード：30問セット制限中（ログインで全問解放）' : 'Demo Mode: Limited to 30-question set — Sign in to unlock all access'}
               </span>
@@ -278,12 +291,12 @@ export default function DashboardClient({ initialProfile }) {
           </div>
           <div className="grid grid-cols-2 md:grid-cols-3 gap-4 md:gap-6">
             {[
-              { text: "Kanji", path: "kanji", Icon: PenTool },
-              { text: "Vocabulary", path: "vocabulary", Icon: BookOpen },
-              { text: "Grammar", path: "grammar", Icon: Asterisk },
-              { text: "Reading", path: "comprehension", Icon: BookText },
-              { text: "Listening", path: "listening", Icon: Headphones },
-              { text: "Random", path: "random", Icon: Shuffle }
+              { text: "Kanji", path: "kanji", glyph: "漢" },
+              { text: "Vocabulary", path: "vocabulary", glyph: "語" },
+              { text: "Grammar", path: "grammar", glyph: "文" },
+              { text: "Reading", path: "comprehension", glyph: "読" },
+              { text: "Listening", path: "listening", glyph: "聴" },
+              { text: "Random", path: "random", glyph: "全" }
             ].map((item, i) => (
               <TransitionLink 
                 href={`/practice/${item.path}`}
@@ -291,7 +304,9 @@ export default function DashboardClient({ initialProfile }) {
                 onMouseEnter={() => prefetchCategory(item.path)}
                 className="mb-module rounded-2xl py-8 md:py-12 flex flex-col items-center justify-center gap-2.5 md:gap-3 cursor-pointer group transition-all px-3 text-center"
               >
-                <SmoothFade delay={2.1 + (0.1 * i)} as={item.Icon} className={`w-8 h-8 group-hover:opacity-60 transition-opacity text-[var(--foreground)]`} />
+                <SmoothFade delay={2.1 + (0.1 * i)} className="w-12 h-12 rounded-2xl bg-[var(--badge-xp-bg)] border border-[var(--badge-xp-border)] text-[var(--theme-color)] flex items-center justify-center font-serif text-2xl font-bold group-hover:scale-105 transition-transform">
+                  {item.glyph}
+                </SmoothFade>
                 <span className="text-[19px] font-medium text-[var(--foreground)] group-hover:text-[var(--muted-text)] transition-colors">
                   <RevealText text={t(item.text)} baseDelay={2.2 + (0.1 * i)} />
                 </span>

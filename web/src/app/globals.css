@@ -147,7 +147,7 @@ body {
 }
 
 .hover-glow:hover {
-  box-shadow: 0 0 20px rgba(217, 70, 118, 0.2);
+  box-shadow: 0 0 24px 2px rgba(217, 70, 118, 0.2);
 }
 
 .mb-bg {
@@ -162,7 +162,7 @@ body {
 .mb-card,
 .mb-module {
   background: var(--hover-bg);
-  border: 1px solid var(--hover-border);
+  border: 1.25px solid var(--hover-border);
   border-radius: 20px;
   backdrop-filter: var(--card-blur, blur(12px));
   -webkit-backdrop-filter: var(--card-blur, blur(12px));
@@ -175,14 +175,14 @@ body {
   border-color: var(--card-border);
   background: var(--card-bg);
   transform: translateY(-2px);
-  box-shadow: 0 20px 48px var(--ring-track);
+  box-shadow: 0 0 34px 4px var(--ring-track);
 }
 
 .mb-module:hover {
   border-color: var(--card-border);
   background: var(--card-bg);
   transform: translateY(-4px) scale(1.01);
-  box-shadow: 0 24px 52px var(--ring-track);
+  box-shadow: 0 0 36px 4px var(--ring-track);
 }
 
 .dark .mb-card,
@@ -190,8 +190,8 @@ body {
   background: rgba(25, 25, 25, 0.7) !important;
   backdrop-filter: blur(12px) !important;
   -webkit-backdrop-filter: blur(12px) !important;
-  border: 1px solid rgba(var(--theme-rgb), 0.25) !important;
-  box-shadow: 0 16px 40px -10px rgba(var(--theme-rgb), 0.15) !important;
+  border: 1.25px solid rgba(var(--theme-rgb), 0.25) !important;
+  box-shadow: 0 0 28px 2px rgba(var(--theme-rgb), 0.16) !important;
   border-radius: 20px !important;
 }
 
@@ -199,12 +199,12 @@ body {
 .dark .mb-module:hover {
   background: rgba(10, 10, 10, 0.6) !important;
   border-color: rgba(var(--theme-rgb), 0.4) !important;
-  box-shadow: 0 20px 50px -10px rgba(var(--theme-rgb), 0.25) !important;
+  box-shadow: 0 0 36px 4px rgba(var(--theme-rgb), 0.26) !important;
 }
 
 .mb-track {
   background: var(--card-bg);
-  border: 1px solid var(--card-border);
+  border: 1.25px solid var(--card-border);
   border-radius: 999px;
 }
 
@@ -229,7 +229,7 @@ body {
 }
 
 .mb-row {
-  border-bottom: 1px solid var(--card-border);
+  border-bottom: 1.25px solid var(--card-border);
   transition: background-color 0.15s ease;
 }
 
@@ -238,7 +238,7 @@ body {
 }
 
 .mb-check {
-  border: 1px solid var(--card-border);
+  border: 1.25px solid var(--card-border);
   background: var(--card-bg);
   border-radius: 6px;
 }
@@ -322,7 +322,7 @@ html {
 :root:not(.dark) .bg-\[var\(--card-bg\)\] {
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  box-shadow: 0 16px 40px var(--ring-track);
+  box-shadow: 0 0 28px 2px var(--ring-track);
   transition: box-shadow 0.5s ease, background-color 0.3s ease;
 }
 
@@ -355,4 +355,25 @@ html.reduce-motion *::after {
 
 .text-white\/80 {
   color: color-mix(in srgb, var(--foreground) 92%, transparent);
+}
+
+/* Global 1.25x border thickness */
+.border {
+  border-width: 1.25px;
+}
+
+.border-t {
+  border-top-width: 1.25px;
+}
+
+.border-b {
+  border-bottom-width: 1.25px;
+}
+
+.border-l {
+  border-left-width: 1.25px;
+}
+
+.border-r {
+  border-right-width: 1.25px;
 }

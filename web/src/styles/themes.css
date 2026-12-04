@@ -25,7 +25,7 @@
   /* Glassmorphism & Semantic Tokens */
   --card-bg: #FFFFFF;
   --card-border: rgba(var(--theme-rgb), 0.35);
-  --card-shadow: 0 16px 40px rgba(var(--theme-rgb), 0.2);
+  --card-shadow: 0 0 28px 2px rgba(var(--theme-rgb), 0.18);
   --card-blur: blur(12px);
   --hover-bg: rgba(var(--theme-rgb), 0.12);
   --hover-border: rgba(var(--theme-rgb), 0.6);
