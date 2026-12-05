@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import TransitionLink from '@/components/TransitionLink';
-import { Play } from 'lucide-react';
+import { Play, BookA, BookOpenText, Headphones, Shuffle } from 'lucide-react';
 import DailyObjectives from '@/features/quests/frontend/DailyObjectives';
 import { prefetchCategory } from '@/features/practice/utils/prefetchCategory';
 import { fetchPracticeMeta } from '@/features/practice/services/deckCacheService';
@@ -174,7 +174,7 @@ export default function DashboardClient({ initialProfile }) {
                 delay={0.8}
                 className={`inline-flex items-center px-3.5 py-1.5 rounded-full bg-[var(--badge-streak-bg)] border border-[var(--badge-streak-border)] text-[var(--badge-streak-text)] font-medium text-[14px]`}
               >
-                <span>{`${toKanji(profile?.streak || 0)} ${t("Day Streak")}`}</span>
+                <span>{`${toKanji(profile?.streak || 0)} ${t("Day Login Streak")}`}</span>
               </SmoothFade>
               <SmoothFade 
                 delay={4.2}
@@ -234,7 +234,7 @@ export default function DashboardClient({ initialProfile }) {
                   style={{
                     filter: `drop-shadow(0 0 ${4 + (xpPercent / 100) * 8}px rgba(255, 154, 158, ${0.3 + (xpPercent / 100) * 0.5}))`
                   }}
-                  className="transition-all duration-1000 ease-out" 
+                  className="transition-all duration-[1333ms] ease-out" 
                 />
               </svg>
               
@@ -292,26 +292,35 @@ export default function DashboardClient({ initialProfile }) {
           <div className="grid grid-cols-2 md:grid-cols-3 gap-4 md:gap-6">
             {[
               { text: "Kanji", path: "kanji", glyph: "漢" },
-              { text: "Vocabulary", path: "vocabulary", glyph: "語" },
+              { text: "Vocabulary", path: "vocabulary", Icon: BookA },
               { text: "Grammar", path: "grammar", glyph: "文" },
-              { text: "Reading", path: "comprehension", glyph: "読" },
-              { text: "Listening", path: "listening", glyph: "聴" },
-              { text: "Random", path: "random", glyph: "全" }
-            ].map((item, i) => (
+              { text: "Reading", path: "comprehension", Icon: BookOpenText },
+              { text: "Listening", path: "listening", Icon: Headphones },
+              { text: "Random", path: "random", Icon: Shuffle }
+            ].map((item, i) => {
+              const ModuleIcon = item.Icon;
+              return (
               <TransitionLink 
                 href={`/practice/${item.path}`}
                 key={i} 
                 onMouseEnter={() => prefetchCategory(item.path)}
                 className="mb-module rounded-2xl py-8 md:py-12 flex flex-col items-center justify-center gap-2.5 md:gap-3 cursor-pointer group transition-all px-3 text-center"
               >
-                <SmoothFade delay={2.1 + (0.1 * i)} className="w-12 h-12 rounded-2xl bg-[var(--badge-xp-bg)] border border-[var(--badge-xp-border)] text-[var(--theme-color)] flex items-center justify-center font-serif text-2xl font-bold group-hover:scale-105 transition-transform">
-                  {item.glyph}
+                <SmoothFade delay={2.1 + (0.1 * i)} className="w-12 h-12 rounded-2xl bg-[var(--surface-hover)] border border-[var(--strong-border)] text-[var(--theme-text)] flex items-center justify-center group-hover:scale-105 transition-transform">
+                  {ModuleIcon ? (
+                    <ModuleIcon className="w-6 h-6" strokeWidth={2} aria-hidden="true" />
+                  ) : item.emoji ? (
+                    <span className="text-2xl leading-none select-none" aria-hidden="true">{item.emoji}</span>
+                  ) : (
+                    <span className="font-serif text-xl font-bold leading-none select-none" aria-hidden="true">{item.glyph}</span>
+                  )}
                 </SmoothFade>
-                <span className="text-[19px] font-medium text-[var(--foreground)] group-hover:text-[var(--muted-text)] transition-colors">
+                <span className="text-[19px] font-bold text-[var(--heading-color)] group-hover:text-[var(--muted-text)] transition-colors">
                   <RevealText text={t(item.text)} baseDelay={2.2 + (0.1 * i)} />
                 </span>
               </TransitionLink>
-            ))}
+              );
+            })}
           </div>
         </SmoothFade>
 
@@ -320,7 +329,7 @@ export default function DashboardClient({ initialProfile }) {
           
           <section className="mb-card rounded-lg p-6 flex flex-col justify-between">
             <div>
-              <h2 className="text-[22px] font-semibold text-[var(--foreground)] mb-5 tracking-wide">
+              <h2 className="text-[22px] font-bold text-[var(--heading-color)] mb-5 tracking-wide">
                 <RevealText text={t("smart_review")} baseDelay={2.8}  />
               </h2>
               <div className="flex flex-col gap-2">

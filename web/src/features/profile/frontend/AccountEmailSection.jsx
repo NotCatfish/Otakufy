@@ -165,16 +165,8 @@ export default function AccountEmailSection({
         </div>
 
         <div className="flex items-center gap-4 bg-[var(--card-bg)] border border-[var(--card-border)] px-5 py-2.5 rounded-xl w-full sm:w-auto justify-between sm:justify-start">
-          <span className="font-mono font-medium text-sm text-white">{showEmail ? emailString : maskedEmail}</span>
+          <span className="font-mono font-medium text-sm text-white">{maskedEmail}</span>
           <div className="flex items-center gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={() => setShowEmail(!showEmail)}
-              className="text-[11px] uppercase tracking-widest font-semibold text-white/50 hover:text-white transition-colors"
-            >
-              {showEmail ? t('Hide') : t('Reveal')}
-            </button>
-            <span className="text-white/20">|</span>
             <button
               type="button"
               onClick={() => {

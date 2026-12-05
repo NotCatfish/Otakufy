@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, memo } from "react";
 import { SETTINGS_KEYS, getSetting } from "@/features/profile/utils/settingsUtils";
-import { createSeasonalParticles, getCurrentSeasonTheme } from "@/config/seasonalParticles";
+import { createSeasonalParticles, getCurrentSeasonTheme, getSeasonalParticleSpec, spawnOffscreenParticle } from "@/config/seasonalParticles";
 
 function isDarkModeActive() {
   const cls = document.documentElement.classList;
@@ -19,16 +19,30 @@ const DynamicSeasonalAnimation = memo(function DynamicSeasonalAnimation() {
 
     const initialDisabled = getSetting(SETTINGS_KEYS.DISABLE_PARTICLES, false);
     let animId;
+    let introTimer = null;
+    let isUnmounted = false;
     let isActive = false;
     let currentAlpha = initialDisabled ? 0.0 : 1.0;
     let targetAlpha = initialDisabled ? 0.0 : 1.0;
     let isFadingOutState = false;
     let particles = [];
+    let drainingParticles = [];
+    let pendingSpawn = null;
     let lastIsDark = null;
     let isInitialLoad = true;
-    let isForceStopped = false;
-    let colorLerp = null;
+    let isForceStopped = initialDisabled;
     let lastFrameTime = 0;
+    let colorLerp = null;
+
+    function getSnowVisualTarget(isDark) {
+      return isDark
+        ? { rgb: [255, 255, 255], lineWidthMin: 0.9, lineScale: 1.3 }
+        : { rgb: [75, 97, 161], lineWidthMin: 1.9, lineScale: 2.5 };
+    }
+
+    function easeInOut(t) {
+      return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    }
 
     function resize() {
       canvas.width = window.innerWidth;
@@ -44,19 +58,118 @@ const DynamicSeasonalAnimation = memo(function DynamicSeasonalAnimation() {
       });
     }
 
+    function drainAndQueueNext(isDark, shouldSpawnNext) {
+      particles.forEach((p) => {
+        if (!shouldSpawnNext) {
+          // Only keep particles currently visible on screen; drop offscreen particles above/below viewport
+          if (p.y < 0 || p.y > canvas.height) return;
+        }
+        p.noRespawn = true;
+        drainingParticles.push(p);
+      });
+      particles = [];
+      if (shouldSpawnNext) {
+        const spec = getSeasonalParticleSpec({ isDark });
+        pendingSpawn = { spec, total: spec.count, spawned: 0, startTime: performance.now() };
+      } else {
+        pendingSpawn = null;
+      }
+    }
+
+    function stepParticleList(list, dtScale) {
+      for (let i = list.length - 1; i >= 0; i--) {
+        const p = list[i];
+        const prevX = p.x;
+        const prevY = p.y;
+        const prevAngle = p.angle;
+        p.update();
+        if (dtScale !== 1 && !p.dead && Math.abs(p.y - prevY) < 100 && Math.abs(p.x - prevX) < 100) {
+          p.x = prevX + (p.x - prevX) * dtScale;
+          p.y = prevY + (p.y - prevY) * dtScale;
+          if (typeof prevAngle === "number" && typeof p.angle === "number") {
+            p.angle = prevAngle + (p.angle - prevAngle) * dtScale;
+          }
+        }
+        if (p.dead) {
+          list.splice(i, 1);
+        } else {
+          p.draw(ctx);
+        }
+      }
+    }
+
     function animate(now = performance.now()) {
-      if (!isActive) return;
+      if (!isActive || isUnmounted) return;
+
+      if (!isForceStopped && getSetting(SETTINGS_KEYS.DISABLE_PARTICLES, false)) {
+        isForceStopped = true;
+        colorLerp = null;
+        drainAndQueueNext(liveIsDark, false);
+      }
+
+      const liveIsDark = isDarkModeActive();
+      if (liveIsDark !== lastIsDark) {
+        lastIsDark = liveIsDark;
+        applyThemeTransitionToParticles(liveIsDark);
+      }
 
       const dtScale = lastFrameTime ? Math.min(3, Math.max(0.5, (now - lastFrameTime) / 16.6667)) : 1;
       lastFrameTime = now;
 
       if (currentAlpha < targetAlpha) {
-        currentAlpha = Math.min(1.0, currentAlpha + 0.015);
+        currentAlpha = Math.min(1.0, currentAlpha + 0.015 * dtScale);
       } else if (currentAlpha > targetAlpha) {
-        currentAlpha = Math.max(0.0, currentAlpha - 0.015);
+        currentAlpha = Math.max(0.0, currentAlpha - 0.05 * dtScale);
       }
 
-      if (currentAlpha <= 0.01 && targetAlpha === 0.0) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (colorLerp) {
+        const rawT = Math.min(1, (now - colorLerp.startTime) / colorLerp.duration);
+        const eased = easeInOut(rawT);
+        const r = Math.round(colorLerp.fromRgb[0] + (colorLerp.toRgb[0] - colorLerp.fromRgb[0]) * eased);
+        const g = Math.round(colorLerp.fromRgb[1] + (colorLerp.toRgb[1] - colorLerp.fromRgb[1]) * eased);
+        const b = Math.round(colorLerp.fromRgb[2] + (colorLerp.toRgb[2] - colorLerp.fromRgb[2]) * eased);
+        colorLerp.currentRgb = [r, g, b];
+        const rgbStr = `${r}, ${g}, ${b}`;
+        const lwMin = colorLerp.fromLineWidthMin + (colorLerp.toLineWidthMin - colorLerp.fromLineWidthMin) * eased;
+        const lScale = colorLerp.fromLineScale + (colorLerp.toLineScale - colorLerp.fromLineScale) * eased;
+        particles.forEach((p) => {
+          p.color = rgbStr;
+          p.lineWidthMin = lwMin;
+          p.lineScale = lScale;
+        });
+        if (rawT >= 1) {
+          colorLerp = null;
+        }
+      }
+      ctx.globalAlpha = currentAlpha;
+
+      stepParticleList(drainingParticles, dtScale);
+
+      // Gradually increase particle count from 0% to 100% over 5 seconds when enabled
+      if (pendingSpawn && !isForceStopped) {
+        const elapsed = Math.max(0, now - pendingSpawn.startTime);
+        const progress = Math.min(1, elapsed / 5000);
+        const targetSpawned = Math.min(pendingSpawn.total, Math.floor(pendingSpawn.total * progress));
+        if (pendingSpawn.spawned < targetSpawned) {
+          while (pendingSpawn.spawned < targetSpawned) {
+            const p = spawnOffscreenParticle(pendingSpawn.spec, canvas.width, canvas.height);
+            p.y = p.vy < 0 ? canvas.height + 4 : -4;
+            particles.push(p);
+            pendingSpawn.spawned += 1;
+          }
+          particles.sort((a, b) => a.depth - b.depth);
+        }
+        if (progress >= 1 && pendingSpawn.spawned >= pendingSpawn.total) {
+          pendingSpawn = null;
+        }
+      }
+
+      stepParticleList(particles, dtScale);
+
+      if (isForceStopped && drainingParticles.length === 0 && particles.length === 0) {
+        pendingSpawn = null;
+        colorLerp = null;
         if (isFadingOutState) {
           isFadingOutState = false;
           window.dispatchEvent(new CustomEvent("canvas-faded-out"));
@@ -67,64 +180,55 @@ const DynamicSeasonalAnimation = memo(function DynamicSeasonalAnimation() {
         return;
       }
 
-      if (targetAlpha === 0 && currentAlpha === 0) {
-        isActive = false;
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        return;
-      }
-
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      if (colorLerp) {
-        colorLerp.t = Math.min(1, colorLerp.t + 0.012);
-        const r = Math.round(colorLerp.from[0] + (colorLerp.to[0] - colorLerp.from[0]) * colorLerp.t);
-        const g = Math.round(colorLerp.from[1] + (colorLerp.to[1] - colorLerp.from[1]) * colorLerp.t);
-        const b = Math.round(colorLerp.from[2] + (colorLerp.to[2] - colorLerp.from[2]) * colorLerp.t);
-        const rgb = `${r}, ${g}, ${b}`;
-        particles.forEach((p) => {
-          p.color = rgb;
-        });
-        if (colorLerp.t >= 1) colorLerp = null;
-      }
-      ctx.globalAlpha = currentAlpha;
-      particles.forEach((p) => {
-        const prevX = p.x;
-        const prevY = p.y;
-        const prevAngle = p.angle;
-        p.update();
-        if (dtScale !== 1 && Math.abs(p.y - prevY) < 100 && Math.abs(p.x - prevX) < 100) {
-          p.x = prevX + (p.x - prevX) * dtScale;
-          p.y = prevY + (p.y - prevY) * dtScale;
-          if (typeof prevAngle === "number" && typeof p.angle === "number") {
-            p.angle = prevAngle + (p.angle - prevAngle) * dtScale;
-          }
-        }
-        p.draw(ctx);
-      });
-
       animId = requestAnimationFrame(animate);
     }
 
-    function syncParticleTheme(isDark) {
-      const theme = getCurrentSeasonTheme();
-      if (particles.length > 0 && (theme === "WINTER" || theme === "SPRING")) {
-        if (theme === "WINTER") {
-          colorLerp = {
-            from: isDark ? [186, 230, 253] : [255, 255, 255],
-            to: isDark ? [255, 255, 255] : [186, 230, 253],
-            t: 0,
-          };
-        }
-        return true;
+    function applyThemeTransitionToParticles(isDark) {
+      const season = getCurrentSeasonTheme();
+      if (season === "WINTER" && particles.length > 0 && !isForceStopped) {
+        const to = getSnowVisualTarget(isDark);
+        const fallbackFrom = getSnowVisualTarget(!isDark);
+        const first = particles[0];
+        const parsedRgb =
+          colorLerp?.currentRgb ||
+          (typeof first?.color === "string"
+            ? first.color.split(",").map((n) => Number(n.trim()))
+            : fallbackFrom.rgb);
+        const fromRgb =
+          parsedRgb.length === 3 && parsedRgb.every((n) => !Number.isNaN(n))
+            ? parsedRgb
+            : fallbackFrom.rgb;
+        colorLerp = {
+          startTime: performance.now(),
+          duration: 1800,
+          fromRgb,
+          toRgb: to.rgb,
+          currentRgb: [...fromRgb],
+          fromLineWidthMin: typeof first?.lineWidthMin === "number" ? first.lineWidthMin : fallbackFrom.lineWidthMin,
+          toLineWidthMin: to.lineWidthMin,
+          fromLineScale: typeof first?.lineScale === "number" ? first.lineScale : fallbackFrom.lineScale,
+          toLineScale: to.lineScale,
+        };
+        return;
       }
-      return false;
+      if (season === "SPRING" && particles.length > 0 && !isForceStopped) {
+        return;
+      }
+      drainAndQueueNext(isDark, !isForceStopped);
     }
 
     function checkTheme() {
       const isDark = isDarkModeActive();
 
+      if (isForceStopped || getSetting(SETTINGS_KEYS.DISABLE_PARTICLES, false)) {
+        lastIsDark = isDark;
+        isInitialLoad = false;
+        return;
+      }
+
       if (!isActive) {
         isActive = true;
-        if (isDark !== lastIsDark || particles.length === 0) {
+        if (isDark !== lastIsDark || (particles.length === 0 && drainingParticles.length === 0 && !pendingSpawn)) {
           lastIsDark = isDark;
           resize();
 
@@ -134,8 +238,8 @@ const DynamicSeasonalAnimation = memo(function DynamicSeasonalAnimation() {
             targetAlpha = 0.0;
             isInitialLoad = false;
 
-            setTimeout(() => {
-              if (getSetting(SETTINGS_KEYS.DISABLE_PARTICLES, false) || isForceStopped) return;
+            introTimer = setTimeout(() => {
+              if (isUnmounted || getSetting(SETTINGS_KEYS.DISABLE_PARTICLES, false) || isForceStopped) return;
               targetAlpha = 1.0;
               if (!isActive) {
                 isActive = true;
@@ -143,17 +247,15 @@ const DynamicSeasonalAnimation = memo(function DynamicSeasonalAnimation() {
                 animate();
               }
             }, 1000);
-          } else if (!syncParticleTheme(isDark)) {
-            initParticles(false);
+          } else {
+            applyThemeTransitionToParticles(isDark);
           }
         }
         if (animId) cancelAnimationFrame(animId);
         animate();
       } else if (isDark !== lastIsDark) {
         lastIsDark = isDark;
-        if (!syncParticleTheme(isDark)) {
-          initParticles(false);
-        }
+        applyThemeTransitionToParticles(isDark);
       }
     }
 
@@ -186,17 +288,24 @@ const DynamicSeasonalAnimation = memo(function DynamicSeasonalAnimation() {
       const { action } = e.detail;
       if (action === "stop") {
         isForceStopped = true;
-        targetAlpha = 0.0;
+        colorLerp = null;
+        drainAndQueueNext(isDarkModeActive(), false);
+        if (!isActive || (particles.length === 0 && drainingParticles.length === 0)) {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          isActive = false;
+        }
       } else if (action === "normal") {
         isForceStopped = false;
         isFadingOutState = false;
         if (getSetting(SETTINGS_KEYS.DISABLE_PARTICLES, false)) return;
 
         lastIsDark = isDarkModeActive();
-        if (particles.length === 0 || currentAlpha <= 0.05) {
-          initParticles(false);
+        if (particles.length === 0 && !pendingSpawn) {
+          const spec = getSeasonalParticleSpec({ isDark: lastIsDark });
+          pendingSpawn = { spec, total: spec.count, spawned: 0, startTime: performance.now() };
         }
         targetAlpha = 1.0;
+        if (currentAlpha <= 0) currentAlpha = 1.0;
         if (!isActive) {
           isActive = true;
           if (animId) cancelAnimationFrame(animId);
@@ -204,11 +313,13 @@ const DynamicSeasonalAnimation = memo(function DynamicSeasonalAnimation() {
         }
       } else if (action === "fade_out") {
         isForceStopped = true;
-        if (!isActive || currentAlpha === 0) {
+        colorLerp = null;
+        drainAndQueueNext(isDarkModeActive(), false);
+        if (!isActive || (particles.length === 0 && drainingParticles.length === 0)) {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
           window.dispatchEvent(new CustomEvent("canvas-faded-out"));
         } else {
           isFadingOutState = true;
-          targetAlpha = 0.0;
         }
       } else if (action === "fade_in") {
         isForceStopped = false;
@@ -216,12 +327,12 @@ const DynamicSeasonalAnimation = memo(function DynamicSeasonalAnimation() {
         if (getSetting(SETTINGS_KEYS.DISABLE_PARTICLES, false)) return;
         const isDark = isDarkModeActive();
         lastIsDark = isDark;
-        if (particles.length === 0) {
-          initParticles(false);
-        } else {
-          syncParticleTheme(isDark);
+        if (particles.length === 0 && !pendingSpawn) {
+          const spec = getSeasonalParticleSpec({ isDark });
+          pendingSpawn = { spec, total: spec.count, spawned: 0, startTime: performance.now() };
         }
         targetAlpha = 1.0;
+        if (currentAlpha <= 0) currentAlpha = 1.0;
         if (!isActive) {
           isActive = true;
           animate();
@@ -236,7 +347,9 @@ const DynamicSeasonalAnimation = memo(function DynamicSeasonalAnimation() {
     checkTheme();
 
     return () => {
+      isUnmounted = true;
       isActive = false;
+      if (introTimer) clearTimeout(introTimer);
       if (animId) cancelAnimationFrame(animId);
       observer.disconnect();
       window.removeEventListener("sakura-control", handleControl);
@@ -250,8 +363,10 @@ const DynamicSeasonalAnimation = memo(function DynamicSeasonalAnimation() {
       style={{
         position: "fixed",
         top: 0,
-        left: "50%",
-        transform: "translateX(-50%)",
+        left: 0,
+        right: 0,
+        marginLeft: "auto",
+        marginRight: "auto",
         width: "100%",
         maxWidth: "1440px",
         height: "100%",

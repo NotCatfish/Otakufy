@@ -8,14 +8,14 @@ export default function Button({
   active = false,
   ...props 
 }) {
-  const baseClasses = 'transition-all flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed';
+  const baseClasses = 'cursor-pointer transition-all flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed';
   
   const variants = {
     primary: 'bg-white text-black font-semibold hover:bg-white/90 shadow-sm rounded-xl',
     outline: 'border border-[var(--strong-border)] text-white/80 hover:text-white font-semibold hover:border-white/40 bg-[var(--surface-hover)] rounded-xl',
     ghost: active 
-      ? 'bg-[var(--surface-hover)] text-white font-medium rounded-lg' 
-      : 'text-white/50 hover:text-white font-medium rounded-lg',
+      ? 'bg-[var(--surface-hover)] text-[var(--heading-color)] font-semibold rounded-lg' 
+      : 'text-white/60 hover:text-white font-medium rounded-lg',
     pill: 'rounded-full text-[11px] uppercase tracking-widest font-semibold text-white/50 hover:text-white',
     'pill-active': 'rounded-full text-[11px] uppercase tracking-widest font-semibold bg-white text-black shadow-md',
   };

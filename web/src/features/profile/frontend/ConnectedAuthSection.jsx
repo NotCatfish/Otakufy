@@ -338,13 +338,13 @@ export default function ConnectedAuthSection({
     <div className="bg-[var(--surface)] border border-[var(--strong-border)] rounded-2xl p-6 sm:p-8 shadow-xl space-y-6">
       {/* Header */}
       <div>
-        <h2 className="text-lg font-semibold flex flex-wrap items-center gap-3 text-white mb-1">
+        <h2 className="text-[22px] font-bold flex flex-wrap items-center gap-3 text-white mb-1">
           {t('Account Security & Login Methods')}
           <span className="text-[10px] bg-[var(--surface-hover)] text-white/75 border border-[var(--strong-border)] px-2.5 py-0.5 rounded-full font-semibold uppercase tracking-widest">
             {t('Private · Only visible to you')}
           </span>
         </h2>
-        <p className="text-[13px] text-white/50">
+        <p className="text-[16px] text-white/50">
           {t('Primary login uses your email and password. You can optionally connect a standalone Google account as a secondary login.')}
         </p>
       </div>
@@ -353,22 +353,14 @@ export default function ConnectedAuthSection({
       <div className="p-4 rounded-xl bg-[var(--card-bg)] border border-[var(--card-border)] space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-sm font-semibold text-white">
-              {showPrimaryEmail ? primaryEmail : maskEmail(primaryEmail)}
+            <span className="font-mono text-[15px] font-semibold text-white">
+              {maskEmail(primaryEmail)}
             </span>
-            <span className="text-[10px] uppercase tracking-widest font-semibold px-2 py-0.5 rounded-full border border-[var(--strong-border)] bg-[var(--surface)] text-[var(--status-active-text)]">
+            <span className="text-[10px] uppercase tracking-widest font-semibold px-2 py-0.5 rounded-full border border-[var(--strong-border)] bg-[var(--surface)] text-white/75">
               {t('Primary')}
             </span>
           </div>
           <div className="flex items-center gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={() => setShowPrimaryEmail(!showPrimaryEmail)}
-              className="text-[11px] uppercase tracking-widest font-semibold text-white/50 hover:text-white transition-colors cursor-pointer"
-            >
-              {showPrimaryEmail ? t('Hide') : t('Reveal')}
-            </button>
-            <span className="text-white/20">|</span>
             <button
               type="button"
               onClick={() => {
@@ -462,11 +454,9 @@ export default function ConnectedAuthSection({
       {/* 2. Standalone Secondary Google OAuth Section (No password required) */}
       <div className="p-4 rounded-xl bg-[var(--card-bg)] border border-[var(--card-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-mono text-sm font-semibold text-white">
+          <span className="font-mono text-[15px] font-semibold text-white">
             {hasSecondaryGoogle
-              ? showSecondaryEmail
-                ? googleEmail
-                : maskEmail(googleEmail)
+              ? maskEmail(googleEmail)
               : t('No Secondary Google Linked')}
           </span>
           <span className="text-[10px] uppercase tracking-widest font-semibold px-2 py-0.5 rounded-full border border-[var(--strong-border)] bg-[var(--surface)] text-white/75">
@@ -474,29 +464,23 @@ export default function ConnectedAuthSection({
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
           {hasSecondaryGoogle ? (
             <>
               <button
                 type="button"
-                onClick={() => setShowSecondaryEmail(!showSecondaryEmail)}
-                className="text-[11px] uppercase tracking-widest font-semibold text-white/50 hover:text-white transition-colors cursor-pointer mr-1"
-              >
-                {showSecondaryEmail ? t('Hide') : t('Reveal')}
-              </button>
-              <button
-                type="button"
                 disabled={Boolean(busyAction)}
                 onClick={() => openOAuthPasswordModal('change')}
-                className="px-3.5 py-2 rounded-xl bg-white text-black text-xs font-semibold uppercase tracking-wider hover:bg-white/90 transition-colors disabled:opacity-50 cursor-pointer"
+                className="text-[11px] uppercase tracking-widest font-semibold text-white/75 hover:text-white transition-colors disabled:opacity-50 cursor-pointer"
               >
                 {busyAction === 'secondary_oauth' ? t('Opening Google...') : t('Change')}
               </button>
+              <span className="text-white/20">|</span>
               <button
                 type="button"
                 disabled={Boolean(busyAction)}
                 onClick={() => openOAuthPasswordModal('remove')}
-                className="px-3.5 py-2 rounded-xl bg-[var(--danger-btn-bg)] hover:bg-[var(--danger-btn-bg-hover)] border border-[var(--danger-btn-border)] text-xs font-semibold uppercase tracking-wider text-[var(--danger-btn-text)] transition-colors disabled:opacity-50 cursor-pointer"
+                className="text-[11px] uppercase tracking-widest font-semibold text-[var(--danger-text)] hover:opacity-80 transition-colors disabled:opacity-50 cursor-pointer"
               >
                 {busyAction === 'remove_secondary' ? t('Removing...') : t('Remove')}
               </button>
@@ -506,7 +490,7 @@ export default function ConnectedAuthSection({
               type="button"
               disabled={Boolean(busyAction)}
               onClick={() => openOAuthPasswordModal('connect')}
-              className="px-4 py-2 rounded-xl bg-white text-black text-xs font-semibold uppercase tracking-wider hover:bg-white/90 transition-colors disabled:opacity-50 cursor-pointer"
+              className="text-[11px] uppercase tracking-widest font-semibold text-white/75 hover:text-white transition-colors disabled:opacity-50 cursor-pointer"
             >
               {busyAction === 'secondary_oauth' ? t('Opening Google...') : t('Connect Google')}
             </button>
@@ -518,10 +502,10 @@ export default function ConnectedAuthSection({
       <div className="p-4 rounded-xl bg-[var(--card-bg)] border border-[var(--card-border)] space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <span className="text-sm font-semibold text-white">
+            <span className="text-[16px] font-semibold text-white">
               {hasPassword ? t('Account Password') : t('Set Password')}
             </span>
-            <p className="text-xs text-white/50 mt-0.5">
+            <p className="text-[14.5px] text-white/50 mt-0.5">
               {hasPassword
                 ? t('Password is set. Used for primary email login, changing your email, and deletion.')
                 : t('Set a primary password for your account email.')}
@@ -535,7 +519,7 @@ export default function ConnectedAuthSection({
                 setShowChangePasswordForm(!showChangePasswordForm);
                 setPasswordFieldError('');
               }}
-              className="px-3.5 py-2 rounded-xl bg-white text-black text-xs font-semibold uppercase tracking-wider hover:bg-white/90 transition-colors disabled:opacity-50 cursor-pointer shrink-0"
+              className="text-[11px] uppercase tracking-widest font-semibold text-white/75 hover:text-white transition-colors disabled:opacity-50 cursor-pointer shrink-0"
             >
               {showChangePasswordForm ? t('Cancel') : t('Change Password')}
             </button>

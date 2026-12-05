@@ -140,6 +140,7 @@ export default async function RootLayout({ children }) {
         />
       </head>
       <body className="min-h-full flex flex-col mb-bg text-[var(--foreground)] transition-colors" suppressHydrationWarning>
+        <div aria-hidden="true" className="theme-backdrop" />
         <LanguageProvider>
           <TransitionProvider>
             <SmoothScroll />

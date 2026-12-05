@@ -236,18 +236,20 @@ export default function LeaderboardPage() {
         </h1>
         
         {session && (
-          <div className="flex bg-[var(--surface-hover)] border border-[var(--strong-border)] p-1 rounded-full w-fit">
+          <div className="flex bg-[var(--surface)] border border-[var(--strong-border)] p-1 rounded-xl w-fit min-h-[46px] items-center">
             <Button 
-              variant={leaderboardMode === 'global' ? 'pill-active' : 'pill'}
+              variant="ghost"
+              active={leaderboardMode === 'global'}
               onClick={() => setLeaderboardMode('global')}
-              className="px-6 py-2"
+              className="px-6"
             >
               {t("Global")}
             </Button>
             <Button 
-              variant={leaderboardMode === 'friends' ? 'pill-active' : 'pill'}
+              variant="ghost"
+              active={leaderboardMode === 'friends'}
               onClick={() => setLeaderboardMode('friends')}
-              className="px-6 py-2"
+              className="px-6"
             >
               {t("Friends")}
             </Button>
@@ -270,7 +272,7 @@ export default function LeaderboardPage() {
           currentLeaderboard.map((user, index) => (
             <SmoothFade delay={0.3 + (index * 0.05)} key={user.id}>
             <Link href={`/profile/${user.id}`} className={`group block ${session?.user?.id === user.id ? 'relative z-10 scale-[1.02]' : ''}`}>
-              <div className={`flex items-center gap-3 md:gap-6 p-4 md:p-6 rounded-2xl transition-all ${session?.user?.id === user.id ? 'border border-[var(--strong-border)] bg-[var(--surface-hover)]' : 'border border-[var(--strong-border)] bg-[var(--surface)] hover:border-[var(--strong-border)] hover:bg-[var(--surface)]'}`}>
+              <div className={`flex items-center gap-3 md:gap-6 p-4 md:p-6 rounded-2xl transition-all border border-[var(--strong-border)] bg-[var(--surface)] hover:border-[var(--hover-border)] hover:bg-transparent`}>
                 <div className={`w-8 md:w-12 text-center text-lg md:text-xl mb-mono shrink-0 ${session?.user?.id === user.id ? 'text-white font-semibold' : 'text-white/30 group-hover:text-white transition-colors'}`}>
                   #{user.rank || (index + 1)}
                 </div>
@@ -289,7 +291,7 @@ export default function LeaderboardPage() {
 
                 <div className="flex flex-col items-end justify-center shrink-0">
                   <span className={`text-[14px] md:text-[16px] mb-mono transition-colors ${session?.user?.id === user.id ? 'text-white font-semibold' : 'text-white/50 group-hover:text-white'}`}>{toKanji(user.xp?.toLocaleString() || 0)} {lang === 'ja' ? '経験値' : 'XP'}</span>
-                  {user.streak > 0 && <span className="text-[10px] md:text-[11px] text-white/30 mt-1">🔥 {toKanji(user.streak)} {t("Day Streak")}</span>}
+                  {user.streak > 0 && <span className="text-[10px] md:text-[11px] text-white/30 mt-1">{toKanji(user.streak)} {t("Day Login Streak")}</span>}
                 </div>
               </div>
             </Link>
@@ -320,7 +322,7 @@ export default function LeaderboardPage() {
 
                 <div className="flex flex-col items-end justify-center pr-4">
                   <span className="text-[16px] mb-mono text-white font-semibold">{toKanji(currentCaller.xp?.toLocaleString() || 0)} {lang === 'ja' ? '経験値' : 'XP'}</span>
-                  {currentCaller.streak > 0 && <span className="text-[11px] text-white/30 mt-1">🔥 {toKanji(currentCaller.streak)} {t("Day Streak")}</span>}
+                  {currentCaller.streak > 0 && <span className="text-[11px] text-white/30 mt-1">{toKanji(currentCaller.streak)} {t("Day Login Streak")}</span>}
                 </div>
               </div>
             </Link>

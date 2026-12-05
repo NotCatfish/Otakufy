@@ -53,23 +53,21 @@ class SocialRepository extends BaseRepository {
   async getProfilesByIds(ids) {
     return this.client
       .from('profiles')
-      .select('id, username, discriminator, avatar_url, level, xp')
+      .select('id, username, avatar_url, level, xp')
       .in('id', ids);
   }
 
   /**
-   * Exact search for a user by username and discriminator.
+   * Exact search for a user by unique username.
    * @param {string} username 
-   * @param {string} discriminator 
    * @param {string} currentUserId 
    * @returns {Promise<{data: any, error: any}>}
    */
-  async searchUserExact(username, discriminator, currentUserId) {
+  async searchUserExact(username, currentUserId) {
     return this.client
       .from('profiles')
-      .select('id, username, discriminator, avatar_url, level, xp')
+      .select('id, username, avatar_url, level, xp')
       .ilike('username', username)
-      .eq('discriminator', discriminator)
       .neq('id', currentUserId)
       .limit(1);
   }

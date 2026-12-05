@@ -89,7 +89,7 @@
   background-clip: text;
   color: transparent;
   filter: brightness(1.4) saturate(1.8);
-  animation: logo-shimmer 8s linear infinite;
+  animation: logo-shimmer 10.67s linear infinite;
 }
 
 .logo-rainbow-gradient {
@@ -101,21 +101,33 @@
   color: transparent;
 }
 
-.theme-transitioning,
-.theme-transitioning * {
-  transition: background-color 2s ease-in-out, border-color 2s ease-in-out, color 2s ease-in-out, box-shadow 2s ease-in-out !important;
+html.theme-vt-active .site-primary-nav {
+  view-transition-name: site-nav;
 }
 
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation-duration: 2.5s;
-  animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+html.theme-vt-active main {
+  view-transition-name: site-main;
 }
 
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation-duration: 1.8s;
-  animation-timing-function: ease-in-out;
+html.theme-vt-active footer {
+  view-transition-name: site-footer;
+}
+
+html.theme-vt-capture,
+html.theme-vt-capture *,
+html.theme-vt-capture *::before,
+html.theme-vt-capture *::after {
+  transition: none !important;
+}
+
+::view-transition-group(root) {
+  z-index: 1;
+}
+
+::view-transition-group(seasonal-canvas) {
+  z-index: 2;
+  pointer-events: none;
+  animation: none;
 }
 
 ::view-transition-old(seasonal-canvas) {
@@ -124,14 +136,37 @@
 
 ::view-transition-new(seasonal-canvas) {
   animation: none;
+  mix-blend-mode: normal;
 }
 
+::view-transition-group(site-main),
+::view-transition-group(site-footer) {
+  z-index: 3;
+}
+
+::view-transition-group(site-nav) {
+  z-index: 4;
+}
+
+::view-transition-old(root),
+::view-transition-new(root),
+::view-transition-old(site-main),
+::view-transition-new(site-main),
+::view-transition-old(site-footer),
+::view-transition-new(site-footer),
+::view-transition-old(site-nav),
+::view-transition-new(site-nav) {
+  animation-duration: 1.8s;
+  animation-timing-function: ease-in-out;
+}
+
+:root.theme-eclipse-transition,
+:root.theme-eclipse-transition body,
 body.theme-eclipse-transition,
-body.theme-eclipse-transition div,
-body.theme-eclipse-transition span,
-body.theme-eclipse-transition nav,
-body.theme-eclipse-transition header {
-  transition: background-color 1.8s ease-in-out, color 1.8s ease-in-out, border-color 1.8s ease-in-out !important;
+body.theme-eclipse-transition *,
+body.theme-eclipse-transition *::before,
+body.theme-eclipse-transition *::after {
+  transition: background-color 1.8s ease-in-out, color 1.8s ease-in-out, border-color 1.8s ease-in-out, box-shadow 1.8s ease-in-out, fill 1.8s ease-in-out, stroke 1.8s ease-in-out !important;
 }
 
 body {
@@ -153,8 +188,6 @@ body {
 
 .glass-panel {
   background: var(--card-bg);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
   border: 1px solid var(--card-border);
   border-radius: 16px;
   box-shadow: 0 4px 30px rgba(0, 0, 0, 0.05);
@@ -178,8 +211,6 @@ body {
   background: var(--card-bg);
   border: 1.25px solid var(--card-border);
   border-radius: 20px;
-  backdrop-filter: var(--card-blur, blur(12px));
-  -webkit-backdrop-filter: var(--card-blur, blur(12px));
   box-shadow: var(--card-shadow);
   transition: all 0.3s ease;
   position: relative;
@@ -187,23 +218,23 @@ body {
 
 .mb-card:hover {
   border-color: var(--hover-border);
-  background: var(--hover-bg);
+  background: transparent;
   transform: translateY(-2px);
   box-shadow: 0 0 22px 2px color-mix(in srgb, var(--ring-track) 40%, transparent);
 }
 
 .mb-module:hover {
   border-color: var(--hover-border);
-  background: var(--hover-bg);
+  background: transparent;
   transform: translateY(-4px) scale(1.01);
   box-shadow: 0 0 22px 2px color-mix(in srgb, var(--ring-track) 40%, transparent);
 }
 
 .dark .mb-card,
 .dark .mb-module {
-  background: rgba(10, 10, 10, 0.6) !important;
-  backdrop-filter: blur(12px) !important;
-  -webkit-backdrop-filter: blur(12px) !important;
+  background: #262626 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border: 1.25px solid rgba(var(--theme-rgb), 0.25) !important;
   box-shadow: 0 0 12px 0px rgba(var(--theme-rgb), 0.04) !important;
   border-radius: 20px !important;
@@ -211,9 +242,17 @@ body {
 
 .dark .mb-card:hover,
 .dark .mb-module:hover {
-  background: rgba(38, 38, 38, 0.88) !important;
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border-color: rgba(var(--theme-rgb), 0.45) !important;
   box-shadow: 0 0 22px 2px rgba(var(--theme-rgb), 0.14) !important;
+}
+
+.mb-card-static:hover,
+.dark .mb-card-static:hover {
+  background: var(--card-bg) !important;
+  transform: none !important;
 }
 
 .mb-track {
@@ -244,11 +283,13 @@ body {
 
 .mb-row {
   border-bottom: 1.25px solid var(--card-border);
-  transition: background-color 0.15s ease;
+  border-radius: 10px;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
 }
 
 .mb-row:hover {
-  background: var(--hover-bg);
+  background: color-mix(in srgb, var(--background) 80%, transparent);
+  border-bottom-color: transparent;
 }
 
 .mb-check {
@@ -340,8 +381,6 @@ html {
 :root:not(.dark) .bg-\[var\(--surface\)\],
 :root:not(.dark) .bg-\[var\(--surface-hover\)\],
 :root:not(.dark) .bg-\[var\(--card-bg\)\] {
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   box-shadow: 0 0 12px 0px color-mix(in srgb, var(--ring-track) 25%, transparent);
   transition: box-shadow 0.5s ease, background-color 0.3s ease;
 }
@@ -361,25 +400,68 @@ html.reduce-motion *::after {
   animation: otakufy-spin 1s linear infinite !important;
 }
 
-/* Global site-wide text contrast boost for muted white/foreground opacity utilities */
+/* Heading hierarchy: crisp maximum contrast over normal/body text */
+h1, h2, h3, h4,
+.mb-heading {
+  color: var(--heading-color);
+  font-weight: 700;
+}
+
+/* Global site-wide text contrast boost for muted white/foreground & theme-matched utilities */
+.text-white\/20,
+.text-white\/25 {
+  color: color-mix(in srgb, var(--foreground) 60%, transparent);
+}
+
+.text-white\/30 {
+  color: color-mix(in srgb, var(--foreground) 78%, transparent);
+}
+
 .text-white\/40,
 .text-white\/45,
-.text-white\/50 {
-  color: color-mix(in srgb, var(--foreground) 88%, transparent);
+.text-white\/50,
+.text-white\/55 {
+  color: color-mix(in srgb, var(--foreground) 84%, transparent);
 }
 
 .text-white\/60,
-.text-white\/70 {
-  color: color-mix(in srgb, var(--foreground) 94%, transparent);
+.text-white\/70,
+.text-white\/75 {
+  color: color-mix(in srgb, var(--foreground) 90%, transparent);
 }
 
-.text-white\/80 {
-  color: color-mix(in srgb, var(--foreground) 97%, transparent);
+.text-white\/80,
+.text-white\/90 {
+  color: var(--foreground);
+}
+
+:root:not(.dark) .text-sakura,
+:root:not(.dark) .text-sakura-dark,
+:root:not(.dark) .text-sakura-dark\/90 {
+  color: var(--theme-text);
+}
+
+:root:not(.dark) .text-sakura-dark\/60 {
+  color: color-mix(in srgb, var(--theme-text) 90%, transparent);
+}
+
+:root:not(.dark) .text-sakura\/40 {
+  color: color-mix(in srgb, var(--theme-text) 65%, transparent);
+}
+
+:root:not(.dark) .hover\:text-white:hover {
+  color: var(--foreground);
+}
+
+.text-\[var\(--theme-color\)\],
+.text-\[var\(--theme-color\,\#F59E0B\)\],
+.hover\:text-\[var\(--theme-color\)\]:hover {
+  color: var(--theme-text);
 }
 
 input::placeholder,
 textarea::placeholder {
-  color: color-mix(in srgb, var(--foreground) 35%, transparent) !important;
+  color: color-mix(in srgb, var(--foreground) 55%, transparent) !important;
   opacity: 1 !important;
 }
 

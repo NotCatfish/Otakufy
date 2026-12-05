@@ -41,6 +41,7 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
   const [selectedOption, setSelectedOption] = useState(null);
   const [showSensesModal, setShowSensesModal] = useState(false);
   const [showFurigana, setShowFurigana] = useState(() => getSetting(SETTINGS_KEYS.SHOW_FURIGANA, true));
+  const [showRomaji, setShowRomaji] = useState(() => getSetting(SETTINGS_KEYS.SHOW_ROMAJI, false));
   const [skipEnglish, setSkipEnglish] = useState(() => getSetting(SETTINGS_KEYS.SKIP_ENGLISH_MEANING, false));
   const [toastMessage, setToastMessage] = useState('');
 
@@ -65,6 +66,7 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
 
   useEffect(() => {
     setShowFurigana(getSetting(SETTINGS_KEYS.SHOW_FURIGANA, true));
+    setShowRomaji(getSetting(SETTINGS_KEYS.SHOW_ROMAJI, false));
     setSkipEnglish(getSetting(SETTINGS_KEYS.SKIP_ENGLISH_MEANING, false));
     setShowSensesModal(false);
     setSelectedOption(null);
@@ -156,7 +158,7 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
   };
 
   useEffect(() => {
-    if (status !== 'idle' && typeof window !== 'undefined' && getSetting(SETTINGS_KEYS.AUTO_AUDIO, false)) {
+    if (status !== 'idle' && displayCategory !== 'listening' && typeof window !== 'undefined' && getSetting(SETTINGS_KEYS.AUTO_AUDIO, false)) {
       playAudio();
     }
   }, [status]);
@@ -482,6 +484,7 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
         displayCategory={displayCategory}
         status={status}
         effectiveShowFurigana={effectiveShowFurigana}
+        showRomaji={showRomaji}
         currentCardSenses={currentCardSenses}
         displayExample={displayExample}
         safeRenderWithUnderline={safeRenderWithUnderline}

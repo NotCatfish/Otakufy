@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { BaseApiRoute } from '@/lib/BaseApiRoute';
 import { verifyRecentReauth } from '@/lib/reauth';
+import { maskEmail } from '@/lib/maskEmail';
 import {
   DELETION_TOKEN_TTL_SECONDS,
   mintDeletionToken,
@@ -121,7 +122,7 @@ class DeleteAccountRequestRoute extends BaseApiRoute {
 
     return NextResponse.json({
       success: true,
-      message: `Verification email sent to ${user.email}. Click the link in your inbox to confirm permanent deletion.`,
+      message: `Verification email sent to ${maskEmail(user.email)}. Click the link in your inbox to confirm permanent deletion.`,
     });
   }
 }

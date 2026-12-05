@@ -35,8 +35,8 @@ export default function FriendsClient() {
   if (!session) {
     return (
       <div className="text-center py-32 font-medium text-white/50">
-        <h2 className="text-2xl font-semibold text-white mb-2">{t("Authentication Required")}</h2>
-        <p className="text-[14px]">{t("Please sign in to access your Friends and Social Hub.")}</p>
+        <h2 className="text-[22px] font-bold text-white mb-2">{t("Authentication Required")}</h2>
+        <p className="text-[16.5px]">{t("Please sign in to access your Friends and Social Hub.")}</p>
       </div>
     );
   }

@@ -61,7 +61,7 @@ export default function HelpPage() {
         <h1 className="text-4xl font-semibold tracking-tight text-white">
           <RevealText text={t("Help & Support")} baseDelay={0.2} />
         </h1>
-        <p className="text-[var(--muted-text)] text-[14px]">
+        <p className="text-[var(--muted-text)] text-[16.5px]">
           {t("Need a hand with your Japanese journey? Check out the guides below or reach out to the community for assistance.")}
         </p>
       </SmoothFade>
@@ -70,19 +70,19 @@ export default function HelpPage() {
         
         {/* Row 1, Col 1: Quick Guides */}
         <SmoothFade delay={0.2} className="mb-card rounded-2xl p-8 border border-[var(--strong-border)] h-full">
-            <h2 className="mb-label mb-6 text-sm">quick guides</h2>
+            <h2 className="text-[22px] font-bold mb-6 tracking-wide">{t("Quick Guides")}</h2>
             <div className="flex flex-col gap-6">
                 <div>
-                    <h3 className="text-white font-medium mb-2 text-sm">{t("Modes Explained")}</h3>
-                    <p className="text-[13px] text-white/50 leading-relaxed">
-                        <strong className="text-white font-medium">{t("Vocab & Kanji:")}</strong> {t("Flashcard style memorization.")}<br/>
-                        <strong className="text-white font-medium">{t("Grammar:")}</strong> {t("Understand structural rules with sentence examples.")}<br/>
-                        <strong className="text-white font-medium">{t("Reading:")}</strong> {t("Comprehension tests built for JLPT paragraphs.")}
+                    <h3 className="font-bold mb-2 text-[17px]">{t("Modes Explained")}</h3>
+                    <p className="text-[16px] text-white/50 leading-relaxed">
+                        <strong className="text-white font-semibold">{t("Vocab & Kanji:")}</strong> {t("Flashcard style memorization.")}<br/>
+                        <strong className="text-white font-semibold">{t("Grammar:")}</strong> {t("Understand structural rules with sentence examples.")}<br/>
+                        <strong className="text-white font-semibold">{t("Reading:")}</strong> {t("Comprehension tests built for JLPT paragraphs.")}
                     </p>
                 </div>
                 <div>
-                    <h3 className="text-white font-medium mb-2 text-sm">{t("The Dictionary")}</h3>
-                    <p className="text-[13px] text-white/50 leading-relaxed">
+                    <h3 className="font-bold mb-2 text-[17px]">{t("The Dictionary")}</h3>
+                    <p className="text-[16px] text-white/50 leading-relaxed">
                         {t("Use the Dictionary tab to search for specific words. It breaks down the Kanji, displays Furigana, and provides JLPT context instantly.")}
                     </p>
                 </div>
@@ -91,7 +91,7 @@ export default function HelpPage() {
 
         {/* Row 1, Col 2: Connect & Community */}
         <SmoothFade delay={0.3} className="mb-card rounded-2xl p-8 border border-[var(--strong-border)] flex flex-col gap-4 h-full">
-            <h2 className="mb-label mb-4 text-sm">connect</h2>
+            <h2 className="text-[22px] font-bold mb-4 tracking-wide">{t("Connect")}</h2>
             
             <a 
                 href="https://discord.gg/MZAzKxXmEU" 
@@ -100,16 +100,16 @@ export default function HelpPage() {
                 className="flex items-center justify-between p-4 bg-[var(--surface)] border border-[var(--strong-border)] rounded-xl hover:border-[var(--strong-border)] transition-colors group"
             >
                 <div className="flex flex-col">
-                    <span className="font-medium text-[13px] text-white">{t("Join our Discord")}</span>
-                    <span className="text-[12px] text-white/30">{t("Chat with learners & report bugs")}</span>
+                    <span className="font-semibold text-[16px] text-white">{t("Join our Discord")}</span>
+                    <span className="text-[14.5px] text-white/30">{t("Chat with learners & report bugs")}</span>
                 </div>
                 <svg className="w-5 h-5 text-white/30 group-hover:text-white transition-colors" fill="currentColor" viewBox="0 0 24 24"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg>
             </a>
 
             <div className="flex flex-col p-4 bg-[var(--surface)] border border-[var(--strong-border)] rounded-xl mt-2">
-                <span className="font-medium text-white text-[13px]">{t("Direct Support & Privacy Requests")}</span>
-                <span className="text-[12px] text-white/30 mt-1">{t("For account, security, or privacy inquiries:")}</span>
-                <a href="https://github.com/NotCatfish/Otakufy/issues" target="_blank" rel="noreferrer" className="text-white/50 mb-mono text-[12px] mt-2 hover:text-white transition-colors">
+                <span className="font-semibold text-white text-[16px]">{t("Direct Support & Privacy Requests")}</span>
+                <span className="text-[14.5px] text-white/30 mt-1">{t("For account, security, or privacy inquiries:")}</span>
+                <a href="https://github.com/NotCatfish/Otakufy/issues" target="_blank" rel="noreferrer" className="text-white/50 mb-mono text-[14.5px] mt-2 hover:text-white transition-colors">
                     github.com/NotCatfish/Otakufy/issues
                 </a>
             </div>
@@ -117,7 +117,7 @@ export default function HelpPage() {
 
         {/* Row 2: FAQ Accordion (Full Width) */}
         <div className="mb-card rounded-2xl p-8 border border-[var(--strong-border)] h-full md:col-span-2">
-            <h2 className="mb-label mb-6 text-sm">frequently asked questions</h2>
+            <h2 className="text-[22px] font-bold mb-6 tracking-wide">{t("Frequently Asked Questions")}</h2>
             <div className="flex flex-col gap-3">
                 {FAQS.map((faq, index) => (
                     <div key={index} className="flex flex-col border border-[var(--strong-border)] rounded-xl overflow-hidden transition-all duration-300 bg-[var(--surface)]">
@@ -125,7 +125,7 @@ export default function HelpPage() {
                             onClick={() => toggleFaq(index)}
                             className="flex justify-between items-center p-4 text-left hover:bg-[var(--surface)] transition-colors focus:outline-none"
                         >
-                            <span className="font-medium text-[13px] text-white">{faq.question}</span>
+                            <span className="font-semibold text-[16px] text-white">{faq.question}</span>
                             <svg 
                                 className={`w-4 h-4 text-white/30 transform transition-transform duration-300 ${openFaq === index ? 'rotate-180 text-white' : ''}`} 
                                 fill="none" viewBox="0 0 24 24" stroke="currentColor"
@@ -137,7 +137,7 @@ export default function HelpPage() {
                         <div 
                             className={`overflow-hidden transition-all duration-300 ease-in-out ${openFaq === index ? 'max-h-96 opacity-100' : 'max-h-0 opacity-0'}`}
                         >
-                            <div className="p-4 pt-0 text-[13px] text-white/50 leading-relaxed border-t border-[var(--strong-border)] mt-2">
+                            <div className="p-4 pt-0 text-[16px] text-white/50 leading-relaxed border-t border-[var(--strong-border)] mt-2">
                                 {faq.answer}
                             </div>
                         </div>

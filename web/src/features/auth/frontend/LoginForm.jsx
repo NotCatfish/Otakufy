@@ -6,9 +6,11 @@ import { supabase } from './supabaseClient';
 import PasswordChecklist, { isPasswordValid } from './PasswordChecklist';
 import { useLanguage } from '@/context/LanguageContext';
 import { EyeOpenIcon, EyeClosedIcon, GoogleIcon, AlertError, AlertSuccess } from './AuthUIHelpers';
+import { isValidUsername } from '@/lib/sanitize';
 
 export default function LoginForm() {
   const { t } = useLanguage();
+  const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -197,21 +199,37 @@ export default function LoginForm() {
           setLoading(false);
           return;
         }
+        const trimmedUsername = username.trim();
+        if (!isValidUsername(trimmedUsername)) {
+          setErrorMsg("Please enter a valid unique username (3–20 characters: letters, numbers, underscores, or periods).");
+          setLoading(false);
+          return;
+        }
         if (!isPasswordValid(password)) {
           setErrorMsg("Please satisfy all green password requirements shown below before registering.");
           setLoading(false);
           return;
         }
-        const availRes = await fetch('/api/auth/check-register-email', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Requested-With': 'XMLHttpRequest',
-          },
-          body: JSON.stringify({ email: trimmedEmail }),
-        });
-        const availData = await availRes.json().catch(() => ({}));
-        if (!availRes.ok || availData?.available === false) {
+        const [emailAvailRes, userAvailRes] = await Promise.all([
+          fetch('/api/auth/check-register-email', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Requested-With': 'XMLHttpRequest',
+            },
+            body: JSON.stringify({ email: trimmedEmail }),
+          }),
+          fetch('/api/auth/check-username', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Requested-With': 'XMLHttpRequest',
+            },
+            body: JSON.stringify({ username: trimmedUsername }),
+          }),
+        ]);
+        const availData = await emailAvailRes.json().catch(() => ({}));
+        if (!emailAvailRes.ok || availData?.available === false) {
           setErrorMsg(
             availData?.error ||
               "An account with this email already exists. Please login instead."
@@ -219,14 +237,22 @@ export default function LoginForm() {
           setLoading(false);
           return;
         }
-        const emailHandle = trimmedEmail.split('@')[0].replace(/[^a-zA-Z0-9_]/g, '') || 'User';
+        const userAvailData = await userAvailRes.json().catch(() => ({}));
+        if (!userAvailRes.ok || userAvailData?.available === false) {
+          setErrorMsg(
+            userAvailData?.error ||
+              "This username is already taken. Please choose another."
+          );
+          setLoading(false);
+          return;
+        }
         const { data, error } = await supabase.auth.signUp({
           email: trimmedEmail,
           password,
           options: {
             emailRedirectTo: `${window.location.origin}/login?verified=1`,
             data: {
-              username: emailHandle,
+              username: trimmedUsername,
               terms_accepted_at: new Date().toISOString(),
               terms_version: '2026-12'
             }
@@ -485,6 +511,25 @@ export default function LoginForm() {
       {!showForgotPassword ? (
         <>
           <div className="space-y-4">
+            {gatewayTab === 'register' && (
+              <div>
+                <label className="block text-[11px] font-medium uppercase tracking-wider text-white/50 mb-1">
+                  {t("Username")} <span className="text-[var(--danger-text)]">*</span>
+                </label>
+                <input
+                  type="text"
+                  placeholder="your_unique_handle"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value.replace(/[^a-zA-Z0-9_.]/g, '').slice(0, 20))}
+                  autoComplete="username"
+                  required
+                  className="w-full bg-[var(--input-bg)] border border-[var(--strong-border)] rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[var(--divider)] transition-colors placeholder:text-white/20"
+                />
+                <p className="text-[11px] text-white/50 mt-1">
+                  {t("3–20 characters (letters, numbers, _ or .). Must be unique.")}
+                </p>
+              </div>
+            )}
             <div>
               <label className="block text-[11px] font-medium uppercase tracking-wider text-white/50 mb-1">{t("Email Address")}</label>
               <input 

@@ -24,7 +24,7 @@ export default function SettingsPage() {
   const [disableUiAnim, setDisableUiAnim] = useState(false);
   const [disableParticles, setDisableParticles] = useState(false);
   const [skipEnglishMeaning, setSkipEnglishMeaning] = useState(false);
-  const [analyticsConsent, setAnalyticsConsent] = useState(false);
+  const [analyticsConsent, setAnalyticsConsent] = useState(true);
 
   useEffect(() => {
     // Load saved settings via centralized utility
@@ -37,11 +37,12 @@ export default function SettingsPage() {
       setDisableParticles(getSetting(SETTINGS_KEYS.DISABLE_PARTICLES, false));
       setSkipEnglishMeaning(getSetting(SETTINGS_KEYS.SKIP_ENGLISH_MEANING, false));
       try {
-        const granted = localStorage.getItem(ANALYTICS_CONSENT_KEY) === 'granted';
-        const optedOut = localStorage.getItem(ANALYTICS_OPT_OUT_KEY) === '1';
-        setAnalyticsConsent(granted && !optedOut);
+        const optedOut =
+          localStorage.getItem(ANALYTICS_OPT_OUT_KEY) === '1' ||
+          localStorage.getItem(ANALYTICS_CONSENT_KEY) === 'denied';
+        setAnalyticsConsent(!optedOut);
       } catch {
-        setAnalyticsConsent(false);
+        setAnalyticsConsent(true);
       }
     });
 
@@ -85,7 +86,7 @@ export default function SettingsPage() {
         <h1 className="text-3xl md:text-4xl font-semibold tracking-tight text-white mb-2">
           <RevealText text={t("Settings")} baseDelay={0.2} />
         </h1>
-        <p className="text-[14px] text-white/50">{t("Customize your Otakufy experience.")}</p>
+        <p className="text-[16.5px] text-white/50">{t("Customize your Otakufy experience.")}</p>
       </SmoothFade>
 
       <div className="space-y-8">
@@ -94,8 +95,8 @@ export default function SettingsPage() {
         <SmoothFade delay={0.2} as="section" className="bg-[var(--surface)] border border-[var(--strong-border)] p-5 md:p-8 rounded-2xl">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div>
-              <h3 className="text-xl font-semibold mb-1 text-white">{t("Daily XP Goal")}</h3>
-              <p className="text-[13px] text-white/30">{t("Set a personal daily target for your own motivation. (Your streak extends automatically just by playing!)")}</p>
+              <h3 className="text-[22px] font-bold mb-1 text-white">{t("Daily XP Goal")}</h3>
+              <p className="text-[15.5px] text-white/30">{t("Set a personal daily target for your own motivation. (Your streak extends automatically just by playing!)")}</p>
             </div>
             
             {user ? (
@@ -104,7 +105,7 @@ export default function SettingsPage() {
                 <button
                   key={val}
                   onClick={() => handleXpGoalChange(val)}
-                  className={`px-3 md:px-4 py-2 rounded-lg text-[13px] font-medium transition-all ${
+                  className={`px-3 md:px-4 py-2 rounded-lg text-[13px] font-medium transition-all cursor-pointer ${
                     xpGoal === val 
                     ? 'bg-white text-black' 
                     : 'hover:text-white text-white/50'
@@ -125,14 +126,14 @@ export default function SettingsPage() {
 
         {/* Global Preferences */}
         <SmoothFade delay={0.3} as="section" className="bg-[var(--surface)] border border-[var(--strong-border)] p-5 md:p-8 rounded-2xl">
-          <h3 className="text-xl font-semibold mb-6 text-white">{t("Global Preferences")}</h3>
+          <h3 className="text-[22px] font-bold mb-6 text-white">{t("Global Preferences")}</h3>
           
           <div className="space-y-2">
             
             <div className="flex items-center justify-between gap-4 py-4 border-b border-[var(--strong-border)]">
               <div>
-                <div className="font-medium text-[15px] mb-1 text-white">{t("Application Theme")}</div>
-                <div className="text-[13px] text-white/30">{t("Toggle between dark and light mode universally.")}</div>
+                <div className="font-semibold text-[16.5px] mb-1 text-white">{t("Application Theme")}</div>
+                <div className="text-[15px] text-white/30">{t("Toggle between dark and light mode universally.")}</div>
               </div>
               <div className="flex items-center gap-3">
                 <LanguageToggle />
@@ -142,8 +143,8 @@ export default function SettingsPage() {
 
             <div className="flex items-center justify-between gap-4 py-4 border-b border-[var(--strong-border)]">
               <div>
-                <div className="font-medium text-[15px] mb-1 text-white">{t("Show Furigana (振り仮名)")}</div>
-                <div className="text-[13px] text-white/30">{t("Display reading aids above kanji characters during practice.")}</div>
+                <div className="font-semibold text-[16.5px] mb-1 text-white">{t("Show Furigana (振り仮名)")}</div>
+                <div className="text-[15px] text-white/30">{t("Display reading aids above kanji characters during practice.")}</div>
               </div>
               <ToggleSwitch 
                 checked={showFurigana} 
@@ -153,8 +154,8 @@ export default function SettingsPage() {
 
             <div className="flex items-center justify-between gap-4 py-4 border-b border-[var(--strong-border)]">
               <div>
-                <div className="font-medium text-[15px] mb-1 text-white">{t("Show Romaji (ローマ字)")}</div>
-                <div className="text-[13px] text-white/30">{t("Display english alphabet readings alongside Japanese text.")}</div>
+                <div className="font-semibold text-[16.5px] mb-1 text-white">{t("Show Romaji (ローマ字)")}</div>
+                <div className="text-[15px] text-white/30">{t("Display english alphabet readings alongside Japanese text.")}</div>
               </div>
               <ToggleSwitch 
                 checked={showRomaji} 
@@ -164,8 +165,8 @@ export default function SettingsPage() {
 
             <div className="flex items-center justify-between gap-4 py-4 border-b border-[var(--strong-border)]">
               <div>
-                <div className="font-medium text-[15px] mb-1 text-white">{t("Auto-Play Audio")}</div>
-                <div className="text-[13px] text-white/30">{t("Automatically read sentences aloud when revealing answers.")}</div>
+                <div className="font-semibold text-[16.5px] mb-1 text-white">{t("Auto-Play Audio")}</div>
+                <div className="text-[15px] text-white/30">{t("Automatically read sentences aloud when revealing answers.")}</div>
               </div>
               <ToggleSwitch 
                 checked={autoPlayAudio} 
@@ -175,8 +176,8 @@ export default function SettingsPage() {
 
             <div className="flex items-center justify-between gap-4 py-4 border-b border-[var(--strong-border)]">
               <div>
-                <div className="font-medium text-[15px] mb-1 text-white">{t("Disable UI Animations")}</div>
-                <div className="text-[13px] text-white/30">{t("Turn off all interface animations and transitions.")}</div>
+                <div className="font-semibold text-[16.5px] mb-1 text-white">{t("Disable UI Animations")}</div>
+                <div className="text-[15px] text-white/30">{t("Turn off all interface animations and transitions.")}</div>
               </div>
               <ToggleSwitch 
                 checked={disableUiAnim} 
@@ -186,8 +187,8 @@ export default function SettingsPage() {
 
             <div className="flex items-center justify-between gap-4 py-4 border-b border-[var(--strong-border)]">
               <div>
-                <div className="font-medium text-[15px] mb-1 text-white">{t("Skip English Meaning (Kanji)")}</div>
-                <div className="text-[13px] text-white/30">{t("Only require typing the Japanese reading during Kanji practice; skip writing the English meaning.")}</div>
+                <div className="font-semibold text-[16.5px] mb-1 text-white">{t("Skip English Meaning (Kanji)")}</div>
+                <div className="text-[15px] text-white/30">{t("Only require typing the Japanese reading during Kanji practice; skip writing the English meaning.")}</div>
               </div>
               <ToggleSwitch 
                 checked={skipEnglishMeaning} 
@@ -197,8 +198,8 @@ export default function SettingsPage() {
 
             <div className="flex items-center justify-between gap-4 py-4 border-b border-[var(--strong-border)]">
               <div>
-                <div className="font-medium text-[15px] mb-1 text-white">{t("Disable Particle Animations")}</div>
-                <div className="text-[13px] text-white/30">{t("Turn off seasonal background effects like falling cherry blossoms.")}</div>
+                <div className="font-semibold text-[16.5px] mb-1 text-white">{t("Disable Particle Animations")}</div>
+                <div className="text-[15px] text-white/30">{t("Turn off seasonal background effects like falling cherry blossoms.")}</div>
               </div>
               <ToggleSwitch 
                 checked={disableParticles} 
@@ -208,8 +209,8 @@ export default function SettingsPage() {
 
             <div className="flex items-center justify-between gap-4 py-4">
               <div>
-                <div className="font-medium text-[15px] mb-1 text-white">{t("Enable Anonymous Performance & Usage Analytics")}</div>
-                <div className="text-[13px] text-white/30">{t("Opt in to Vercel Analytics and Speed Insights telemetry in this browser (disabled by default).")}</div>
+                <div className="font-semibold text-[16.5px] mb-1 text-white">{t("Enable Anonymous Performance & Usage Analytics")}</div>
+                <div className="text-[15px] text-white/30">{t("Send anonymous Vercel Analytics and Speed Insights telemetry in this browser.")}</div>
               </div>
               <ToggleSwitch
                 checked={analyticsConsent}

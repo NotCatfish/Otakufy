@@ -63,7 +63,7 @@ export default function Navigation() {
 
   return (
     <nav
-      className="sticky top-0 z-50 text-[var(--foreground)] dark:text-white backdrop-blur-xl py-3.5 font-light w-full transition-all duration-500 bg-[rgba(255,255,255,0.08)] border-b border-[rgba(var(--theme-rgb),0.3)] shadow-[0_0_28px_rgba(var(--theme-rgb),0.14)] dark:bg-black/90 dark:border-[var(--divider)]"
+      className="site-primary-nav sticky top-0 z-50 text-[var(--foreground)] dark:text-white backdrop-blur-xl py-3.5 font-light w-full transition-all duration-500 bg-[rgba(255,255,255,0.08)] border-b border-[rgba(var(--theme-rgb),0.3)] shadow-none dark:bg-black/90 dark:border-[var(--divider)]"
     >
       <SmoothFade as="div" delay={0.2} disabled={!isInitialLoad} ignoreExit={true} className="flex justify-between items-center w-full px-4 md:px-6 max-w-[1440px] mx-auto gap-2">
         {/* Far Left: Otakufy Logo & Core Links */}
@@ -82,7 +82,7 @@ export default function Navigation() {
                 <TransitionLink
                   key={link.href}
                   href={link.href}
-                  className={`transition-colors py-1 relative ${isActive ? "text-[var(--foreground)] font-semibold" : "text-[var(--foreground)] hover:text-[var(--theme-color)] font-medium"
+                  className={`transition-colors py-1 relative font-bold ${isActive ? "text-[var(--heading-color)]" : "text-[var(--foreground)] hover:text-[var(--theme-color)]"
                     }`}
                 >
                   <RevealText text={t(link.label)} baseDelay={0.2 + (0.2 * NAV_LINKS.indexOf(link))} disabled={!isInitialLoad} ignoreExit={true} />
@@ -127,8 +127,8 @@ export default function Navigation() {
               <TransitionLink
                 key={link.href}
                 href={link.href}
-                className={`min-h-[44px] px-4 py-3 rounded-xl text-[15px] flex items-center justify-between transition-colors ${isActive
-                    ? "bg-[var(--foreground)] text-[var(--background)] font-medium border border-[var(--foreground)]"
+                className={`min-h-[44px] px-4 py-3 rounded-xl text-[15px] font-bold flex items-center justify-between transition-colors ${isActive
+                    ? "bg-[var(--foreground)] text-[var(--background)] border border-[var(--foreground)]"
                     : "text-[var(--muted-text)] hover:bg-black/5 dark:hover:bg-white/5 hover:text-[var(--foreground)]"
                   }`}
               >

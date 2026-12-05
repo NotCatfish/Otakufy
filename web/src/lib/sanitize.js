@@ -33,8 +33,6 @@ export function sanitizeText(input, maxLength = 500) {
 export function isValidUsername(username) {
   if (!username || typeof username !== 'string') return false;
   const cleaned = username.trim();
-  if (cleaned.length < 2 || cleaned.length > 20) return false;
-  // Allow alphanumeric, underscores, hyphens, and standard Japanese Kanji/Kana characters
-  const validPattern = /^[a-zA-Z0-9_\-\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF\s]+$/;
-  return validPattern.test(cleaned);
+  if (cleaned.length < 3 || cleaned.length > 20) return false;
+  return /^[a-zA-Z0-9_.]+$/.test(cleaned);
 }

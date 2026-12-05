@@ -4,6 +4,8 @@ export default function ToggleSwitch({ checked, onChange, className = '' }) {
   return (
     <button 
       type="button"
+      role="switch"
+      aria-checked={Boolean(checked)}
       onClick={() => onChange(!checked)}
       className={`w-12 h-6 rounded-full transition-colors relative cursor-pointer ${checked ? 'bg-white' : 'bg-[var(--card-border)]'} ${className}`}
     >

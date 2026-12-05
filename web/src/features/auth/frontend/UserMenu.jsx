@@ -23,7 +23,7 @@ export default function UserMenu() {
     try {
       const { data } = await supabase
         .from('profiles')
-        .select('username, avatar_url, discriminator, level')
+        .select('username, avatar_url, level')
         .eq('id', userId)
         .single();
       if (data) {
@@ -255,7 +255,7 @@ export default function UserMenu() {
       {dropdownOpen && (
         <div 
           data-dropdown="true" 
-          className="absolute top-full right-0 mt-3 w-64 bg-[var(--background)] backdrop-blur-3xl border border-[var(--strong-border)] rounded-2xl shadow-2xl overflow-hidden z-[100] animate-slide-up font-serif divide-y divide-[var(--divider)]"
+          className="absolute top-full right-0 mt-3 w-64 bg-[var(--surface)] border border-[var(--strong-border)] rounded-2xl shadow-2xl overflow-hidden z-[100] animate-slide-up font-serif divide-y divide-[var(--divider)]"
         >
           {/* User Header Info */}
           <div className="p-4 bg-[var(--surface)] flex items-center gap-3">
@@ -277,7 +277,7 @@ export default function UserMenu() {
             <Link 
               href="/profile"
               onClick={() => setDropdownOpen(false)}
-              className="group w-full px-4 py-3 rounded-xl flex items-center justify-start gap-4 text-[14px] font-medium text-[var(--muted-text)] hover:text-[var(--foreground)] hover:bg-[var(--hover-bg)] transition-all"
+              className="group w-full px-4 py-3 rounded-xl flex items-center justify-start gap-4 text-[14px] font-medium text-[var(--muted-text)] hover:text-[var(--foreground)] hover:bg-[var(--background)] transition-all"
             >
               <svg className="w-5 h-5 text-[var(--muted-text)] group-hover:text-[var(--theme-color)] transition-colors shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
@@ -288,7 +288,7 @@ export default function UserMenu() {
             <Link 
               href="/friends"
               onClick={() => setDropdownOpen(false)}
-              className="group w-full px-4 py-3 rounded-xl flex items-center justify-start gap-4 text-[14px] font-medium text-[var(--muted-text)] hover:text-[var(--foreground)] hover:bg-[var(--hover-bg)] transition-all"
+              className="group w-full px-4 py-3 rounded-xl flex items-center justify-start gap-4 text-[14px] font-medium text-[var(--muted-text)] hover:text-[var(--foreground)] hover:bg-[var(--background)] transition-all"
             >
               <svg className="w-5 h-5 text-[var(--muted-text)] group-hover:text-[var(--theme-color)] transition-colors shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
@@ -299,7 +299,7 @@ export default function UserMenu() {
             <Link 
               href="/help"
               onClick={() => setDropdownOpen(false)}
-              className="group w-full px-4 py-3 rounded-xl flex items-center justify-start gap-4 text-[14px] font-medium text-[var(--muted-text)] hover:text-[var(--foreground)] hover:bg-[var(--hover-bg)] transition-all"
+              className="group w-full px-4 py-3 rounded-xl flex items-center justify-start gap-4 text-[14px] font-medium text-[var(--muted-text)] hover:text-[var(--foreground)] hover:bg-[var(--background)] transition-all"
             >
               <svg className="w-5 h-5 text-[var(--muted-text)] group-hover:text-[var(--theme-color)] transition-colors shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -313,7 +313,7 @@ export default function UserMenu() {
             <button 
               type="button"
               onClick={handleLogout}
-              className="group w-full px-4 py-3 rounded-xl flex items-center justify-start gap-4 text-[14px] font-bold text-red-600 hover:bg-red-500/10 transition-all cursor-pointer"
+              className="group w-full px-4 py-3 rounded-xl flex items-center justify-start gap-4 text-[14px] font-bold text-[var(--danger-text)] hover:bg-[var(--background)] transition-all cursor-pointer"
             >
               <svg className="w-5 h-5 text-red-600 group-hover:translate-x-0.5 transition-transform shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />

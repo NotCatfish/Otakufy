@@ -1,10 +1,20 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
+
+let activeTransitionLock = false;
+
+function broadcastTransitionState(active) {
+  activeTransitionLock = active;
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("theme-transition-state", { detail: { active } }));
+  }
+}
 
 export default function ThemeToggle() {
   const [isDark, setIsDark] = useState(true);
-  const [isTransitioning, setIsTransitioning] = useState(false);
+  const [isTransitioning, setIsTransitioning] = useState(activeTransitionLock);
 
   useEffect(() => {
     const root = window.document.documentElement;
@@ -38,41 +48,83 @@ export default function ThemeToggle() {
     });
     observer.observe(root, { attributes: true, attributeFilter: ["class"] });
 
-    return () => observer.disconnect();
+    const handleTransitionState = (e) => {
+      setIsTransitioning(Boolean(e.detail?.active));
+    };
+    window.addEventListener("theme-transition-state", handleTransitionState);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("theme-transition-state", handleTransitionState);
+    };
   }, []);
 
   const toggleTheme = () => {
-    if (isTransitioning) return;
-    setIsTransitioning(true);
+    if (activeTransitionLock || isTransitioning) return;
 
     const root = window.document.documentElement;
-    const toggleDOM = () => {
-      if (isDark) {
-        root.classList.remove("dark");
-        localStorage.setItem("theme", "light");
-        setIsDark(false);
-      } else {
+    const nextIsDark = !root.classList.contains("dark");
+    const applyThemeDOM = () => {
+      if (nextIsDark) {
         root.classList.add("dark");
         localStorage.setItem("theme", "dark");
         setIsDark(true);
+      } else {
+        root.classList.remove("dark");
+        localStorage.setItem("theme", "light");
+        setIsDark(false);
       }
     };
 
-    if (document.startViewTransition) {
-      const transition = document.startViewTransition(() => {
-        toggleDOM();
-      });
-      Promise.resolve(transition.finished)
-        .catch(() => {})
-        .finally(() => setIsTransitioning(false));
-    } else {
-      document.body.classList.add("theme-eclipse-transition");
-      toggleDOM();
-      setTimeout(() => {
-        document.body.classList.remove("theme-eclipse-transition");
-        setIsTransitioning(false);
-      }, 1850);
+    if (root.classList.contains("reduce-motion")) {
+      applyThemeDOM();
+      return;
     }
+
+    broadcastTransitionState(true);
+
+    if (typeof document.startViewTransition === "function") {
+      root.classList.add("theme-vt-active", "theme-vt-capture");
+
+      const finishCleanup = () => {
+        root.classList.remove("theme-vt-capture", "theme-vt-active");
+        broadcastTransitionState(false);
+      };
+
+      try {
+        const transition = document.startViewTransition(() => {
+          flushSync(() => {
+            applyThemeDOM();
+          });
+        });
+
+        Promise.resolve(transition.ready)
+          .catch(() => {})
+          .finally(() => {
+            root.classList.remove("theme-vt-capture");
+          });
+
+        const safetyTimer = setTimeout(finishCleanup, 2100);
+        Promise.resolve(transition.finished)
+          .catch(() => {})
+          .finally(() => {
+            clearTimeout(safetyTimer);
+            finishCleanup();
+          });
+      } catch {
+        finishCleanup();
+      }
+      return;
+    }
+
+    root.classList.add("theme-eclipse-transition");
+    document.body.classList.add("theme-eclipse-transition");
+    applyThemeDOM();
+    setTimeout(() => {
+      root.classList.remove("theme-eclipse-transition");
+      document.body.classList.remove("theme-eclipse-transition");
+      broadcastTransitionState(false);
+    }, 1850);
   };
 
   return (

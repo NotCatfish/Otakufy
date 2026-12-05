@@ -90,12 +90,17 @@ export default function SmoothScroll() {
 
       if (findScrollableAncestor(e.target, delta)) return;
 
+      if (document.querySelector('[data-modal="true"]')) {
+        e.preventDefault();
+        return;
+      }
+
       e.preventDefault();
       if (rafId === null) {
         currentY = window.scrollY || 0;
         targetY = currentY;
       }
-      targetY = clampTarget(targetY + delta * 0.62);
+      targetY = clampTarget(targetY + delta * 0.744);
 
       if (rafId === null) {
         lastTime = 0;

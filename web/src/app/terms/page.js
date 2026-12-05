@@ -68,7 +68,7 @@ export default function TermsPage() {
         <h1 className="text-3xl md:text-4xl font-serif font-bold tracking-tight text-[var(--foreground)]">
           <RevealText text={lang === 'ja' ? '利用規約' : 'Terms of Service'} delay={0.1} />
         </h1>
-        <p className="text-[13px] text-[var(--muted-text)] font-sans">
+        <p className="text-[16px] text-[var(--muted-text)] font-sans">
           {lang === 'ja' 
             ? '最終改定日: 2026年12月 · Otakufy 教育プラットフォーム利用契約 (v2026.12)' 
             : 'Last Updated: December 2026 · Otakufy Educational Platform User Agreement (v2026.12)'}
@@ -77,7 +77,7 @@ export default function TermsPage() {
 
       {/* Overview Notice */}
       <SmoothFade delay={0.15}>
-        <div className="p-4 rounded-2xl bg-[var(--surface)] border border-[var(--strong-border)] text-[13px] leading-relaxed text-[var(--foreground)]">
+        <div className="p-4 rounded-2xl bg-[var(--surface)] border border-[var(--strong-border)] text-[16px] leading-relaxed text-[var(--foreground)]">
           <p className="font-semibold mb-1">
             {lang === 'ja' ? '重要な法的通知' : 'Important Legal Notice'}
           </p>
@@ -94,10 +94,10 @@ export default function TermsPage() {
         {sections.map((section, idx) => (
           <SmoothFade key={idx} delay={0.2 + idx * 0.05}>
             <div className="p-6 rounded-2xl bg-[var(--surface)] border border-[var(--strong-border)] space-y-2">
-              <h2 className="text-lg font-serif font-semibold text-[var(--foreground)]">
+              <h2 className="text-[22px] font-serif font-bold text-[var(--foreground)]">
                 {section.title}
               </h2>
-              <p className="text-[13px] leading-relaxed text-[var(--muted-text)] font-sans">
+              <p className="text-[16px] leading-relaxed text-[var(--muted-text)] font-sans">
                 {section.content}
               </p>
             </div>

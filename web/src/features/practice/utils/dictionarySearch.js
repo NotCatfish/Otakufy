@@ -1,48 +1,23 @@
-import { supabase } from '../../auth/frontend/supabaseClient.js';
-
-const TAB_CONFIG = {
-  kanji: { rpc: 'search_kanji_cards', typeMap: null },
-  vocabulary: {
-    rpc: 'search_vocabulary_cards',
-    typeMap: {
-      Reading: 'kanji_reading',
-      Orthography: 'kanji_writing',
-      Paraphrase: 'paraphrase',
-      Usage: 'usage',
-    },
-  },
-  grammar: {
-    rpc: 'search_grammar_cards',
-    typeMap: {
-      'Fill In The Blank': 'fill_in_the_blank',
-      Scramble: 'scramble',
-    },
-  },
-};
-
 function cleanString(str) {
   if (!str) return '';
   return str.toLowerCase().replace(/^[\s~～\uff5e\(\)-]+/, '').trim();
 }
 
 function getCandidates(item) {
-  if (item.kanji) {
-    const meanings = Array.isArray(item.meanings) ? item.meanings : [item.meanings || ''];
-    const readings = Array.isArray(item.readings) ? item.readings : [item.readings || ''];
-    return [
-      { type: 'exact_kanji', val: item.kanji.toLowerCase(), clean: cleanString(item.kanji) },
-      ...meanings.map((m) => ({ type: 'meaning', val: m.toLowerCase(), clean: cleanString(m) })),
-      ...readings.map((r) => ({ type: 'reading', val: r.toLowerCase(), clean: cleanString(r) })),
-    ];
-  }
+  const headword = item.headword || item.kanji || '';
+  const reading = item.reading || '';
+  const altForms = Array.isArray(item.alt_forms) ? item.alt_forms : [];
+  const altReadings = Array.isArray(item.alt_readings) ? item.alt_readings : [];
+  const glosses = Array.isArray(item.senses)
+    ? item.senses.flatMap((s) => (Array.isArray(s.glosses) ? s.glosses : []))
+    : [];
 
-  const target = item.target_word || '';
-  const ans = item.correct_answer || '';
-  const opts = Array.isArray(item.options) ? item.options : [item.options || ''];
   return [
-    { type: 'target', val: target.toLowerCase(), clean: cleanString(target) },
-    { type: 'answer', val: ans.toLowerCase(), clean: cleanString(ans) },
-    ...opts.map((o) => ({ type: 'option', val: o.toLowerCase(), clean: cleanString(o) })),
+    { val: headword.toLowerCase(), clean: cleanString(headword) },
+    { val: reading.toLowerCase(), clean: cleanString(reading) },
+    ...altForms.map((f) => ({ val: f.toLowerCase(), clean: cleanString(f) })),
+    ...altReadings.map((r) => ({ val: r.toLowerCase(), clean: cleanString(r) })),
+    ...glosses.map((g) => ({ val: g.toLowerCase(), clean: cleanString(g) })),
   ];
 }
 
@@ -63,14 +38,13 @@ function getPriorityAndSortKey(item, q) {
     return { priority: 2, sortKey: containsMatches[0].clean };
   }
 
-  return { priority: 3, sortKey: cleanString(item.kanji || item.target_word || '') };
+  return { priority: 3, sortKey: cleanString(item.headword || '') };
 }
 
 export function sortDictionaryResults(items, sq) {
   if (!sq || !sq.trim()) return items;
   const q = sq.trim().toLowerCase();
 
-  // Schwartzian transform: decorate each item once in O(N) before O(N log N) sorting
   const decorated = items.map((item) => ({
     item,
     ...getPriorityAndSortKey(item, q),
@@ -80,27 +54,27 @@ export function sortDictionaryResults(items, sq) {
 }
 
 export async function queryDictionaryRpc({
-  activeTab,
   searchQuery,
   jlptLevel,
-  questionType,
   page,
-  itemsPerPage,
 }) {
-  const config = TAB_CONFIG[activeTab];
-  if (!config) return { data: [], error: null };
+  const params = new URLSearchParams({
+    q: (searchQuery || '').trim(),
+    level: jlptLevel || 'All',
+    page: String(page || 0),
+  });
 
-  const params = {
-    query_text: searchQuery.trim(),
-    jlpt_filter: jlptLevel,
-    offset_num: page * itemsPerPage,
-    limit_num: itemsPerPage,
-  };
-  if (config.typeMap) {
-    params.q_type_filter =
-      questionType !== 'All' ? config.typeMap[questionType] || questionType : 'All';
+  try {
+    const res = await fetch(`/api/dictionary?${params.toString()}`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { data: [], error: body?.error || `HTTP ${res.status}` };
+    }
+    return { data: Array.isArray(body?.items) ? body.items : [], error: null };
+  } catch (err) {
+    return { data: [], error: err?.message || 'Network error' };
   }
-
-  const { data, error } = await supabase.rpc(config.rpc, params);
-  return { data: data || [], error };
 }

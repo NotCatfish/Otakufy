@@ -13,11 +13,12 @@ export default function TelemetryWrapper() {
   useEffect(() => {
     const syncConsent = () => {
       try {
-        const explicitGrant = localStorage.getItem(ANALYTICS_CONSENT_KEY) === "granted";
-        const legacyOptOut = localStorage.getItem(ANALYTICS_OPT_OUT_KEY) === "1";
-        setConsented(explicitGrant && !legacyOptOut);
+        const optedOut =
+          localStorage.getItem(ANALYTICS_OPT_OUT_KEY) === "1" ||
+          localStorage.getItem(ANALYTICS_CONSENT_KEY) === "denied";
+        setConsented(!optedOut);
       } catch {
-        setConsented(false);
+        setConsented(true);
       }
     };
     syncConsent();

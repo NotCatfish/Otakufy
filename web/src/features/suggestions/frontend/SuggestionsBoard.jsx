@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { supabase } from '../../auth/frontend/supabaseClient';
 import SuggestionCard from './SuggestionCard';
 import SuggestionForm from './SuggestionForm';
+import Button from '@/components/ui/Button';
 import Toast from '@/components/ui/Toast';
 import { useLanguage } from '@/context/LanguageContext';
 import { useSuggestions } from '../hooks/useSuggestions';
@@ -31,25 +32,25 @@ export default function SuggestionsBoard() {
     <div className="flex flex-col gap-8 w-full">
         
         {/* Top Level Tabs */}
-        <div className="flex items-center gap-4 md:gap-6 border-b border-[var(--strong-border)] pb-4 overflow-x-auto hide-scrollbar">
-            {[
-                { id: 'board', label: 'Suggestions' },
-                { id: 'roadmap', label: 'Roadmap' },
-                { id: 'shipped', label: 'Shipped' },
-                { id: 'rejected', label: 'Rejected' }
-            ].map(tab => (
-                <button
-                    key={tab.id}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`text-base md:text-xl font-medium tracking-wide whitespace-nowrap transition-colors ${
-                        activeTab === tab.id 
-                            ? 'text-white' 
-                            : 'text-white/30 hover:text-white/50'
-                    }`}
-                >
-                    {t(tab.label)}
-                </button>
-            ))}
+        <div className="flex border-b border-[var(--strong-border)] pb-4">
+            <div className="flex bg-[var(--surface)] p-1 rounded-xl border border-[var(--strong-border)] w-full sm:w-auto overflow-x-auto min-h-[46px] items-center hide-scrollbar">
+                {[
+                    { id: 'board', label: 'Suggestions' },
+                    { id: 'roadmap', label: 'Roadmap' },
+                    { id: 'shipped', label: 'Shipped' },
+                    { id: 'rejected', label: 'Rejected' }
+                ].map(tab => (
+                    <Button
+                        key={tab.id}
+                        variant="ghost"
+                        active={activeTab === tab.id}
+                        onClick={() => setActiveTab(tab.id)}
+                        className="whitespace-nowrap"
+                    >
+                        {t(tab.label)}
+                    </Button>
+                ))}
+            </div>
         </div>
 
         {/* Header & Controls */}
@@ -65,19 +66,21 @@ export default function SuggestionsBoard() {
         {/* Sorting & Timeframe Controls */}
         {activeTab === 'board' && (
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-[var(--strong-border)] pb-4 mb-2">
-                <div className="flex items-center gap-2 overflow-x-auto w-full pb-2 sm:pb-0 hide-scrollbar">
+                <div className="flex bg-[var(--surface)] p-1 rounded-xl border border-[var(--strong-border)] w-full sm:w-auto overflow-x-auto min-h-[46px] items-center hide-scrollbar">
                     {[
                         { id: 'hot', label: 'Trending' },
                         { id: 'top', label: 'Top Rated' },
                         { id: 'new', label: 'Newest' }
                     ].map(tab => (
-                        <button
+                        <Button
                             key={tab.id}
+                            variant="ghost"
+                            active={sortBy === tab.id}
                             onClick={() => setSortBy(tab.id)}
-                            className={`px-4 py-2 rounded font-medium text-[13px] whitespace-nowrap transition-all ${sortBy === tab.id ? 'bg-[var(--surface-hover)] text-white' : 'text-white/50 hover:text-white hover:bg-[var(--surface)]'}`}
+                            className="whitespace-nowrap"
                         >
                             {t(tab.label)}
-                        </button>
+                        </Button>
                     ))}
                 </div>
                 

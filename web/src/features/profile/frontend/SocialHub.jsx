@@ -5,6 +5,7 @@ import SocialRepository from '../repositories/SocialRepository';
 import { fetchOutgoingWithProfiles, findExactFriendMatch } from '../services/socialService';
 import Link from 'next/link';
 import DefaultAvatar from './DefaultAvatar';
+import Button from '@/components/ui/Button';
 import { useLanguage } from '@/context/LanguageContext';
 
 export default function SocialHub({ session }) {
@@ -108,11 +109,8 @@ export default function SocialHub({ session }) {
   // Local filtering for Friends and Requests tabs
   const filterUsers = (userList) => userList.filter(user => {
     if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase().trim();
-    const nameMatch = (user.username || '').toLowerCase().includes(q);
-    const discMatch = (user.discriminator || '').toString().includes(q);
-    const fullMatch = `${user.username || ''}#${user.discriminator || ''}`.toLowerCase().includes(q);
-    return nameMatch || discMatch || fullMatch;
+    const q = searchQuery.toLowerCase().trim().replace(/^@/, '');
+    return (user.username || '').toLowerCase().includes(q);
   });
 
   const filteredFriends = filterUsers(friends);
@@ -123,27 +121,33 @@ export default function SocialHub({ session }) {
       <header className="mb-8 border-b border-[var(--strong-border)] pb-8 flex flex-col sm:flex-row justify-between items-start sm:items-end gap-6">
         <div>
           <h1 className="text-4xl font-semibold tracking-tight text-white mb-2">{t("Social Hub")}</h1>
-          <p className="text-[14px] text-white/50">{t("Connect with friends, accept friend requests, and discover fellow learners.")}</p>
+          <p className="text-[16.5px] text-white/50">{t("Connect with friends, accept friend requests, and discover fellow learners.")}</p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <button 
-            onClick={() => setActiveTab('friends')} 
-            className={`px-5 py-2.5 rounded-xl text-xs uppercase tracking-widest transition-all ${activeTab === 'friends' ? 'bg-white text-black font-bold shadow-sm' : 'border border-[var(--strong-border)] text-white/60 hover:border-white/50 hover:text-white bg-[var(--surface)]'}`}
+        <div className="flex bg-[var(--surface)] p-1 rounded-xl border border-[var(--strong-border)] w-full sm:w-auto overflow-x-auto min-h-[46px] items-center hide-scrollbar">
+          <Button
+            variant="ghost"
+            active={activeTab === 'friends'}
+            onClick={() => setActiveTab('friends')}
+            className="whitespace-nowrap"
           >
             {t("Friends")} ({friends.length})
-          </button>
-          <button 
-            onClick={() => setActiveTab('requests')} 
-            className={`px-5 py-2.5 rounded-xl text-xs uppercase tracking-widest transition-all ${activeTab === 'requests' ? 'bg-white text-black font-bold shadow-sm' : 'border border-[var(--strong-border)] text-white/60 hover:border-white/50 hover:text-white bg-[var(--surface)]'}`}
+          </Button>
+          <Button
+            variant="ghost"
+            active={activeTab === 'requests'}
+            onClick={() => setActiveTab('requests')}
+            className="whitespace-nowrap"
           >
             {t("Requests")} {requests.length > 0 && `(${requests.length})`}
-          </button>
-          <button 
-            onClick={() => setActiveTab('add_friend')} 
-            className={`px-5 py-2.5 rounded-xl text-xs uppercase tracking-widest transition-all ${activeTab === 'add_friend' ? 'bg-white text-black font-bold shadow-sm' : 'border border-[var(--strong-border)] text-white/60 hover:border-white/50 hover:text-white bg-[var(--surface)]'}`}
+          </Button>
+          <Button
+            variant="ghost"
+            active={activeTab === 'add_friend'}
+            onClick={() => setActiveTab('add_friend')}
+            className="whitespace-nowrap"
           >
             {t("Add Friend")}
-          </button>
+          </Button>
         </div>
       </header>
 
@@ -153,10 +157,10 @@ export default function SocialHub({ session }) {
             type="text" 
             placeholder={
               activeTab === 'friends' 
-                ? t("Search & filter friends by name or #ID...") 
+                ? t("Search & filter friends by username...") 
                 : activeTab === 'requests' 
-                ? t("Search & filter requests by name or #ID...") 
-                : t("Enter exact tag e.g. Sakura#2640")
+                ? t("Search & filter requests by username...") 
+                : t("Enter exact username e.g. sakura_chan")
             } 
             value={searchQuery}
             onChange={(e) => { setSearchQuery(e.target.value); setSearchError(''); }}
@@ -182,13 +186,13 @@ export default function SocialHub({ session }) {
             )}
           </div>
         </form>
-        <p className="text-[11px] text-left mt-2.5 tracking-wider">
-          {activeTab === 'friends' && <span className="text-white/40">{t("Filtering friends list.")}</span>}
-          {activeTab === 'requests' && <span className="text-white/40">{t("Filtering pending requests.")}</span>}
+        <p className="text-[15px] text-left mt-2.5 tracking-wide">
+          {activeTab === 'friends' && <span className="text-white/50">{t("Filtering friends list.")}</span>}
+          {activeTab === 'requests' && <span className="text-white/50">{t("Filtering pending requests.")}</span>}
           {activeTab === 'add_friend' && addFriendSubTab === 'search' && (
             searchError 
-              ? <span className="text-red-400">{t(searchError)}</span>
-              : <span className="text-white/40">{t("Exact match only: enter the full tag including #0000.")}</span>
+              ? <span className="text-[var(--danger-text)]">{t(searchError)}</span>
+              : <span className="text-white/50">{t("Exact match only: enter the user's unique username.")}</span>
           )}
         </p>
       </div>
@@ -257,7 +261,7 @@ export default function SocialHub({ session }) {
                   </div>
                   <div className="min-w-0 flex-1">
                     <h3 className="text-lg font-semibold text-white truncate">
-                      {req.username || t('Anonymous')} <span className="text-xs font-mono text-white/40 font-normal">#{req.discriminator}</span>
+                      {req.username || t('Anonymous')}
                     </h3>
                     <p className="text-[11px] uppercase tracking-widest text-white/50 mt-0.5">{t("wants to be friends")}</p>
                   </div>
@@ -276,23 +280,21 @@ export default function SocialHub({ session }) {
       {activeTab === 'add_friend' && (
         <div className="animate-fade-in w-full">
           {/* Sub-tabs: Search | Outgoing */}
-          <div className="flex gap-3 mb-6">
-            <button
+          <div className="flex bg-[var(--surface)] p-1 rounded-xl border border-[var(--strong-border)] w-fit min-h-[44px] items-center mb-6">
+            <Button
+              variant="ghost"
+              active={addFriendSubTab === 'search'}
               onClick={() => setAddFriendSubTab('search')}
-              className={`px-4 py-2 rounded-lg text-xs uppercase tracking-widest font-semibold transition-all ${
-                addFriendSubTab === 'search' ? 'bg-white/10 text-white border border-white/20' : 'text-white/40 hover:text-white'
-              }`}
             >
               {t("Search")}
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="ghost"
+              active={addFriendSubTab === 'outgoing'}
               onClick={() => setAddFriendSubTab('outgoing')}
-              className={`px-4 py-2 rounded-lg text-xs uppercase tracking-widest font-semibold transition-all ${
-                addFriendSubTab === 'outgoing' ? 'bg-white/10 text-white border border-white/20' : 'text-white/40 hover:text-white'
-              }`}
             >
               {t("Outgoing")} {outgoingRequests.length > 0 && `(${outgoingRequests.length})`}
-            </button>
+            </Button>
           </div>
 
           {/* Search Sub-tab */}
@@ -300,7 +302,7 @@ export default function SocialHub({ session }) {
             <div className="flex flex-col gap-4">
               {searchResults.length === 0 && !loading && !searchError && (
                 <div className="py-16 border border-white/10 rounded-2xl bg-[var(--surface)] pl-8">
-                  <p className="text-white/40 uppercase tracking-widest text-sm">{t("Enter an exact tag above to find someone, e.g. Sakura#2640")}</p>
+                  <p className="text-white/40 uppercase tracking-widest text-sm">{t("Enter an exact username above to find someone.")}</p>
                 </div>
               )}
               {searchError && searchResults.length === 0 && !loading && (
@@ -316,7 +318,7 @@ export default function SocialHub({ session }) {
                     </div>
                     <div className="min-w-0 flex-1">
                       <h3 className="text-base font-semibold text-white truncate">
-                        {user.username || t('Anonymous')} <span className="text-xs font-mono text-white/40 font-normal">#{user.discriminator}</span>
+                        {user.username || t('Anonymous')}
                       </h3>
                     </div>
                   </Link>
@@ -355,7 +357,7 @@ export default function SocialHub({ session }) {
                       </div>
                       <div className="min-w-0 flex-1">
                         <h3 className="text-base font-semibold text-white truncate">
-                          {req.username || t('Anonymous')} <span className="text-xs font-mono text-white/40 font-normal">#{req.discriminator}</span>
+                          {req.username || t('Anonymous')}
                         </h3>
                         <p className="text-[11px] uppercase tracking-widest text-white/40 mt-0.5">{t("Request sent · awaiting response")}</p>
                       </div>

@@ -28,6 +28,7 @@ class Sakura {
     this.x += this.vx + Math.sin(this.angle) * 0.3 * this.depth;
     this.angle += this.spin;
     if (this.y > this.h + this.size) {
+      if (this.noRespawn) { this.dead = true; return; }
       this.y = -20;
       this.x = Math.random() * this.w;
     }
@@ -68,6 +69,7 @@ class Lantern {
     this.x += this.vx + Math.sin(this.wobble) * 0.2 * this.depth;
 
     if (this.y < -50) {
+      if (this.noRespawn) { this.dead = true; return; }
       let spawnY = this.h + 20;
       const contentContainer = document.getElementById('content-bounds');
       if (contentContainer) {
@@ -117,10 +119,26 @@ class Snow {
     this.x = Math.random() * w;
     this.y = Math.random() * h;
     this.size = (Math.random() * sizeMin + sizeMin) * this.depth;
-    this.vy = (Math.random() * 1.5 + 0.2) * this.depth;
-    this.opacity = (Math.random() * 0.5 + opacityMin) * this.depth;
+    this.vy = (Math.random() * 1.5 + 0.2) * this.depth * 0.75;
+    this.opacity = Math.min(1, (Math.random() * (1 - opacityMin) + opacityMin) * (0.65 + 0.35 * this.depth));
     this.rotation = Math.random() * Math.PI * 2;
-    this.spin = (Math.random() - 0.5) * 0.02;
+    this.spin = (Math.random() - 0.5) * 0.02 * 0.75;
+    const swayRoll = Math.random();
+    this.swayPhase = Math.random() * Math.PI * 2;
+    this.swayDir = Math.random() < 0.5 ? 1 : -1;
+    if (swayRoll < 0.3) {
+      // Fall straight / near-straight
+      this.swaySpeed = 0;
+      this.swayAmp = 0;
+    } else if (swayRoll < 0.7) {
+      // Gentle varied sway
+      this.swaySpeed = (Math.random() * 0.015 + 0.008) * (0.5 + this.depth * 0.5);
+      this.swayAmp = (Math.random() * 0.3 + 0.12) * this.depth;
+    } else {
+      // Wider varied drift
+      this.swaySpeed = (Math.random() * 0.022 + 0.014) * (0.5 + this.depth * 0.5);
+      this.swayAmp = (Math.random() * 0.55 + 0.3) * this.depth;
+    }
     this.color = color;
     this.lineWidthMin = lineWidthMin;
     this.lineScale = lineScale;
@@ -128,11 +146,18 @@ class Snow {
 
   update() {
     this.y += this.vy;
+    if (this.swayAmp > 0) {
+      this.swayPhase += this.swaySpeed;
+      this.x += Math.sin(this.swayPhase) * this.swayAmp * this.swayDir;
+    }
     this.rotation += this.spin;
     if (this.y > this.h + 20) {
+      if (this.noRespawn) { this.dead = true; return; }
       this.y = -20;
       this.x = Math.random() * this.w;
     }
+    if (this.x > this.w + 20) this.x = -20;
+    else if (this.x < -20) this.x = this.w + 20;
   }
 
   draw(ctx) {
@@ -150,6 +175,7 @@ class Snow {
       ctx.rotate(Math.PI / 3);
     }
     ctx.strokeStyle = `rgba(${this.color}, ${this.opacity})`;
+    ctx.lineCap = 'round';
     ctx.lineWidth = Math.max(this.lineWidthMin, this.lineScale * this.depth);
     ctx.stroke();
     ctx.restore();
@@ -178,6 +204,7 @@ class AutumnLeaf {
     this.x += this.vx + Math.sin(this.angle) * 0.4 * this.depth;
     this.angle += this.spin;
     if (this.y > this.h + this.size) {
+      if (this.noRespawn) { this.dead = true; return; }
       this.y = -20;
       this.x = Math.random() * this.w;
     }
@@ -226,6 +253,7 @@ class Rain {
     this.y += this.vy;
     this.x += this.vx;
     if (this.y > this.h || this.x < -20) {
+      if (this.noRespawn) { this.dead = true; return; }
       if (Math.random() > 0.5) {
         this.y = -20;
         this.x = Math.random() * this.w + 50;
@@ -263,6 +291,7 @@ class SunShower {
     this.y += this.vy;
     this.x += this.vx;
     if (this.y > this.h || this.x > this.w + 20) {
+      if (this.noRespawn) { this.dead = true; return; }
       if (Math.random() > 0.5) {
         this.y = -20;
         this.x = Math.random() * this.w - 50;
@@ -305,6 +334,7 @@ class BambooLeaf {
     this.x += this.vx + Math.sin(this.angle) * 0.8 * this.depth;
     this.angle += this.spin;
     if (this.y > this.h + this.size || this.x > this.w + this.size) {
+      if (this.noRespawn) { this.dead = true; return; }
       if (Math.random() > 0.5) {
         this.y = -20;
         this.x = Math.random() * this.w - 50;
@@ -352,6 +382,7 @@ class GinkgoLeaf {
     this.x += this.vx + Math.sin(this.angle) * 0.4 * this.depth;
     this.angle += this.spin;
     if (this.y > this.h + this.size) {
+      if (this.noRespawn) { this.dead = true; return; }
       this.y = -20;
       this.x = Math.random() * this.w;
     }
@@ -380,7 +411,11 @@ const DARK_SEASON_CONFIG = {
   EARLY_SUMMER: { count: 80, create: (w, h) => new Rain(w, h) },
   LATE_SUMMER: { count: 12, create: (w, h) => new Lantern(w, h) },
   AUTUMN: { count: 31, create: (w, h) => new AutumnLeaf(w, h) },
-  WINTER: { count: 100, create: (w, h) => new Snow(w, h) },
+  WINTER: {
+    count: 43,
+    create: (w, h) =>
+      new Snow(w, h, { color: '255, 255, 255', sizeMin: 2.5, opacityMin: 0.78, lineWidthMin: 0.9, lineScale: 1.3 }),
+  },
 };
 
 const LIGHT_SEASON_CONFIG = {
@@ -389,16 +424,36 @@ const LIGHT_SEASON_CONFIG = {
   LATE_SUMMER: { count: 35, create: (w, h) => new BambooLeaf(w, h) },
   AUTUMN: { count: 31, create: (w, h) => new GinkgoLeaf(w, h) },
   WINTER: {
-    count: 100,
+    count: 43,
     create: (w, h) =>
-      new Snow(w, h, { color: '186, 230, 253', sizeMin: 3, opacityMin: 0.3, lineWidthMin: 1.0, lineScale: 1.5 }),
+      new Snow(w, h, { color: '75, 97, 161', sizeMin: 3.8, opacityMin: 0.88, lineWidthMin: 1.9, lineScale: 2.5 }),
   },
 };
 
-export function createSeasonalParticles({ w, h, isDark, startOffscreen = true }) {
+export function getSeasonalParticleSpec({ isDark }) {
   const theme = getCurrentSeasonTheme();
   const table = isDark ? DARK_SEASON_CONFIG : LIGHT_SEASON_CONFIG;
-  const spec = table[theme] || table.WINTER;
+  return table[theme] || table.WINTER;
+}
+
+export function spawnOffscreenParticle(spec, w, h) {
+  const p = spec.create(w, h);
+  if (p.vy < 0) {
+    let spawnY = h + 20;
+    const contentContainer = document.getElementById('content-bounds');
+    if (contentContainer) {
+      const cb = contentContainer.getBoundingClientRect().bottom;
+      if (cb > 0 && cb < h) spawnY = cb + 30;
+    }
+    p.y = spawnY + Math.random() * 40;
+  } else {
+    p.y = -20 - Math.random() * 40;
+  }
+  return p;
+}
+
+export function createSeasonalParticles({ w, h, isDark, startOffscreen = true }) {
+  const spec = getSeasonalParticleSpec({ isDark });
   const particles = Array.from({ length: spec.count }, () => spec.create(w, h));
 
   if (startOffscreen) {

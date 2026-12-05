@@ -108,11 +108,11 @@ export default function DailyObjectives({ userId, isInitialLoad = false }) {
     const completedCount = quests.filter(q => q.current_progress >= q.daily_quests_pool.target_amount || q.is_claimed).length;
 
     return (
-      <div className="mb-card rounded-lg p-6">
+      <div className="mb-card mb-card-static rounded-lg p-6">
         <div className="flex items-center justify-between mb-4">
-          <div className="text-[22px] font-semibold text-[var(--foreground)] tracking-wide">
+          <h2 className="text-[22px] font-bold text-[var(--heading-color)] tracking-wide">
             <RevealText text={t("daily_objectives")} baseDelay={2.8} disabled={!isInitialLoad} />
-          </div>
+          </h2>
           <span className="text-[13px] text-[var(--foreground)]/80 mb-mono tnum">
             <RevealText text={`${toKanji(completedCount, lang)}`} baseDelay={3.0} disabled={!isInitialLoad} />
             <span className="opacity-75">
@@ -132,7 +132,7 @@ export default function DailyObjectives({ userId, isInitialLoad = false }) {
                 const isClaimed = quest.is_claimed;
                 
                 return (
-                  <div key={quest.id} className={`mb-row-grid py-3 ${index !== quests.length - 1 ? 'mb-row border-b border-[var(--divider)]' : ''} ${isClaimed ? 'opacity-30' : ''}`}>
+                  <div key={quest.id} className={`mb-row mb-row-grid py-3 px-3 -mx-3 ${index !== quests.length - 1 ? 'border-b border-[var(--divider)]' : 'border-b-0'} ${isClaimed ? 'opacity-30' : ''}`}>
                     <div className="flex items-center gap-3 min-w-0">
                         {isClaimed ? (
                             <div className={`w-3.5 h-3.5 rounded-sm shrink-0 bg-[var(--foreground)]/30 flex items-center justify-center ${isInitialLoad ? 'opacity-0 animate-fade-in' : 'opacity-100'}`} style={{ animationDelay: isInitialLoad ? `${3.2 + (0.2 * index)}s` : '0s', animationFillMode: 'forwards' }}>

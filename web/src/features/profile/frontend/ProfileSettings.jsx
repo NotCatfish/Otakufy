@@ -11,6 +11,7 @@ import PasswordResetBanner from './PasswordResetBanner';
 import ConnectedAuthSection from './ConnectedAuthSection';
 import PrivacyVisibilityCard from './PrivacyVisibilityCard';
 import { validateAndSanitizeAvatarFile } from '@/lib/avatarSecurity';
+import { maskEmail } from '@/lib/maskEmail';
 
 export default function ProfileSettings() {
   const { t } = useLanguage();
@@ -194,7 +195,7 @@ export default function ProfileSettings() {
             const { data: { session: updatedSession } } = await supabase.auth.refreshSession();
             if (updatedSession) setSession(updatedSession);
             setEmailStatusMessage(
-              data.message || `Google account linked (${googleEmail}). Check your email to confirm any email change.`
+              data.message || `Google account linked (${maskEmail(googleEmail)}). Check your email to confirm any email change.`
             );
             setShowEmailChangeForm(true);
           } catch (err) {
@@ -234,7 +235,11 @@ export default function ProfileSettings() {
 
     if (error) {
       console.error('ProfileSettings Terminal Log [Profile Save]:', error);
-      setMessage('Could not sync right now, please check your connection.');
+      if (error.code === '23505' || String(error.message || '').toLowerCase().includes('unique')) {
+        setMessage('That username is already taken. Please choose another.');
+      } else {
+        setMessage('Could not sync right now, please check your connection.');
+      }
     } else {
       await supabase.auth.updateUser({ data: { username: sanitizedUsername } });
       if (typeof window !== 'undefined') {
@@ -367,7 +372,7 @@ export default function ProfileSettings() {
       <header className="pb-8 border-b border-[var(--strong-border)] flex flex-col sm:flex-row justify-between items-start sm:items-end gap-6">
         <div>
           <h1 className="text-4xl font-semibold tracking-tight text-white mb-2">{t('Identity & Settings')}</h1>
-          <p className="text-[14px] text-white/50">
+          <p className="text-[16.5px] text-white/50">
             {t('Manage your public identity, account credentials, and visibility preferences.')}
           </p>
         </div>
@@ -388,13 +393,13 @@ export default function ProfileSettings() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         <div className="lg:col-span-7 bg-[var(--surface)] border border-[var(--strong-border)] rounded-2xl p-6 sm:p-8 shadow-xl flex flex-col justify-between space-y-8">
           <div>
-            <h2 className="text-lg font-semibold text-white mb-1">{t('Public Profile & Avatar')}</h2>
-            <p className="text-[13px] text-white/50">
+            <h2 className="text-[22px] font-bold text-white mb-1">{t('Public Profile & Avatar')}</h2>
+            <p className="text-[16px] text-white/50">
               {t('Update your photo and display name across leaderboards and social hub.')}
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-center gap-6 p-4 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-2xl">
+          <div className="flex flex-col sm:flex-row items-center gap-6">
             <div className="flex flex-col items-center shrink-0">
               <label className="relative w-24 h-24 rounded-full overflow-hidden border border-white/15 cursor-pointer bg-[var(--input-bg)] flex items-center justify-center transition-all duration-300 hover:border-white/40 group shadow-md">
                 <DefaultAvatar
@@ -423,20 +428,17 @@ export default function ProfileSettings() {
             <div className="flex-1 w-full space-y-4">
               <div>
                 <label className="block text-[11px] font-semibold uppercase tracking-widest text-white/40 mb-1.5">
-                  {t('Display Name')}
+                  {t('Username')}
                 </label>
                 <div className="flex items-center gap-3">
                   <div className="relative flex-1">
                     <input
                       type="text"
                       value={username}
-                      onChange={(e) => setUsername(e.target.value)}
-                      placeholder="Enter display name"
-                      className="w-full bg-[var(--input-bg)] border border-[var(--strong-border)] rounded-xl px-4 py-2.5 text-sm sm:text-[15px] font-medium text-white focus:outline-none focus:border-[var(--divider)] transition-colors placeholder:text-white/30 pr-16"
+                      onChange={(e) => setUsername(e.target.value.replace(/[^a-zA-Z0-9_.]/g, '').slice(0, 20))}
+                      placeholder="Enter unique username"
+                      className="w-full bg-[var(--input-bg)] border border-[var(--strong-border)] rounded-xl px-4 py-2.5 text-sm sm:text-[15px] font-medium text-white focus:outline-none focus:border-[var(--divider)] transition-colors placeholder:text-white/30"
                     />
-                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-white/30 text-xs sm:text-sm font-mono font-medium pointer-events-none">
-                      #{profile?.discriminator || '0000'}
-                    </span>
                   </div>
                   <button
                     onClick={handleSave}
@@ -450,7 +452,7 @@ export default function ProfileSettings() {
 
               <div className="flex items-center justify-between text-xs text-white/50 pt-1">
                 <span>
-                  {t('Account Status:')} <strong className="text-[var(--status-active-text)]">{t('Active Member')}</strong>
+                  {t('Account Status:')} <strong className="text-[var(--foreground)]">{t('Active Member')}</strong>
                 </span>
                 {message && (
                   <span
@@ -458,7 +460,7 @@ export default function ProfileSettings() {
                       typeof message === 'string' &&
                       (message.startsWith('Security check:') || message.startsWith('Could not') || message.startsWith('Display name must'))
                         ? 'text-[var(--danger-text)]'
-                        : 'text-[var(--status-active-text)]'
+                        : 'text-[var(--foreground)]'
                     }`}
                   >
                     {typeof message === 'object' ? 'Check your email inbox for confirmation.' : message}
@@ -471,11 +473,11 @@ export default function ProfileSettings() {
 
         <div className="lg:col-span-5 bg-[var(--surface)] border border-[var(--strong-border)] rounded-2xl p-6 sm:p-8 shadow-xl flex flex-col justify-between space-y-6">
           <div>
-            <h2 className="text-lg font-semibold text-white mb-1">{t('Current Progression')}</h2>
-            <p className="text-[13px] text-white/50">{t('Your active XP milestones and level target.')}</p>
+            <h2 className="text-[22px] font-bold text-white mb-1">{t('Current Progression')}</h2>
+            <p className="text-[16px] text-white/50">{t('Your active XP milestones and level target.')}</p>
           </div>
 
-          <div className="p-5 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-2xl space-y-5">
+          <div className="space-y-5">
             <div className="flex justify-between items-center">
               <span className="text-xs uppercase tracking-widest text-white/50 font-semibold">
                 {t('LEVEL')} {calculatedLevel}
@@ -525,8 +527,8 @@ export default function ProfileSettings() {
 
       <div className="bg-[var(--surface)] border border-[var(--strong-border)] rounded-2xl p-6 sm:p-8 shadow-xl space-y-5">
         <div>
-          <h2 className="text-lg font-semibold text-white">{t('Privacy & Data Rights (GDPR)')}</h2>
-          <p className="text-[13px] text-white/50 mt-1">
+          <h2 className="text-[22px] font-bold text-white">{t('Privacy & Data Rights (GDPR)')}</h2>
+          <p className="text-[16px] text-white/50 mt-1">
             {t('Download a portable JSON copy of your profile and study telemetry, or permanently delete your account.')}
           </p>
         </div>
@@ -567,7 +569,7 @@ export default function ProfileSettings() {
         </div>
 
         <div className="pt-4 border-t border-[var(--strong-border)] space-y-3">
-          <p className="text-xs font-medium text-[var(--danger-text)]">
+          <p className="text-[15px] font-medium text-[var(--danger-text)]">
             {t('Permanent Account Deletion: Type DELETE below to receive a verification email. Clicking the link opens a final confirmation before permanent erasure.')}
           </p>
           <div className="flex flex-col sm:flex-row gap-3">
@@ -626,7 +628,7 @@ export default function ProfileSettings() {
                   setRequestingDeleteEmail(false);
                 }
               }}
-              className="px-4 py-2 rounded-xl bg-[var(--danger-btn-bg)] hover:bg-[var(--danger-btn-bg-hover)] border border-[var(--danger-btn-border)] text-xs font-semibold uppercase tracking-wider text-[var(--danger-btn-text)] transition-colors disabled:opacity-65 disabled:cursor-not-allowed cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-[var(--danger-btn-bg)] hover:bg-[var(--danger-btn-bg-hover)] border border-[var(--danger-btn-border)] text-xs font-semibold uppercase tracking-wider text-[var(--danger-btn-text)] transition-colors disabled:opacity-85 disabled:cursor-not-allowed cursor-pointer"
             >
               {requestingDeleteEmail ? t('Sending Verification...') : t('Send Deletion Email')}
             </button>
@@ -665,7 +667,7 @@ export default function ProfileSettings() {
             </div>
 
             {gdprMessage && gdprStatusType === 'error' && (
-              <p className="text-xs font-medium text-[var(--danger-text)]">{gdprMessage}</p>
+              <p className="text-[15px] font-medium text-[var(--danger-text)]">{gdprMessage}</p>
             )}
 
             <div className="flex items-center justify-end gap-3 pt-1">

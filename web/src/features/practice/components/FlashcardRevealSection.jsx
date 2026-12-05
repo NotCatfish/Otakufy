@@ -1,6 +1,7 @@
 "use client";
 
 import React from 'react';
+import { toRomaji } from 'wanakana';
 import { getDisplayMeaning, getDisplayReading, renderVocabText } from '../utils/flashcardHelpers';
 
 export default function FlashcardRevealSection({
@@ -8,6 +9,7 @@ export default function FlashcardRevealSection({
   displayCategory,
   status,
   effectiveShowFurigana,
+  showRomaji = false,
   currentCardSenses,
   displayExample,
   safeRenderWithUnderline,
@@ -59,6 +61,11 @@ export default function FlashcardRevealSection({
           <span className="text-xl font-light text-[var(--foreground)]">
             {getDisplayReading(currentCard)}
           </span>
+          {showRomaji && getDisplayReading(currentCard) && (
+            <span className="text-xs font-mono uppercase tracking-wider text-[var(--muted-text)] mt-1">
+              {toRomaji(getDisplayReading(currentCard))}
+            </span>
+          )}
         </div>
         <div className="flex flex-col items-center">
           <span className="text-base uppercase tracking-[0.2em] text-[var(--muted-text)] mb-2">
@@ -89,9 +96,11 @@ export default function FlashcardRevealSection({
           <span className="text-xl text-sakura-dark dark:text-white opacity-90 mb-2">
             {renderVocabText(displayExample.ja, effectiveShowFurigana)}
           </span>
-          <span className="text-lg italic text-[var(--muted-text)] mb-1">
-            {safeRenderWithUnderline(displayExample.ro)}
-          </span>
+          {showRomaji && displayExample.ro && (
+            <span className="text-lg italic text-[var(--muted-text)] mb-1">
+              {safeRenderWithUnderline(displayExample.ro)}
+            </span>
+          )}
           <span className="text-lg text-[var(--muted-text)]">
             {safeRenderWithUnderline(displayExample.en)}
           </span>

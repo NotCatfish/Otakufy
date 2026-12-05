@@ -62,7 +62,7 @@ export default function PrivacyPage() {
         <h1 className="text-3xl md:text-4xl font-serif font-bold tracking-tight text-[var(--foreground)]">
           <RevealText text={lang === 'ja' ? 'プライバシーポリシー' : 'Privacy Policy'} delay={0.1} />
         </h1>
-        <p className="text-[13px] text-[var(--muted-text)] font-sans">
+        <p className="text-[16px] text-[var(--muted-text)] font-sans">
           {lang === 'ja' 
             ? '最終改定日: 2026年12月 · Otakufy データ保護・セキュリティ基準 (v2026.12)' 
             : 'Last Updated: December 2026 · Otakufy Data Protection & Security Standard (v2026.12)'}
@@ -71,7 +71,7 @@ export default function PrivacyPage() {
 
       {/* Security Reassurance Box */}
       <SmoothFade delay={0.15}>
-        <div className="p-4 rounded-2xl bg-[var(--surface)] border border-[var(--strong-border)] text-[13px] leading-relaxed text-[var(--foreground)] flex items-start gap-3">
+        <div className="p-4 rounded-2xl bg-[var(--surface)] border border-[var(--strong-border)] text-[16px] leading-relaxed text-[var(--foreground)] flex items-start gap-3">
           <div className="w-8 h-8 rounded-full bg-[var(--theme-color)]/15 text-[var(--theme-color)] flex items-center justify-center shrink-0 font-bold text-sm">
             ✓
           </div>
@@ -93,10 +93,10 @@ export default function PrivacyPage() {
         {sections.map((section, idx) => (
           <SmoothFade key={idx} delay={0.2 + idx * 0.05}>
             <div className="p-6 rounded-2xl bg-[var(--surface)] border border-[var(--strong-border)] space-y-2">
-              <h2 className="text-lg font-serif font-semibold text-[var(--foreground)]">
+              <h2 className="text-[22px] font-serif font-bold text-[var(--foreground)]">
                 {section.title}
               </h2>
-              <p className="text-[13px] leading-relaxed text-[var(--muted-text)] font-sans">
+              <p className="text-[16px] leading-relaxed text-[var(--muted-text)] font-sans">
                 {section.content}
               </p>
             </div>

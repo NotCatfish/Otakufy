@@ -10,24 +10,17 @@ export async function fetchOutgoingWithProfiles(userId) {
 }
 
 export async function findExactFriendMatch(rawQuery, currentUserId) {
-  const q = (rawQuery || '').trim();
+  const q = (rawQuery || '').trim().replace(/^@/, '');
   if (!q) return { results: [], error: '' };
 
-  if (!q.includes('#')) {
-    return { results: [], error: 'Please enter the full tag, e.g. Sakura#2640' };
+  const uname = q.includes('#') ? q.slice(0, q.lastIndexOf('#')).trim() : q;
+  if (!uname) {
+    return { results: [], error: 'Please enter a username.' };
   }
 
-  const hashIdx = q.lastIndexOf('#');
-  const uname = q.slice(0, hashIdx).trim();
-  const disc = q.slice(hashIdx + 1).trim();
-
-  if (!uname || !disc) {
-    return { results: [], error: 'Invalid format. Use username#0000' };
-  }
-
-  const { data, error } = await SocialRepository.searchUserExact(uname, disc, currentUserId);
+  const { data, error } = await SocialRepository.searchUserExact(uname, currentUserId);
   if (error || !data || data.length === 0) {
-    return { results: [], error: 'No one with that name could be found' };
+    return { results: [], error: 'No one with that username could be found' };
   }
 
   const target = data[0];
