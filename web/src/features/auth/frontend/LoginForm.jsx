@@ -56,6 +56,16 @@ export default function LoginForm() {
           window.history.replaceState({}, document.title, window.location.pathname);
         }
       }
+      if (params.get('auth_error') === 'confirm_failed') {
+        queueMicrotask(() => {
+          if (!cancelled) {
+            setErrorMsg('This verification link is invalid or has expired. Please request a new one.');
+          }
+        });
+        if (window.history.replaceState) {
+          window.history.replaceState({}, document.title, window.location.pathname);
+        }
+      }
     }
 
     const verifyOAuthLogin = async (sessionObj) => {
@@ -109,6 +119,7 @@ export default function LoginForm() {
         search.includes('oauth_login=1') ||
         search.includes('reset=true') ||
         search.includes('oauth_error=') ||
+        search.includes('auth_error=') ||
         hash.includes('type=recovery')
       ) {
         return;

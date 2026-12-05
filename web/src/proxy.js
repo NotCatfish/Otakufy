@@ -51,7 +51,8 @@ export async function proxy(request) {
       return NextResponse.redirect(redirectUrl)
     }
 
-    if (isLoginRoute && user) {
+    const isResetFlow = request.nextUrl.searchParams.get('reset') === 'true'
+    if (isLoginRoute && user && !isResetFlow) {
       return NextResponse.redirect(new URL('/', request.url))
     }
   }
