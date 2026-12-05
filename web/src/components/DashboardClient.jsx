@@ -268,8 +268,8 @@ export default function DashboardClient({ initialProfile }) {
               </h2>
               <p className="text-[var(--muted-text)] text-[16.5px] leading-relaxed max-w-2xl">
                 {lang === 'ja'
-                  ? 'N5〜N1およびランダムの公式形式模擬試験。筆記（語彙・文法・読解）と聴解の2部構成。'
-                  : 'Simulate the official JLPT across N5–N1 or Random. Split into Part 1 (Written) and Part 2 (Listening).'}
+                  ? 'N5〜N1対応・10,000通り以上の動的生成JLPT模擬試験（同じテストは二度と出題されません）。筆記と聴解の2部構成。'
+                  : '10,000+ dynamically generated JLPT N5–N1 mock exams — no two tests are ever the same. Official 2-part Written & Listening format.'}
               </p>
             </div>
             <Link
@@ -354,6 +354,46 @@ export default function DashboardClient({ initialProfile }) {
             </div>
           </section>
         </SmoothFade>
+
+        {/* Crawlable SEO Overview & JLPT Hub Links */}
+        <section
+          aria-label="Otakufy Japanese Learning Overview"
+          className="mt-16 pt-10 border-t border-[var(--card-border)] flex flex-col gap-5 text-[14px] text-[var(--muted-text)]"
+        >
+          <div className="flex flex-col gap-2">
+            <h2 className="text-lg font-bold text-[var(--heading-color)]">
+              Otakufy — Free JLPT N5–N1 Japanese Learning, SRS & 10,000+ Dynamic Mock Exams
+            </h2>
+            <p className="leading-relaxed max-w-4xl">
+              Master Japanese across Kanji, Vocabulary, Grammar, Reading Comprehension, and native-audio Listening.
+              Challenge yourself with 10,000+ dynamically generated JLPT mock exams where no two tests are the same,
+              review weak spots with adaptive Spaced Repetition (SRS), and explore our 50,000+ entry Japanese-English dictionary.
+            </p>
+          </div>
+          <nav aria-label="JLPT Study Guides" className="flex flex-wrap items-center gap-2.5">
+            {['n5', 'n4', 'n3', 'n2', 'n1'].map((lvl) => (
+              <Link
+                key={lvl}
+                href={`/jlpt/${lvl}`}
+                className="px-3 py-1 rounded-full border border-[var(--card-border)] bg-[var(--surface)] text-xs font-semibold text-[var(--foreground)] hover:border-[var(--heading-color)] transition-colors"
+              >
+                JLPT {lvl.toUpperCase()} Guide
+              </Link>
+            ))}
+            <Link
+              href="/mock-exam"
+              className="px-3 py-1 rounded-full border border-[var(--card-border)] bg-[var(--surface)] text-xs font-semibold text-[var(--foreground)] hover:border-[var(--heading-color)] transition-colors"
+            >
+              Dynamic Mock Exams
+            </Link>
+            <Link
+              href="/dictionary"
+              className="px-3 py-1 rounded-full border border-[var(--card-border)] bg-[var(--surface)] text-xs font-semibold text-[var(--foreground)] hover:border-[var(--heading-color)] transition-colors"
+            >
+              50k+ Dictionary
+            </Link>
+          </nav>
+        </section>
     </PageContainer>
   </PageAnimationGate>
   );

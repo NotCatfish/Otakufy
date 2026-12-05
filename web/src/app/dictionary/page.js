@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import Link from 'next/link';
 import { createPortal } from 'react-dom';
 import { toRomaji } from 'wanakana';
 import {
@@ -36,6 +37,12 @@ export default function DictionaryPage() {
 
   useEffect(() => {
     setShowRomaji(getSetting(SETTINGS_KEYS.SHOW_ROMAJI, false));
+    if (typeof window !== 'undefined') {
+      const paramLevel = new URLSearchParams(window.location.search).get('level');
+      if (paramLevel && ['All', 'Unrated', 'N5', 'N4', 'N3', 'N2', 'N1'].includes(paramLevel)) {
+        setJlptLevel(paramLevel);
+      }
+    }
   }, []);
 
   const fetchDictionary = useCallback(async (reset = false) => {
@@ -285,6 +292,12 @@ export default function DictionaryPage() {
                       {t("Common")}
                     </span>
                   )}
+                  <Link
+                    href={`/dictionary/${selectedItem.id}`}
+                    className="text-[11px] font-semibold text-[var(--heading-color)] hover:underline ml-auto mr-8"
+                  >
+                    Full Page →
+                  </Link>
                 </div>
 
                 <h2 className="text-4xl sm:text-5xl font-semibold tracking-tight mt-2 text-[var(--heading-color)]">

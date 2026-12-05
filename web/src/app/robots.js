@@ -4,7 +4,7 @@ export default function robots() {
     rules: [
       {
         userAgent: '*',
-        allow: ['/', '/dictionary', '/leaderboard', '/login'],
+        allow: ['/', '/mock-exam', '/dictionary', '/jlpt/', '/leaderboard', '/login', '/help', '/suggestions', '/privacy', '/terms'],
         disallow: [
           '/profile/',       // individual profile pages - privacy
           '/settings',       // personal settings
