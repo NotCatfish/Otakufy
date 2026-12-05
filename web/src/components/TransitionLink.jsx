@@ -5,26 +5,36 @@ import Link from 'next/link';
 import { useTransitionContext } from '@/context/TransitionContext';
 import { useRouter } from 'next/navigation';
 
-export default function TransitionLink({ href, children, className, exitDurationMs = 1100, ...props }) {
+export default function TransitionLink({ href, children, className, exitDurationMs = 120, onMouseEnter, ...props }) {
   const transitionContext = useTransitionContext();
   const navigateWithTransition = transitionContext ? transitionContext.navigateWithTransition : null;
   const router = useRouter();
 
   const handleClick = (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     e.preventDefault();
-    
-    // If no context (not wrapped), just route normally
+
     if (!navigateWithTransition) {
       router.push(href);
       return;
     }
-    
+
     navigateWithTransition(href, exitDurationMs);
   };
 
   return (
-    <a href={href} onClick={handleClick} className={className} {...props}>
+    <Link
+      href={href}
+      prefetch={true}
+      onClick={handleClick}
+      onMouseEnter={(e) => {
+        router.prefetch(href);
+        if (onMouseEnter) onMouseEnter(e);
+      }}
+      className={className}
+      {...props}
+    >
       {children}
-    </a>
+    </Link>
   );
 }

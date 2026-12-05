@@ -10,53 +10,50 @@ export async function proxy(request) {
     request: { headers: requestHeaders },
   })
 
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-    {
-      cookies: {
-        getAll() {
-          return request.cookies.getAll()
-        },
-        setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value))
-          supabaseResponse = NextResponse.next({
-            request: { headers: requestHeaders },
-          })
-          cookiesToSet.forEach(({ name, value, options }) =>
-            supabaseResponse.cookies.set(name, value, options)
-          )
-        },
-      },
-    }
-  )
-
-  let user = null
-  try {
-    const { data } = await supabase.auth.getUser()
-    user = data?.user || null
-  } catch (err) {
-    console.error('Proxy auth check error:', err)
-  }
-
   const { pathname } = request.nextUrl
-
-  // Protected routes requiring active authentication
-  const protectedPaths = [
-    '/profile',
-    '/friends'
-  ]
+  const protectedPaths = ['/profile', '/friends']
   const isProtectedRoute = protectedPaths.some(p => pathname.startsWith(p))
+  const isLoginRoute = pathname.startsWith('/login')
 
-  if (isProtectedRoute && !user) {
-    const redirectUrl = new URL('/login', request.url)
-    redirectUrl.searchParams.set('redirect', pathname)
-    return NextResponse.redirect(redirectUrl)
-  }
+  if (isProtectedRoute || isLoginRoute) {
+    const supabase = createServerClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+      {
+        cookies: {
+          getAll() {
+            return request.cookies.getAll()
+          },
+          setAll(cookiesToSet) {
+            cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value))
+            supabaseResponse = NextResponse.next({
+              request: { headers: requestHeaders },
+            })
+            cookiesToSet.forEach(({ name, value, options }) =>
+              supabaseResponse.cookies.set(name, value, options)
+            )
+          },
+        },
+      }
+    )
 
-  // If already logged in and visiting login page, redirect to dashboard
-  if (pathname.startsWith('/login') && user) {
-    return NextResponse.redirect(new URL('/', request.url))
+    let user = null
+    try {
+      const { data } = await supabase.auth.getUser()
+      user = data?.user || null
+    } catch (err) {
+      console.error('Proxy auth check error:', err)
+    }
+
+    if (isProtectedRoute && !user) {
+      const redirectUrl = new URL('/login', request.url)
+      redirectUrl.searchParams.set('redirect', pathname)
+      return NextResponse.redirect(redirectUrl)
+    }
+
+    if (isLoginRoute && user) {
+      return NextResponse.redirect(new URL('/', request.url))
+    }
   }
 
   // Attach enterprise HTTP security headers to every response

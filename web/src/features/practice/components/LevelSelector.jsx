@@ -46,11 +46,11 @@ export default function LevelSelector({ category, currentTheme, engineState }) {
       </SmoothFade>
 
       <SmoothFade delay={0.1} className="flex flex-col items-center">
-        <SmoothFade as="h1" delay={0.2} className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-bold mb-6 tracking-tight capitalize text-white">
+        <SmoothFade as="h1" delay={0.1} className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-bold mb-6 tracking-tight capitalize text-white">
           {lang === 'ja' ? (category === 'vocabulary' ? '単語' : category === 'grammar' ? '文法' : category === 'kanji' ? '漢字' : category === 'comprehension' ? '読解' : category === 'listening' ? '聴解' : category === 'random' ? 'ランダム' : category) : category}
         </SmoothFade>
         <p className="text-xl md:text-2xl font-medium opacity-60 mb-6 text-white">
-          <RevealText text={lang === 'ja' ? '開始するレベルを選択してください' : 'Select a proficiency level to begin'} baseDelay={0.3} charDelay={0.02} />
+          <RevealText text={lang === 'ja' ? '開始するレベルを選択してください' : 'Select a proficiency level to begin'} baseDelay={0.1} charDelay={0.02} />
         </p>
         {isGuest && (
           <span className="text-xs tracking-wide px-4 py-1.5 rounded-full border border-white/15 bg-white/5 text-white/75 mb-12">
@@ -61,7 +61,7 @@ export default function LevelSelector({ category, currentTheme, engineState }) {
         )}
       </SmoothFade>
 
-      <SmoothFade delay={0.4} className="flex flex-wrap justify-center gap-5 w-full max-w-[1440px] mt-4">
+      <SmoothFade delay={0.1} className="flex flex-wrap justify-center gap-5 w-full max-w-[1440px] mt-4">
         {['N1', 'N2', 'N3', 'N4', 'N5', 'SRS', category === 'random' ? 'Global' : 'Random'].map((lvl, index) => {
           const kanjiMap = { '1': '一', '2': '二', '3': '三', '4': '四', '5': '五' };
           const displayLvl = lang === 'ja'
@@ -74,7 +74,7 @@ export default function LevelSelector({ category, currentTheme, engineState }) {
               className="mb-module w-auto min-w-[175px] h-36 flex flex-col items-center justify-center group cursor-pointer transition-all px-6"
             >
               <span className={`text-3xl font-bold ${currentTheme.color} transition-colors tracking-tight whitespace-nowrap`}>
-                <RevealText text={lvl === 'Global' && lang === 'ja' ? '全レベル' : lvl === 'Random' && lang === 'ja' ? 'ランダム' : displayLvl} baseDelay={0.5 + (index * 0.05)} />
+                <RevealText text={lvl === 'Global' && lang === 'ja' ? '全レベル' : lvl === 'Random' && lang === 'ja' ? 'ランダム' : displayLvl} baseDelay={0.1 + (index * 0.02)} />
               </span>
               <span className={`text-[11px] font-medium uppercase tracking-[0.2em] mt-2.5 ${currentTheme.color} opacity-80 group-hover:opacity-100 transition-colors whitespace-nowrap`}>
                 <RevealText
@@ -93,7 +93,7 @@ export default function LevelSelector({ category, currentTheme, engineState }) {
                       ? (lang === 'ja' ? '基礎日本語' : 'Basic Japanese')
                       : (lang === 'ja' ? 'N1〜N5 ミックス' : 'Mixed N1–N5')
                   }
-                  baseDelay={0.5 + (index * 0.05)}
+                  baseDelay={0.1 + (index * 0.02)}
                 />
               </span>
             </button>

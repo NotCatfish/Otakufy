@@ -1,3 +1,5 @@
+import { fetchDictionaryChunk } from '@/lib/routePreload';
+
 function cleanString(str) {
   if (!str) return '';
   return str.toLowerCase().replace(/^[\s~～\uff5e\(\)-]+/, '').trim();
@@ -58,23 +60,9 @@ export async function queryDictionaryRpc({
   jlptLevel,
   page,
 }) {
-  const params = new URLSearchParams({
+  return fetchDictionaryChunk({
     q: (searchQuery || '').trim(),
     level: jlptLevel || 'All',
-    page: String(page || 0),
+    page: page || 0,
   });
-
-  try {
-    const res = await fetch(`/api/dictionary?${params.toString()}`, {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-    });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      return { data: [], error: body?.error || `HTTP ${res.status}` };
-    }
-    return { data: Array.isArray(body?.items) ? body.items : [], error: null };
-  } catch (err) {
-    return { data: [], error: err?.message || 'Network error' };
-  }
 }

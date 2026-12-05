@@ -37,18 +37,23 @@ export function TransitionProvider({ children }) {
   const resetTransition = useCallback(() => setIsExiting(false), []);
 
   // Generic exit transition that resolves when complete
-  const triggerExitTransition = useCallback((exitDurationMs = 800) => {
+  const triggerExitTransition = useCallback((exitDurationMs = 120) => {
     return new Promise((resolve) => {
-      setIsExiting(true);
       const isAnimDisabled = getSetting(SETTINGS_KEYS.DISABLE_UI_ANIMATIONS, false);
+      if (isAnimDisabled || exitDurationMs <= 0) {
+        resolve();
+        return;
+      }
+      setIsExiting(true);
       setTimeout(() => {
         resolve();
-      }, isAnimDisabled ? 0 : exitDurationMs);
+      }, exitDurationMs);
     });
   }, []);
 
-  const navigateWithTransition = useCallback(async (href, exitDurationMs = 800) => {
+  const navigateWithTransition = useCallback(async (href, exitDurationMs = 120) => {
     if (pathname === href) return;
+    router.prefetch(href);
     await triggerExitTransition(exitDurationMs);
     router.push(href);
   }, [pathname, router, triggerExitTransition]);

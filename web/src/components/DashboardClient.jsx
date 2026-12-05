@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import TransitionLink from '@/components/TransitionLink';
+import { triggerAppPreload } from '@/lib/routePreload';
 import { Play, BookA, BookOpenText, Headphones, Shuffle } from 'lucide-react';
 import DailyObjectives from '@/features/quests/frontend/DailyObjectives';
 import { prefetchCategory } from '@/features/practice/utils/prefetchCategory';
@@ -20,6 +22,7 @@ import { PageAnimationGate } from '@/context/PageAnimationContext';
 import { PAGE_KEYS } from '@/config/pageKeys';
 
 export default function DashboardClient({ initialProfile }) {
+  const router = useRouter();
   const { lang, t } = useLanguage();
   const { hasSeenIntro } = useTransitionContext();
   const [profile, setProfile] = useState(initialProfile || null);
@@ -112,7 +115,8 @@ export default function DashboardClient({ initialProfile }) {
       window.addEventListener('popstate', handlePopState);
       window.addEventListener('keydown', handleEsc);
       
-      // Aggressively prefetch all core decks into IndexedDB to make quiz loading instant
+      // Aggressively prefetch all core decks & app routes/data so navigation feels instant
+      triggerAppPreload(router, profile?.id);
       setTimeout(() => {
           Promise.all([
               prefetchCategory('kanji'),
@@ -303,6 +307,7 @@ export default function DashboardClient({ initialProfile }) {
               <TransitionLink 
                 href={`/practice/${item.path}`}
                 key={i} 
+                exitDurationMs={100}
                 onMouseEnter={() => prefetchCategory(item.path)}
                 className="mb-module rounded-2xl py-8 md:py-12 flex flex-col items-center justify-center gap-2.5 md:gap-3 cursor-pointer group transition-all px-3 text-center"
               >

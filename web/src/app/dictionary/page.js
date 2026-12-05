@@ -1,8 +1,13 @@
 "use client";
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { toRomaji } from 'wanakana';
+import {
+  getCachedDictionaryChunk,
+  getPreloadedDictionary,
+  preloadNextDictionaryChunk,
+} from '@/lib/routePreload';
 import PageContainer from '../../components/PageContainer';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
@@ -19,8 +24,10 @@ export default function DictionaryPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [jlptLevel, setJlptLevel] = useState('All');
 
-  const [results, setResults] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const initialPreload = getPreloadedDictionary();
+  const [results, setResults] = useState(initialPreload || []);
+  const [loading, setLoading] = useState(!initialPreload);
+  const usedInitialCacheRef = useRef(Boolean(initialPreload));
   const [page, setPage] = useState(0);
   const [hasMore, setHasMore] = useState(true);
   const [selectedItem, setSelectedItem] = useState(null);
@@ -32,13 +39,23 @@ export default function DictionaryPage() {
   }, []);
 
   const fetchDictionary = useCallback(async (reset = false) => {
-    setLoading(true);
     const currentPage = reset ? 0 : page;
-    const { data, error } = await queryDictionaryRpc({
-      searchQuery,
-      jlptLevel,
+    const cachedChunk = getCachedDictionaryChunk({
+      q: searchQuery,
+      level: jlptLevel,
       page: currentPage,
     });
+    if (!cachedChunk) {
+      setLoading(true);
+    }
+
+    const { data, error } = cachedChunk
+      ? { data: cachedChunk, error: null }
+      : await queryDictionaryRpc({
+          searchQuery,
+          jlptLevel,
+          page: currentPage,
+        });
 
     if (error) {
       console.error('Dictionary fetch error:', error);
@@ -53,13 +70,26 @@ export default function DictionaryPage() {
           return trimmed ? sortDictionaryResults(combined, searchQuery) : combined;
         });
       }
-      setHasMore(data.length === ITEMS_PER_PAGE);
+      const more = data.length === ITEMS_PER_PAGE;
+      setHasMore(more);
+      if (more) {
+        preloadNextDictionaryChunk({
+          q: searchQuery,
+          level: jlptLevel,
+          page: currentPage + 1,
+        });
+      }
     }
     setLoading(false);
   }, [searchQuery, jlptLevel, page]);
 
   useEffect(() => {
     setPage(0);
+    if (usedInitialCacheRef.current && searchQuery === '' && jlptLevel === 'All') {
+      usedInitialCacheRef.current = false;
+      preloadNextDictionaryChunk({ q: '', level: 'All', page: 1 });
+      return;
+    }
     const timeoutId = setTimeout(() => {
       fetchDictionary(true);
     }, 350);

@@ -33,6 +33,12 @@ function normalizeWheelDelta(event) {
 export default function SmoothScroll() {
   const pathname = usePathname();
 
+  // Always start each route at the top with no carried-over scroll distance
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [pathname]);
+
   useEffect(() => {
     if (typeof window === "undefined") return;
 
@@ -41,8 +47,8 @@ export default function SmoothScroll() {
       document.documentElement.classList.contains("reduce-motion");
     if (prefersReduced) return;
 
-    let currentY = window.scrollY || 0;
-    let targetY = currentY;
+    let currentY = 0;
+    let targetY = 0;
     let rafId = null;
     let lastTime = 0;
 
@@ -115,12 +121,25 @@ export default function SmoothScroll() {
       }
     };
 
+    const handleScrollReset = () => {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      lastTime = 0;
+      currentY = 0;
+      targetY = 0;
+      window.scrollTo({ top: 0, behavior: "instant" });
+    };
+
     window.addEventListener("wheel", handleWheel, { passive: false });
     window.addEventListener("scroll", handleNativeScroll, { passive: true });
+    window.addEventListener("otakufy-scroll-reset", handleScrollReset);
 
     return () => {
       window.removeEventListener("wheel", handleWheel);
       window.removeEventListener("scroll", handleNativeScroll);
+      window.removeEventListener("otakufy-scroll-reset", handleScrollReset);
       if (rafId !== null) window.cancelAnimationFrame(rafId);
     };
   }, [pathname]);

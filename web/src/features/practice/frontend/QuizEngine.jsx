@@ -56,8 +56,10 @@ export default function QuizEngine({ category }) {
   useEffect(() => {
     if (!mounted) return;
     
-    // Reset transition whenever the state changes so the new component animates in
+    // Reset transition and scroll position whenever the section state changes
     if (resetTransition) resetTransition();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    window.dispatchEvent(new CustomEvent('otakufy-scroll-reset'));
 
   }, [appState, mounted, resetTransition]);
 
