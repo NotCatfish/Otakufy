@@ -81,9 +81,35 @@ import Footer from "@/components/Footer";
 
 export default async function RootLayout({ children }) {
   const nonce = (await headers()).get('x-nonce') || undefined;
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://otakufy.vercel.app';
+  const structuredData = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "name": "Otakufy",
+        "alternateName": ["Otakufy Japanese", "otakufy.vercel.app"],
+        "url": siteUrl,
+      },
+      {
+        "@type": "WebApplication",
+        "name": "Otakufy",
+        "url": siteUrl,
+        "applicationCategory": "EducationalApplication",
+        "operatingSystem": "Web",
+        "inLanguage": ["en", "ja"],
+        "description": "Gamified Japanese learning platform for JLPT N5–N1 with Spaced Repetition System (SRS) flashcards, listening practice, mock exams, and a 50,000+ word dictionary.",
+      },
+    ],
+  };
   return (
     <html lang="en" className={`${notoSerif.variable} ${notoSans.variable} ${geistMono.variable} font-serif h-full antialiased`} suppressHydrationWarning>
       <head>
+        <script
+          type="application/ld+json"
+          nonce={nonce}
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+        />
         <Script
           id="otakufy-theme-init"
           strategy="beforeInteractive"
