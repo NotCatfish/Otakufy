@@ -9,19 +9,95 @@ function getServerSupabaseAdmin() {
   });
 }
 
-export async function getTopDictionaryEntries(limit = 1000) {
-  const safeLimit = Math.min(Math.max(1, Number(limit) || 1000), 1000);
+export async function getTopDictionaryEntries(limit = 500) {
+  const safeLimit = Math.min(Math.max(1, Number(limit) || 500), 1000);
   const admin = getServerSupabaseAdmin();
   if (!admin) return [];
 
-  const { data, error } = await admin
+  // Strictly N4–N1 (exclude N5 and unranked/non-JLPT) and pull a 2,000-entry pool to rank by card completeness
+  const { data: candidates, error } = await admin
     .from('dictionary_entries')
-    .select('id, headword, reading, jlpt_level, freq_rank')
-    .order('freq_rank', { ascending: true })
-    .limit(safeLimit);
+    .select('id, headword, reading, jlpt_level, is_common, freq_rank')
+    .in('jlpt_level', ['N4', 'N3', 'N2', 'N1'])
+    .order('freq_rank', { ascending: true, nullsFirst: false })
+    .limit(2000);
 
-  if (error || !Array.isArray(data)) return [];
-  return data;
+  if (error || !Array.isArray(candidates) || candidates.length === 0) return [];
+
+  const ids = candidates.map((c) => c.id);
+  const chunkSize = 500;
+  const chunks = [];
+  for (let i = 0; i < ids.length; i += chunkSize) {
+    chunks.push(ids.slice(i, i + chunkSize));
+  }
+
+  const [senseChunks, exampleChunks] = await Promise.all([
+    Promise.all(
+      chunks.map((chunk) =>
+        admin
+          .from('dictionary_senses')
+          .select('entry_id, pos, glosses, tags')
+          .in('entry_id', chunk)
+      )
+    ),
+    Promise.all(
+      chunks.map((chunk) =>
+        admin
+          .from('dictionary_examples')
+          .select('entry_id, jp_text, en_text')
+          .in('entry_id', chunk)
+      )
+    ),
+  ]);
+
+  const senseStats = new Map();
+  for (const res of senseChunks) {
+    for (const row of res?.data || []) {
+      const prev = senseStats.get(row.entry_id) || { hasSense: false, hasPos: false, hasTags: false };
+      if (Array.isArray(row.glosses) ? row.glosses.length > 0 : Boolean(row.glosses)) {
+        prev.hasSense = true;
+      }
+      if (Array.isArray(row.pos) ? row.pos.length > 0 : Boolean(row.pos)) {
+        prev.hasPos = true;
+      }
+      if (Array.isArray(row.tags) ? row.tags.length > 0 : Boolean(row.tags)) {
+        prev.hasTags = true;
+      }
+      senseStats.set(row.entry_id, prev);
+    }
+  }
+
+  const exampleSet = new Set();
+  for (const res of exampleChunks) {
+    for (const row of res?.data || []) {
+      if (row.jp_text && row.en_text) {
+        exampleSet.add(row.entry_id);
+      }
+    }
+  }
+
+  const scored = candidates.map((entry) => {
+    const senses = senseStats.get(entry.id);
+    let score = 0;
+    if (exampleSet.has(entry.id)) score += 4;
+    if (senses?.hasSense) score += 2;
+    if (senses?.hasPos) score += 1;
+    if (senses?.hasTags) score += 2;
+    if (entry.reading) score += 1;
+    if (entry.freq_rank != null) score += 1;
+    if (entry.is_common) score += 1;
+    return { ...entry, _completeness: score };
+  });
+
+  scored.sort((a, b) => {
+    if (b._completeness !== a._completeness) return b._completeness - a._completeness;
+    const freqA = a.freq_rank ?? Number.MAX_SAFE_INTEGER;
+    const freqB = b.freq_rank ?? Number.MAX_SAFE_INTEGER;
+    if (freqA !== freqB) return freqA - freqB;
+    return a.id - b.id;
+  });
+
+  return scored.slice(0, safeLimit).map(({ _completeness, ...rest }) => rest);
 }
 
 export async function getDictionaryEntriesByLevel(jlptLevel, limit = 24) {

@@ -15,6 +15,11 @@ export default async function sitemap() {
     { url: `${base}/jlpt/n3`, lastModified: now, changeFrequency: 'weekly', priority: 0.85 },
     { url: `${base}/jlpt/n2`, lastModified: now, changeFrequency: 'weekly', priority: 0.85 },
     { url: `${base}/jlpt/n1`, lastModified: now, changeFrequency: 'weekly', priority: 0.85 },
+    { url: `${base}/practice/kanji`, lastModified: now, changeFrequency: 'weekly', priority: 0.85 },
+    { url: `${base}/practice/vocabulary`, lastModified: now, changeFrequency: 'weekly', priority: 0.85 },
+    { url: `${base}/practice/grammar`, lastModified: now, changeFrequency: 'weekly', priority: 0.85 },
+    { url: `${base}/practice/reading`, lastModified: now, changeFrequency: 'weekly', priority: 0.8 },
+    { url: `${base}/practice/listening`, lastModified: now, changeFrequency: 'weekly', priority: 0.8 },
     { url: `${base}/leaderboard`, lastModified: now, changeFrequency: 'hourly', priority: 0.8 },
     { url: `${base}/help`, lastModified: now, changeFrequency: 'monthly', priority: 0.6 },
     { url: `${base}/login`, lastModified: now, changeFrequency: 'monthly', priority: 0.5 },
@@ -23,8 +28,8 @@ export default async function sitemap() {
     { url: `${base}/privacy`, lastModified: now, changeFrequency: 'yearly', priority: 0.3 },
   ];
 
-  // Strictly cap dynamic dictionary URLs to top 1,000 most frequent entries (free-tier safe)
-  const topEntries = await getTopDictionaryEntries(1000);
+  // Strictly cap dynamic dictionary URLs to top 500 most complete N4–N1 entries (excluding N5)
+  const topEntries = await getTopDictionaryEntries(500);
   const dictionaryRoutes = topEntries.map((entry) => ({
     url: `${base}/dictionary/${entry.id}`,
     lastModified: now,

@@ -4,12 +4,11 @@ export default function robots() {
     rules: [
       {
         userAgent: '*',
-        allow: ['/', '/mock-exam', '/dictionary', '/jlpt/', '/leaderboard', '/login', '/help', '/suggestions', '/privacy', '/terms'],
+        allow: ['/', '/mock-exam', '/dictionary', '/jlpt/', '/practice/', '/leaderboard', '/login', '/help', '/suggestions', '/privacy', '/terms'],
         disallow: [
           '/profile/',       // individual profile pages - privacy
           '/settings',       // personal settings
           '/friends',        // social data
-          '/practice/',      // dynamic practice sessions
           '/api/',           // server routes
         ],
       },
