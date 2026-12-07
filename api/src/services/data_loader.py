@@ -1,0 +1,170 @@
+from __future__ import annotations
+
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
+import json
+import os
+import tempfile
+import threading
+from pathlib import Path
+from typing import Any, Hashable
+
+import httpx
+
+try:
+    import orjson
+except ImportError:
+    orjson = None
+
+from src.config.settings import settings
+
+API_ROOT = Path(__file__).resolve().parents[2]
+LOCAL_DATA_DIR = API_ROOT / "data"
+TMP_DATA_DIR = Path(tempfile.gettempdir()) / "otakufy_data"
+BUCKET_NAME = "otakufy-data"
+
+ALL_DATA_FILES = [
+    "demo_bank.json",
+    "listening_questions.json",
+    *[
+        f"decks/{cat}_{lvl}.json"
+        for cat in ("kanji", "vocabulary", "grammar", "comprehension")
+        for lvl in ("N5", "N4", "N3", "N2", "N1")
+    ],
+]
+
+_HTTP_CLIENT: httpx.Client | None = None
+_CLIENT_LOCK = threading.Lock()
+_FILE_LOCKS: dict[str, threading.Lock] = {}
+_FILE_LOCKS_GUARD = threading.Lock()
+
+
+def _get_file_lock(norm: str) -> threading.Lock:
+    with _FILE_LOCKS_GUARD:
+        lock = _FILE_LOCKS.get(norm)
+        if lock is None:
+            lock = threading.Lock()
+            _FILE_LOCKS[norm] = lock
+        return lock
+
+
+def _get_client() -> httpx.Client:
+    global _HTTP_CLIENT
+    with _CLIENT_LOCK:
+        if _HTTP_CLIENT is None:
+            _HTTP_CLIENT = httpx.Client(
+                timeout=30.0,
+                limits=httpx.Limits(max_connections=32, max_keepalive_connections=16),
+            )
+        return _HTTP_CLIENT
+
+
+def close_data_client() -> None:
+    global _HTTP_CLIENT
+    with _CLIENT_LOCK:
+        if _HTTP_CLIENT is not None:
+            _HTTP_CLIENT.close()
+            _HTTP_CLIENT = None
+
+
+def resolve_data_file(rel_path: str) -> Path | None:
+    """Resolve a data file locally or fetch once from private Supabase Storage using single-flight locking."""
+    norm = rel_path.lstrip("/")
+    local_path = LOCAL_DATA_DIR / norm
+    if local_path.exists():
+        return local_path
+
+    tmp_path = TMP_DATA_DIR / norm
+    if tmp_path.exists():
+        return tmp_path
+
+    supa_url = (settings.next_public_supabase_url or os.getenv("NEXT_PUBLIC_SUPABASE_URL") or "").rstrip("/")
+    service_key = settings.supabase_service_role_key or os.getenv("SUPABASE_SERVICE_ROLE_KEY") or ""
+    if not supa_url or not service_key:
+        return None
+
+    with _get_file_lock(norm):
+        if tmp_path.exists():
+            return tmp_path
+        url = f"{supa_url}/storage/v1/object/{BUCKET_NAME}/{norm}"
+        headers = {"Authorization": f"Bearer {service_key}", "apikey": service_key}
+        try:
+            resp = _get_client().get(url, headers=headers)
+            if resp.status_code == 200:
+                tmp_path.parent.mkdir(parents=True, exist_ok=True)
+                tmp_tmp = tmp_path.with_suffix(".tmp")
+                tmp_tmp.write_bytes(resp.content)
+                tmp_tmp.replace(tmp_path)
+                return tmp_path
+        except Exception:
+            return None
+    return None
+
+
+def warm_data_files(rel_paths: list[str] | None = None) -> None:
+    """Fetch multiple missing data files in parallel with single-flight protection."""
+    paths = rel_paths or ALL_DATA_FILES
+    missing = [
+        p.lstrip("/")
+        for p in paths
+        if not (LOCAL_DATA_DIR / p.lstrip("/")).exists() and not (TMP_DATA_DIR / p.lstrip("/")).exists()
+    ]
+    if not missing:
+        return
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(resolve_data_file, missing))
+
+
+def loads_json_bytes(raw: bytes | str) -> Any:
+    """Fast deserialization from UTF-8 JSON bytes or str via orjson (or stdlib fallback)."""
+    if orjson is not None:
+        return orjson.loads(raw)
+    text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else raw
+    return json.loads(text)
+
+
+def read_data_json(rel_path: str, default: Any = None) -> Any:
+    """Load and parse a JSON file quickly via orjson from local data or private Supabase Storage."""
+    path = resolve_data_file(rel_path)
+    if path is None or not path.exists():
+        return default
+    return loads_json_bytes(path.read_bytes())
+
+
+def dumps_json_bytes(payload: Any) -> bytes:
+    """Fast serialization to UTF-8 JSON bytes via orjson (or stdlib fallback)."""
+    if orjson is not None:
+        return orjson.dumps(payload)
+    return json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+
+
+class BoundedBytesCache:
+    """Thread-safe LRU-bounded bytes cache to prevent OOM DoS on dynamic keys."""
+
+    def __init__(self, maxsize: int = 128) -> None:
+        self._maxsize = max(1, maxsize)
+        self._store: OrderedDict[Hashable, bytes] = OrderedDict()
+        self._lock = threading.Lock()
+
+    def get(self, key: Hashable) -> bytes | None:
+        with self._lock:
+            val = self._store.get(key)
+            if val is not None:
+                self._store.move_to_end(key)
+            return val
+
+    def set(self, key: Hashable, value: bytes) -> None:
+        with self._lock:
+            if key in self._store:
+                self._store.move_to_end(key)
+            self._store[key] = value
+            while len(self._store) > self._maxsize:
+                self._store.popitem(last=False)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._store.clear()
+
+    def __len__(self) -> int:
+        with self._lock:
+            return len(self._store)

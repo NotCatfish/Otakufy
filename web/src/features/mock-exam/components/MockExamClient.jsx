@@ -1,0 +1,657 @@
+"use client";
+
+import React, { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
+import MockExamSheet from './MockExamSheet';
+import StrictMockExam from './StrictMockExam';
+import {
+  MOCK_LEVELS,
+  STRICT_STORAGE_KEY,
+  loadSlots,
+  reconcileStrictDeadlines,
+  saveSlots,
+  saveStrictSession,
+} from '../utils/mockExamStorage';
+import { getAuthHeaders } from '@/features/practice/services/deckCacheService';
+
+function mergeCorrectAnswersIntoExam(exam, correctAnswers) {
+  if (!exam || !correctAnswers || typeof correctAnswers !== 'object') return exam;
+  const patch = (qs) =>
+    (qs || []).map((q) =>
+      correctAnswers[q.id] !== undefined ? { ...q, correct_answer: correctAnswers[q.id] } : q
+    );
+  return {
+    ...exam,
+    part1: exam.part1 ? { ...exam.part1, questions: patch(exam.part1.questions) } : exam.part1,
+    part2: exam.part2 ? { ...exam.part2, questions: patch(exam.part2.questions) } : exam.part2,
+  };
+}
+
+export default function MockExamClient() {
+  const [selectedLevel, setSelectedLevel] = useState(null);
+  const [slots, setSlots] = useState([null, null]);
+  const [activeSession, setActiveSession] = useState(null);
+  const [boundSlotIdx, setBoundSlotIdx] = useState(null);
+  const [strictSession, setStrictSession] = useState(null);
+  const [generatingMode, setGeneratingMode] = useState(null);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [isSignedIn, setIsSignedIn] = useState(false);
+
+  useEffect(() => {
+    getAuthHeaders().then((h) => setIsSignedIn(Boolean(h?.Authorization))).catch(() => {});
+  }, []);
+
+  const selectLevel = useCallback((lvl) => {
+    setSelectedLevel(lvl);
+    if (lvl) {
+      setSlots(loadSlots(lvl));
+    }
+    setActiveSession(null);
+    setBoundSlotIdx(null);
+    setErrorMsg('');
+  }, []);
+
+  // Auto-resume any active Strict Exam even if tab was closed and reopened, or pre-select ?level=
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    queueMicrotask(() => {
+      try {
+        const raw = localStorage.getItem(STRICT_STORAGE_KEY);
+        if (raw) {
+          const parsed = reconcileStrictDeadlines(JSON.parse(raw));
+          if (parsed?.exam) {
+            saveStrictSession(parsed);
+            setStrictSession(parsed);
+            selectLevel(parsed.level || parsed.exam.level || 'N1');
+            return;
+          }
+        }
+      } catch {
+        localStorage.removeItem(STRICT_STORAGE_KEY);
+      }
+
+      const queryLevel = new URLSearchParams(window.location.search).get('level');
+      if (queryLevel) {
+        const matched = MOCK_LEVELS.find(
+          (m) => m.id.toLowerCase() === queryLevel.trim().toLowerCase()
+        );
+        if (matched) {
+          selectLevel(matched.id);
+        }
+      }
+    });
+  }, [selectLevel]);
+
+  const updateActiveSession = useCallback(
+    (updater) => {
+      setActiveSession((prev) => {
+        if (!prev) return prev;
+        const updated = updater(prev);
+        if (boundSlotIdx !== null && selectedLevel) {
+          setSlots((prevSlots) => {
+            const nextSlots = [...prevSlots];
+            nextSlots[boundSlotIdx] = updated;
+            saveSlots(selectedLevel, nextSlots);
+            return nextSlots;
+          });
+        }
+        return updated;
+      });
+    },
+    [boundSlotIdx, selectedLevel]
+  );
+
+  const syncMockPartSubmit = useCallback(async (level, mode, part, answers = {}) => {
+    try {
+      const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
+      const endpoint = headers.Authorization ? '/api/mock-exam/submit-part' : '/api/mock-exam/grade-demo';
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ level, mode, part, answers }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = data?.detail?.message || data?.detail || `Could not submit mock exam (${res.status}).`;
+        setErrorMsg(msg);
+        return { ok: false, status: res.status, error: msg };
+      }
+      setErrorMsg('');
+      return { ok: true, data };
+    } catch (err) {
+      const msg = err?.message || 'Mock exam submission failed.';
+      console.warn('Mock exam part sync failed:', err);
+      setErrorMsg(msg);
+      return { ok: false, status: 0, error: msg };
+    }
+  }, []);
+
+  const handleGenerateNewExam = async (mode = 'flexible') => {
+    if (!selectedLevel) return;
+    setGeneratingMode(mode);
+    setErrorMsg('');
+    try {
+      const headers = await getAuthHeaders();
+      const res = await fetch(
+        `/api/mock-exam/generate?level=${encodeURIComponent(selectedLevel)}&mode=${encodeURIComponent(mode)}`,
+        { headers }
+      );
+      if (!res.ok) throw new Error(`Failed to generate mock exam (${res.status})`);
+      const exam = await res.json();
+
+      if (mode === 'strict') {
+        const now = Date.now();
+        const p1Ms = (exam.part1?.time_limit_seconds || 6000) * 1000;
+        const newStrict = {
+          level: selectedLevel,
+          exam,
+          answers: {},
+          stage: 'part1',
+          part1Deadline: now + p1Ms,
+          breakDeadline: null,
+          part2Deadline: null,
+        };
+        saveStrictSession(newStrict);
+        setStrictSession(newStrict);
+        return;
+      }
+
+      setActiveSession({
+        exam,
+        exam_hash: exam.exam_hash || exam.exam_id,
+        answers: {},
+        part1Remaining: exam.part1?.time_limit_seconds || 6000,
+        part2Remaining: exam.part2?.time_limit_seconds || 2400,
+        part1Submitted: false,
+        part2Submitted: false,
+        updatedAt: new Date().toISOString(),
+      });
+      setBoundSlotIdx(null);
+    } catch (err) {
+      setErrorMsg(err?.message || 'Could not reach the Mock Exam API.');
+    } finally {
+      setGeneratingMode(null);
+    }
+  };
+
+  // Strict Mode handlers
+  const handleStrictSelectAnswer = useCallback((questionId, option) => {
+    setStrictSession((prev) => {
+      if (!prev) return prev;
+      const next = {
+        ...prev,
+        answers: { ...(prev.answers || {}), [questionId]: option },
+      };
+      saveStrictSession(next);
+      return next;
+    });
+  }, []);
+
+  const enrichPart2Review = useCallback(async (questions, applyFn) => {
+    const ids = (questions || []).map((q) => q.id).filter(Boolean);
+    if (ids.length === 0) return;
+    try {
+      const res = await fetch('/api/mock-exam/review-details', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question_ids: ids }),
+      });
+      if (!res.ok) return;
+      const details = await res.json();
+      applyFn(details);
+    } catch (err) {
+      console.warn('Failed to fetch Part 2 review details:', err);
+    }
+  }, []);
+
+  const handleStrictAdvanceStage = useCallback(async (targetStage, timestamp = Date.now()) => {
+    if (targetStage === 'finished') {
+      const part2QuestionsForReview = strictSession?.exam?.part2?.questions || [];
+      const result = await syncMockPartSubmit(
+        strictSession?.level || selectedLevel,
+        'strict',
+        'both',
+        strictSession?.answers || {}
+      );
+      if (!result.ok) return;
+
+      setStrictSession((prev) => {
+        if (!prev) return prev;
+        const next = {
+          ...prev,
+          stage: 'finished',
+          exam: mergeCorrectAnswersIntoExam(prev.exam, result.data?.correct_answers),
+          scorecard: result.data?.scorecard || prev.scorecard || null,
+        };
+        saveStrictSession(next);
+        return next;
+      });
+
+      if (part2QuestionsForReview.length > 0) {
+        enrichPart2Review(part2QuestionsForReview, (details) => {
+          setStrictSession((prev) => {
+            if (!prev?.exam?.part2) return prev;
+            const next = {
+              ...prev,
+              exam: {
+                ...prev.exam,
+                part2: {
+                  ...prev.exam.part2,
+                  questions: prev.exam.part2.questions.map((q) => ({
+                    ...q,
+                    dialogue: details[q.id]?.dialogue ?? q.dialogue ?? [],
+                    explanation: details[q.id]?.explanation ?? q.explanation ?? null,
+                  })),
+                },
+              },
+            };
+            saveStrictSession(next);
+            return next;
+          });
+        });
+      }
+      return;
+    }
+
+    setStrictSession((prev) => {
+      if (!prev) return prev;
+      const breakMs = (prev.exam?.config?.break_min || 15) * 60 * 1000;
+      const next = { ...prev, stage: targetStage };
+
+      if (targetStage === 'break') {
+        next.breakDeadline = timestamp + breakMs;
+      } else if (targetStage === 'part2') {
+        next.part2Deadline = null;
+        next.listeningStartedAt = null;
+      }
+      saveStrictSession(next);
+      return next;
+    });
+  }, [enrichPart2Review, selectedLevel, strictSession, syncMockPartSubmit]);
+
+  const handleStrictStartListening = useCallback((timestamp = Date.now()) => {
+    setStrictSession((prev) => {
+      if (!prev || prev.listeningStartedAt) return prev;
+      const part2Ms = (prev.exam?.part2?.time_limit_seconds || 2400) * 1000;
+      const next = {
+        ...prev,
+        listeningStartedAt: timestamp,
+        part2Deadline: timestamp + part2Ms,
+      };
+      saveStrictSession(next);
+      return next;
+    });
+  }, []);
+
+  const handleStrictAbandon = useCallback(() => {
+    saveStrictSession(null);
+    setStrictSession(null);
+  }, []);
+
+  // Flexible Mode handlers
+  const handleSaveToSlot = useCallback(
+    (slotIdx, onError) => {
+      if (!activeSession || !selectedLevel) return false;
+
+      const currentHash = activeSession.exam_hash || activeSession.exam?.exam_hash || activeSession.exam?.exam_id;
+      const otherIdx = slotIdx === 0 ? 1 : 0;
+      const otherSlot = slots[otherIdx];
+      const otherHash = otherSlot?.exam_hash || otherSlot?.exam?.exam_hash || otherSlot?.exam?.exam_id;
+
+      if (otherSlot && otherHash && otherHash === currentHash) {
+        if (onError) onError(`This exam is already saved in Slot ${otherIdx + 1}. Each exam can only be saved in one slot.`);
+        return false;
+      }
+
+      const updatedSession = {
+        ...activeSession,
+        exam_hash: currentHash,
+        updatedAt: new Date().toISOString(),
+      };
+      const nextSlots = [...slots];
+      nextSlots[slotIdx] = updatedSession;
+      setSlots(nextSlots);
+      saveSlots(selectedLevel, nextSlots);
+      setActiveSession(updatedSession);
+      setBoundSlotIdx(slotIdx);
+      return true;
+    },
+    [activeSession, selectedLevel, slots]
+  );
+
+  const handleResumeSlot = (slotIdx) => {
+    const slot = slots[slotIdx];
+    if (!slot) return;
+    setActiveSession(slot);
+    setBoundSlotIdx(slotIdx);
+    setErrorMsg('');
+  };
+
+  const handleDeleteSlot = (slotIdx) => {
+    const nextSlots = [...slots];
+    nextSlots[slotIdx] = null;
+    setSlots(nextSlots);
+    if (selectedLevel) saveSlots(selectedLevel, nextSlots);
+    if (boundSlotIdx === slotIdx) {
+      setBoundSlotIdx(null);
+    }
+  };
+
+  const handleSelectAnswer = useCallback(
+    (questionId, option) => {
+      updateActiveSession((session) => ({
+        ...session,
+        answers: { ...(session.answers || {}), [questionId]: option },
+        updatedAt: new Date().toISOString(),
+      }));
+    },
+    [updateActiveSession]
+  );
+
+  const handleTickSecond = useCallback(
+    (partKey) => {
+      const field = partKey === 'part1' ? 'part1Remaining' : 'part2Remaining';
+      updateActiveSession((session) => ({
+        ...session,
+        [field]: Math.max(0, (session[field] || 0) - 1),
+      }));
+    },
+    [updateActiveSession]
+  );
+
+  const handleSubmitPart = useCallback(
+    async (partKey) => {
+      const flag = partKey === 'part1' ? 'part1Submitted' : 'part2Submitted';
+      const examLevel = activeSession?.exam?.level || selectedLevel;
+      const p2Questions = partKey === 'part2' ? activeSession?.exam?.part2?.questions || [] : null;
+      const result = await syncMockPartSubmit(
+        examLevel,
+        'flexible',
+        partKey === 'part1' ? 1 : 2,
+        activeSession?.answers || {}
+      );
+      if (!result.ok) return;
+
+      updateActiveSession((session) => ({
+        ...session,
+        [flag]: true,
+        exam: mergeCorrectAnswersIntoExam(session.exam, result.data?.correct_answers),
+        scorecard: result.data?.scorecard || session.scorecard || null,
+        updatedAt: new Date().toISOString(),
+      }));
+      if (partKey === 'part2' && p2Questions) {
+        enrichPart2Review(p2Questions, (details) => {
+          updateActiveSession((session) => ({
+            ...session,
+            exam: {
+              ...session.exam,
+              part2: {
+                ...session.exam.part2,
+                questions: (session.exam?.part2?.questions || []).map((q) => ({
+                  ...q,
+                  dialogue: details[q.id]?.dialogue ?? q.dialogue ?? [],
+                  explanation: details[q.id]?.explanation ?? q.explanation ?? null,
+                })),
+              },
+            },
+          }));
+        });
+      }
+    },
+    [activeSession, enrichPart2Review, selectedLevel, syncMockPartSubmit, updateActiveSession]
+  );
+
+  const handleSubmitAll = useCallback(async () => {
+    const examLevel = activeSession?.exam?.level || selectedLevel;
+    const p2Questions = activeSession?.exam?.part2?.questions || [];
+    const result = await syncMockPartSubmit(examLevel, 'flexible', 'both', activeSession?.answers || {});
+    if (!result.ok) return;
+
+    updateActiveSession((session) => ({
+      ...session,
+      part1Submitted: true,
+      part2Submitted: true,
+      exam: mergeCorrectAnswersIntoExam(session.exam, result.data?.correct_answers),
+      scorecard: result.data?.scorecard || session.scorecard || null,
+      updatedAt: new Date().toISOString(),
+    }));
+    if (p2Questions.length > 0) {
+      enrichPart2Review(p2Questions, (details) => {
+        updateActiveSession((session) => ({
+          ...session,
+          exam: {
+            ...session.exam,
+            part2: {
+              ...session.exam.part2,
+              questions: (session.exam?.part2?.questions || []).map((q) => ({
+                ...q,
+                dialogue: details[q.id]?.dialogue ?? q.dialogue ?? [],
+                explanation: details[q.id]?.explanation ?? q.explanation ?? null,
+              })),
+            },
+          },
+        }));
+      });
+    }
+  }, [activeSession, enrichPart2Review, selectedLevel, syncMockPartSubmit, updateActiveSession]);
+
+  // 0. Strict Exam View (auto-resumes across tab close/reopen)
+  if (strictSession?.exam) {
+    return (
+      <StrictMockExam
+        strictSession={strictSession}
+        submitError={errorMsg}
+        onSelectAnswer={handleStrictSelectAnswer}
+        onAdvanceStage={handleStrictAdvanceStage}
+        onStartListening={handleStrictStartListening}
+        onAbandon={handleStrictAbandon}
+      />
+    );
+  }
+
+  // 1. Flexible Exam Page
+  if (selectedLevel && activeSession?.exam) {
+    return (
+      <MockExamSheet
+        exam={activeSession.exam}
+        answers={activeSession.answers || {}}
+        serverScorecard={activeSession.scorecard || null}
+        submitError={errorMsg}
+        part1Remaining={activeSession.part1Remaining}
+        part2Remaining={activeSession.part2Remaining}
+        part1Submitted={activeSession.part1Submitted}
+        part2Submitted={activeSession.part2Submitted}
+        slots={slots}
+        boundSlotIdx={boundSlotIdx}
+        onSelectAnswer={handleSelectAnswer}
+        onTickSecond={handleTickSecond}
+        onSubmitPart={handleSubmitPart}
+        onSubmitAll={handleSubmitAll}
+        onSaveToSlot={handleSaveToSlot}
+        onBackToHub={() => {
+          setErrorMsg('');
+          setActiveSession(null);
+        }}
+      />
+    );
+  }
+
+  // 2. Level Selector View (N1 -> N2 -> N3 -> N4 -> N5 -> Random)
+  if (!selectedLevel) {
+    return (
+      <div className="max-w-[1440px] w-full mx-auto py-10 sm:py-24 px-4 md:px-8 text-center relative z-10 flex flex-col items-center">
+        <Link
+          href="/"
+          className="mb-5 sm:mb-8 text-xs uppercase tracking-[0.2em] text-[var(--muted-text)] hover:text-[var(--foreground)] transition-colors"
+        >
+          ← Return to Dashboard
+        </Link>
+
+        <h1 className="text-3xl sm:text-5xl md:text-6xl font-bold mb-4 sm:mb-6 tracking-tight text-[var(--foreground)]">
+          JLPT Mock Exam
+        </h1>
+
+        {!isSignedIn && (
+          <p className="text-xs tracking-wide px-4 py-1.5 rounded-full border border-[var(--strong-border)] bg-[var(--surface)] text-[var(--muted-text)] mb-12">
+            Demo Mode: Limited to 30-question set — Sign in to unlock all access
+          </p>
+        )}
+
+        <div className="flex flex-wrap justify-center gap-5 w-full max-w-[1040px] mt-4">
+          {MOCK_LEVELS.map((lvl) => (
+            <button
+              key={lvl.id}
+              type="button"
+              onClick={() => selectLevel(lvl.id)}
+              className="mb-module w-full sm:w-[236px] h-36 flex flex-col items-center justify-center group cursor-pointer transition-all px-4"
+            >
+              <span className="text-3xl font-bold text-[var(--foreground)] tracking-tight whitespace-nowrap">
+                {lvl.id}
+              </span>
+              <span className="text-[11px] font-medium uppercase tracking-[0.16em] text-[var(--muted-text)] mt-2.5 text-center leading-snug">
+                {lvl.desc}
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  // 3. Level Hub: 2 Modes (Flexible Save/Pause vs Strict Real Exam) + Saved Sessions Below
+  return (
+    <div className="max-w-4xl mx-auto py-16 px-4 md:px-8 relative z-10">
+      <div className="mb-10">
+        <button
+          type="button"
+          onClick={() => selectLevel(null)}
+          className="text-xs uppercase tracking-[0.2em] text-[var(--muted-text)] hover:text-[var(--foreground)] transition-colors cursor-pointer"
+        >
+          ← Select Different Level
+        </button>
+      </div>
+
+      <h1 className="text-4xl md:text-5xl font-bold text-[var(--foreground)] mb-8">
+        {selectedLevel} Mock Exam
+      </h1>
+
+      {errorMsg && (
+        <div className="mb-6 p-4 rounded-xl border border-red-500/40 bg-red-500/10 text-red-400 text-sm">
+          {errorMsg}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-12">
+        <div className="mb-card rounded-2xl p-6 flex flex-col justify-between gap-5">
+          <div className="space-y-1.5">
+            <h2 className="text-lg font-semibold text-[var(--foreground)]">Flexible Mode</h2>
+            <p className="text-xs text-[var(--muted-text)] leading-relaxed">
+              Save progress to a slot, pause timers anytime, and choose Part 1 or Part 2 in any order.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={Boolean(generatingMode)}
+            onClick={() => handleGenerateNewExam('flexible')}
+            className="w-full py-3.5 rounded-full bg-[var(--foreground)] text-[var(--background)] text-xs font-bold uppercase tracking-[0.18em] hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50"
+          >
+            {generatingMode === 'flexible' ? 'Starting...' : 'Start Exam'}
+          </button>
+        </div>
+
+        <div className="mb-card rounded-2xl p-6 flex flex-col justify-between gap-5">
+          <div className="space-y-1.5">
+            <h2 className="text-lg font-semibold text-[var(--foreground)]">Strict Exam Mode</h2>
+            <p className="text-xs text-[var(--muted-text)] leading-relaxed">
+              No saving or pausing. Wall-clock timers keep running even if you close the tab, with an official break before Listening.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={Boolean(generatingMode)}
+            onClick={() => handleGenerateNewExam('strict')}
+            className="w-full py-3.5 rounded-full border border-[var(--strong-border)] hover:border-[var(--foreground)] text-[var(--foreground)] text-xs font-bold uppercase tracking-[0.18em] transition-colors cursor-pointer disabled:opacity-50"
+          >
+            {generatingMode === 'strict' ? 'Starting...' : 'Start Exam'}
+          </button>
+        </div>
+      </div>
+
+      {/* Saved Sessions Section (Flexible Mode only) */}
+      <section className="flex flex-col gap-5">
+        <h2 className="text-sm uppercase tracking-[0.2em] text-[var(--muted-text)] border-b border-[var(--strong-border)] pb-4">
+          Saved Sessions
+        </h2>
+        <p className="text-[12px] text-[var(--muted-text)] italic -mt-2">
+          Mid-exam saves are stored locally in this browser. Each exam can only be saved in one slot.
+        </p>
+
+        <div className="flex flex-col gap-4">
+          {[0, 1].map((idx) => {
+            const slot = slots[idx];
+            if (!slot) {
+              return (
+                <div
+                  key={idx}
+                  className="px-6 py-5 border border-[var(--strong-border)] rounded-lg flex items-center text-[var(--muted-text)] text-sm italic opacity-70"
+                >
+                  Slot {idx + 1} is empty
+                </div>
+              );
+            }
+
+            const p1Total = slot.exam?.part1?.questions?.length || 0;
+            const p2Total = slot.exam?.part2?.questions?.length || 0;
+            const answered = Object.keys(slot.answers || {}).length;
+            const dateObj = slot.updatedAt ? new Date(slot.updatedAt) : null;
+
+            return (
+              <div
+                key={idx}
+                className="px-6 py-5 border border-[var(--strong-border)] bg-[var(--surface)] backdrop-blur-md rounded-lg flex flex-wrap items-center justify-between gap-4 hover:border-[var(--foreground)] transition-colors"
+              >
+                <div className="flex flex-col gap-1">
+                  <span className="text-[var(--foreground)] text-lg font-medium">
+                    Slot {idx + 1}
+                  </span>
+                  {dateObj && (
+                    <span className="text-xs text-[var(--muted-text)]">
+                      {dateObj.toLocaleDateString()} {dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-6">
+                  <div className="text-right flex flex-col gap-0.5">
+                    <span className="text-xs text-[var(--muted-text)] uppercase tracking-wider">Progress</span>
+                    <span className="text-[var(--foreground)] text-base font-mono">
+                      {answered} / {p1Total + p2Total}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => handleResumeSlot(idx)}
+                      className="px-6 py-2 bg-[var(--foreground)] text-[var(--background)] rounded-full text-xs uppercase tracking-wider hover:opacity-80 transition-colors cursor-pointer"
+                    >
+                      Resume
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteSlot(idx)}
+                      className="w-8 h-8 flex items-center justify-center rounded-full text-[var(--muted-text)] hover:bg-[var(--surface-hover)] hover:text-[var(--foreground)] transition-colors cursor-pointer"
+                      title="Delete Session"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    </div>
+  );
+}

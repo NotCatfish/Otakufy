@@ -1,0 +1,7 @@
+{
+  "name": "otakufy-workspace",
+  "private": true,
+  "workspaces": [
+    "web"
+  ]
+}

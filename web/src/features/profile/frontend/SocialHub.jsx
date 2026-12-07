@@ -1,0 +1,380 @@
+"use client";
+
+import { useEffect, useState } from 'react';
+import SocialRepository from '../repositories/SocialRepository';
+import { fetchOutgoingWithProfiles, findExactFriendMatch } from '../services/socialService';
+import Link from 'next/link';
+import DefaultAvatar from './DefaultAvatar';
+import Button from '@/components/ui/Button';
+import { useLanguage } from '@/context/LanguageContext';
+
+export default function SocialHub({ session }) {
+  const { t } = useLanguage();
+  const [activeTab, setActiveTab] = useState('friends'); // friends, requests, add_friend
+  const [addFriendSubTab, setAddFriendSubTab] = useState('search'); // search, outgoing
+  const [friends, setFriends] = useState([]);
+  const [requests, setRequests] = useState([]);
+  const [outgoingRequests, setOutgoingRequests] = useState([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState([]);
+  const [searchError, setSearchError] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (session?.user?.id) {
+      fetchFriends();
+      fetchRequests();
+      fetchOutgoingRequests();
+    }
+  }, [session]);
+
+  async function fetchFriends() {
+    const { data } = await SocialRepository.getFriends(session.user.id);
+    if (data) setFriends(data);
+  }
+
+  async function fetchRequests() {
+    const { data } = await SocialRepository.getPendingRequests(session.user.id);
+    if (data) setRequests(data);
+  }
+
+  async function fetchOutgoingRequests() {
+    setOutgoingRequests(await fetchOutgoingWithProfiles(session.user.id));
+  }
+
+  const executeExactSearch = async () => {
+    setSearchError('');
+    setSearchResults([]);
+    if (!searchQuery.trim()) return;
+
+    setLoading(true);
+    const { results, error } = await findExactFriendMatch(searchQuery, session.user.id);
+    setSearchResults(results);
+    setSearchError(error);
+    setLoading(false);
+  };
+
+  const handleSearchSubmit = async (e) => {
+    e.preventDefault();
+    if (activeTab === 'add_friend') {
+      await executeExactSearch();
+    }
+  };
+
+
+
+  const sendFriendRequest = async (targetId) => {
+    setSearchResults(prev => prev.map(u => u.id === targetId ? { ...u, friendship_status: 'pending' } : u));
+    
+    const { error } = await SocialRepository.sendFriendRequest(session.user.id, targetId);
+    
+    if (error) {
+      setSearchResults(prev => prev.map(u => u.id === targetId ? { ...u, friendship_status: null } : u));
+      console.error('Friend request failed:', error.message);
+    } else {
+      fetchOutgoingRequests();
+    }
+  };
+
+  const acceptRequest = async (friendshipId) => {
+    await SocialRepository.acceptFriendRequest(friendshipId);
+    fetchRequests();
+    fetchFriends();
+  };
+
+  const declineRequest = async (friendshipId) => {
+    await SocialRepository.removeFriendshipById(friendshipId);
+    fetchRequests();
+  };
+
+  const withdrawRequest = async (friendshipId) => {
+    await SocialRepository.removeFriendshipById(friendshipId);
+    setOutgoingRequests(prev => prev.filter(r => r.friendship_id !== friendshipId));
+    // also update search results if still visible
+    setSearchResults(prev => prev.map(u =>
+      outgoingRequests.find(r => r.friendship_id === friendshipId && r.id === u.id)
+        ? { ...u, friendship_status: null }
+        : u
+    ));
+  };
+
+  const unfriend = async (friendId) => {
+    await SocialRepository.unfriend(session.user.id, friendId);
+    fetchFriends();
+  };
+
+
+  if (!session) return null;
+
+  // Local filtering for Friends and Requests tabs
+  const filterUsers = (userList) => userList.filter(user => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase().trim().replace(/^@/, '');
+    return (user.username || '').toLowerCase().includes(q);
+  });
+
+  const filteredFriends = filterUsers(friends);
+  const filteredRequests = filterUsers(requests);
+
+  return (
+    <div className="w-full font-light text-white pb-16">
+      <header className="mb-8 border-b border-[var(--strong-border)] pb-8 flex flex-col sm:flex-row justify-between items-start sm:items-end gap-6">
+        <div>
+          <h1 className="text-4xl font-semibold tracking-tight text-white mb-2">{t("Social Hub")}</h1>
+          <p className="text-[16.5px] text-white/50">{t("Connect with friends, accept friend requests, and discover fellow learners.")}</p>
+        </div>
+        <div className="flex bg-[var(--surface)] p-1 rounded-xl border border-[var(--strong-border)] w-full sm:w-auto overflow-x-auto min-h-[46px] items-center hide-scrollbar">
+          <Button
+            variant="ghost"
+            active={activeTab === 'friends'}
+            onClick={() => setActiveTab('friends')}
+            className="whitespace-nowrap"
+          >
+            {t("Friends")} ({friends.length})
+          </Button>
+          <Button
+            variant="ghost"
+            active={activeTab === 'requests'}
+            onClick={() => setActiveTab('requests')}
+            className="whitespace-nowrap"
+          >
+            {t("Requests")} {requests.length > 0 && `(${requests.length})`}
+          </Button>
+          <Button
+            variant="ghost"
+            active={activeTab === 'add_friend'}
+            onClick={() => setActiveTab('add_friend')}
+            className="whitespace-nowrap"
+          >
+            {t("Add Friend")}
+          </Button>
+        </div>
+      </header>
+
+      <div className="mb-10 w-full">
+        <form onSubmit={handleSearchSubmit} noValidate className="relative">
+          <input 
+            type="text" 
+            placeholder={
+              activeTab === 'friends' 
+                ? t("Search & filter friends by username...") 
+                : activeTab === 'requests' 
+                ? t("Search & filter requests by username...") 
+                : t("Enter exact username e.g. sakura_chan")
+            } 
+            value={searchQuery}
+            onChange={(e) => { setSearchQuery(e.target.value); setSearchError(''); }}
+            className="w-full bg-[var(--input-bg)] border border-[var(--strong-border)] rounded-2xl py-3.5 pl-5 pr-32 text-sm font-medium text-white focus:outline-none focus:border-white transition-all placeholder:text-white/30 shadow-lg"
+          />
+          <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-2">
+            {searchQuery && (
+              <button 
+                type="button" 
+                onClick={() => { setSearchQuery(''); setSearchError(''); setSearchResults([]); }}
+                className="p-2 text-white/40 hover:text-white text-xs uppercase tracking-wider font-semibold"
+              >
+                {t("Clear")}
+              </button>
+            )}
+            {activeTab === 'add_friend' && addFriendSubTab === 'search' && (
+              <button 
+                type="submit" 
+                className="px-6 py-2 bg-white text-black rounded-xl text-xs font-bold uppercase tracking-widest hover:bg-white/90 transition-all shadow-sm"
+              >
+                {loading ? '...' : t("Search")}
+              </button>
+            )}
+          </div>
+        </form>
+        <p className="text-[15px] text-left mt-2.5 tracking-wide">
+          {activeTab === 'friends' && <span className="text-white/50">{t("Filtering friends list.")}</span>}
+          {activeTab === 'requests' && <span className="text-white/50">{t("Filtering pending requests.")}</span>}
+          {activeTab === 'add_friend' && addFriendSubTab === 'search' && (
+            searchError 
+              ? <span className="text-[var(--danger-text)]">{t(searchError)}</span>
+              : <span className="text-white/50">{t("Exact match only: enter the user's unique username.")}</span>
+          )}
+        </p>
+      </div>
+
+      {/* Friends Tab */}
+      {activeTab === 'friends' && (
+        <div className="animate-fade-in">
+          {friends.length === 0 ? (
+            <div className="py-16 border border-white/10 rounded-2xl bg-[var(--surface)] pl-8">
+              <p className="text-white/40 uppercase tracking-widest text-sm mb-4">{t("No friends added yet.")}</p>
+              <button 
+                onClick={() => setActiveTab('add_friend')}
+                className="px-6 py-2.5 bg-white text-black font-semibold rounded-xl text-xs uppercase tracking-wider hover:bg-white/90 transition-all"
+              >
+                {t("Find & Add Friends")}
+              </button>
+            </div>
+          ) : filteredFriends.length === 0 ? (
+            <div className="py-16 border border-white/10 rounded-2xl bg-[var(--surface)] pl-8">
+              <p className="text-white/60 text-base font-medium">{t("No one with that name could be found")}</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {filteredFriends.map(friend => (
+                <div key={friend.id} className="p-6 border border-white/10 rounded-2xl bg-[var(--surface)] hover:border-white/25 transition-all flex items-center justify-between group shadow-md">
+                  <Link href={`/profile/${friend.id}`} className="flex items-center gap-4 hover:opacity-80 transition-opacity min-w-0 flex-1">
+                    <div className="w-12 h-12 rounded-full overflow-hidden shrink-0 border border-white/10 flex items-center justify-center">
+                      <DefaultAvatar src={friend.avatar_url} name={friend.username} seed={friend.id} size={48} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-lg font-semibold text-white truncate">{friend.username || t('Anonymous')}</h3>
+                      <p className="text-[11px] font-mono uppercase tracking-widest text-white/50 mt-0.5">Lvl {friend.level} • {friend.xp !== null ? friend.xp.toLocaleString() + ' XP' : 'Hidden XP'}</p>
+                    </div>
+                  </Link>
+                  <button 
+                    onClick={() => unfriend(friend.id)} 
+                    className="opacity-0 group-hover:opacity-100 p-2.5 text-red-400 hover:bg-red-500/10 rounded-xl transition-all shrink-0 ml-2" 
+                    title="Remove Friend"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="23" y2="12"/><line x1="23" y1="8" x2="19" y2="12"/></svg>
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Requests Tab */}
+      {activeTab === 'requests' && (
+        <div className="animate-fade-in flex flex-col gap-4 w-full">
+          {requests.length === 0 ? (
+            <div className="py-16 border border-white/10 rounded-2xl bg-[var(--surface)] pl-8">
+              <p className="text-white/40 uppercase tracking-widest text-sm">{t("No pending friend requests.")}</p>
+            </div>
+          ) : filteredRequests.length === 0 ? (
+            <div className="py-16 border border-white/10 rounded-2xl bg-[var(--surface)] pl-8">
+              <p className="text-white/60 text-base font-medium">{t("No one with that name could be found")}</p>
+            </div>
+          ) : (
+            filteredRequests.map(req => (
+              <div key={req.friendship_id} className="p-6 border border-white/10 rounded-2xl bg-[var(--surface)] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-md">
+                <div className="flex items-center gap-4 min-w-0 flex-1">
+                  <div className="w-12 h-12 rounded-full overflow-hidden shrink-0 border border-white/10 flex items-center justify-center">
+                    <DefaultAvatar src={req.avatar_url} name={req.username} seed={req.friendship_id} size={48} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="text-lg font-semibold text-white truncate">
+                      {req.username || t('Anonymous')}
+                    </h3>
+                    <p className="text-[11px] uppercase tracking-widest text-white/50 mt-0.5">{t("wants to be friends")}</p>
+                  </div>
+                </div>
+                <div className="flex gap-3 w-full sm:w-auto justify-end">
+                  <button onClick={() => acceptRequest(req.friendship_id)} className="px-6 py-2.5 bg-white text-black font-semibold text-xs rounded-xl hover:bg-white/90 transition-all shadow-sm">{t("Accept")}</button>
+                  <button onClick={() => declineRequest(req.friendship_id)} className="px-6 py-2.5 border border-[var(--strong-border)] text-white/80 hover:text-white font-semibold text-xs rounded-xl hover:border-white/40 transition-all bg-[var(--surface-hover)]">{t("Decline")}</button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* Add Friend Tab */}
+      {activeTab === 'add_friend' && (
+        <div className="animate-fade-in w-full">
+          {/* Sub-tabs: Search | Outgoing */}
+          <div className="flex bg-[var(--surface)] p-1 rounded-xl border border-[var(--strong-border)] w-fit min-h-[44px] items-center mb-6">
+            <Button
+              variant="ghost"
+              active={addFriendSubTab === 'search'}
+              onClick={() => setAddFriendSubTab('search')}
+            >
+              {t("Search")}
+            </Button>
+            <Button
+              variant="ghost"
+              active={addFriendSubTab === 'outgoing'}
+              onClick={() => setAddFriendSubTab('outgoing')}
+            >
+              {t("Outgoing")} {outgoingRequests.length > 0 && `(${outgoingRequests.length})`}
+            </Button>
+          </div>
+
+          {/* Search Sub-tab */}
+          {addFriendSubTab === 'search' && (
+            <div className="flex flex-col gap-4">
+              {searchResults.length === 0 && !loading && !searchError && (
+                <div className="py-16 border border-white/10 rounded-2xl bg-[var(--surface)] pl-8">
+                  <p className="text-white/40 uppercase tracking-widest text-sm">{t("Enter an exact username above to find someone.")}</p>
+                </div>
+              )}
+              {searchError && searchResults.length === 0 && !loading && (
+                <div className="py-16 border border-white/10 rounded-2xl bg-[var(--surface)] pl-8">
+                  <p className="text-white/60 text-base font-medium">{t("No one with that name could be found")}</p>
+                </div>
+              )}
+              {searchResults.map(user => (
+                <div key={user.id} className="p-5 border border-white/10 rounded-2xl bg-[var(--surface)] hover:border-white/25 transition-all flex items-center justify-between gap-4 shadow-md">
+                  <Link href={`/profile/${user.id}`} className="flex items-center gap-4 hover:opacity-80 transition-opacity min-w-0 flex-1">
+                    <div className="w-12 h-12 rounded-full overflow-hidden shrink-0 border border-white/10 flex items-center justify-center">
+                      <DefaultAvatar src={user.avatar_url} name={user.username} seed={user.id} size={48} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-base font-semibold text-white truncate">
+                        {user.username || t('Anonymous')}
+                      </h3>
+                    </div>
+                  </Link>
+                  <div className="shrink-0">
+                    {user.friendship_status === 'accepted' ? (
+                      <span className="px-4 py-2 rounded-xl border border-white/10 bg-white/5 text-[11px] font-semibold text-white/50 tracking-wider uppercase">{t("Friends")}</span>
+                    ) : user.friendship_status === 'pending' ? (
+                      <span className="px-4 py-2 rounded-xl border border-yellow-500/30 bg-yellow-500/10 text-[11px] font-semibold text-yellow-400 tracking-wider uppercase">{t("Pending")}</span>
+                    ) : (
+                      <button 
+                        onClick={() => sendFriendRequest(user.id)} 
+                        className="px-5 py-2.5 bg-white text-black hover:bg-white/90 rounded-xl text-xs font-semibold uppercase tracking-wider transition-all shadow-sm"
+                      >
+                        {t("Add Friend")}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Outgoing Sub-tab */}
+          {addFriendSubTab === 'outgoing' && (
+            <div className="flex flex-col gap-4">
+              {outgoingRequests.length === 0 ? (
+                <div className="py-16 border border-white/10 rounded-2xl bg-[var(--surface)] pl-8">
+                  <p className="text-white/40 uppercase tracking-widest text-sm">{t("No outgoing friend requests.")}</p>
+                </div>
+              ) : (
+                outgoingRequests.map(req => (
+                  <div key={req.friendship_id} className="p-5 border border-white/10 rounded-2xl bg-[var(--surface)] hover:border-white/25 transition-all flex items-center justify-between gap-4 shadow-md">
+                    <Link href={`/profile/${req.id}`} className="flex items-center gap-4 hover:opacity-80 transition-opacity min-w-0 flex-1">
+                      <div className="w-12 h-12 rounded-full overflow-hidden shrink-0 border border-white/10 flex items-center justify-center">
+                        <DefaultAvatar src={req.avatar_url} name={req.username} seed={req.friendship_id} size={48} />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <h3 className="text-base font-semibold text-white truncate">
+                          {req.username || t('Anonymous')}
+                        </h3>
+                        <p className="text-[11px] uppercase tracking-widest text-white/40 mt-0.5">{t("Request sent · awaiting response")}</p>
+                      </div>
+                    </Link>
+                    <button 
+                      onClick={() => withdrawRequest(req.friendship_id)}
+                      className="px-5 py-2.5 border border-red-500/30 bg-red-500/10 text-red-400 hover:bg-red-500/20 rounded-xl text-xs font-semibold uppercase tracking-wider transition-all"
+                    >
+                      {t("Withdraw")}
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

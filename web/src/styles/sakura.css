@@ -1,0 +1,38 @@
+@keyframes fall {
+  0% { opacity: 0.9; top: 0; }
+  100% { opacity: 0.2; top: 100%; }
+}
+
+@keyframes blow-soft-left {
+  0% { margin-left: 0; }
+  100% { margin-left: -50%; }
+}
+
+@keyframes blow-medium-left {
+  0% { margin-left: 0; }
+  100% { margin-left: -100%; }
+}
+
+@keyframes blow-soft-right {
+  0% { margin-left: 0; }
+  100% { margin-left: 50%; }
+}
+
+@keyframes blow-medium-right {
+  0% { margin-left: 0; }
+  100% { margin-left: 100%; }
+}
+
+/* Parameterized petal rotation replaces 9 duplicate sway-0..sway-8 keyframe blocks */
+@keyframes sakura-sway {
+  0% { transform: rotate(var(--sway-start, -5deg)); }
+  40% { transform: rotate(var(--sway-mid, 28deg)); }
+  100% { transform: rotate(var(--sway-end, 3deg)); }
+}
+
+.sakura {
+  background: linear-gradient(120deg, rgba(255, 183, 197, 0.9), rgba(255, 197, 208, 0.9));
+  pointer-events: none;
+  position: absolute;
+  z-index: 0;
+}

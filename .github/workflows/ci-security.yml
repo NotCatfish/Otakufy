@@ -1,0 +1,112 @@
+name: CI Security & Test Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  backend-tests-and-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+
+      - name: Install backend dependencies and test tools
+        run: |
+          pip install --no-cache-dir -r api/requirements.txt pytest pip-audit
+
+      - name: Run FastAPI test suite
+        run: |
+          pytest api/tests -v --ignore=api/tests/load_test_10k.py
+
+      - name: Run Python dependency vulnerability audit
+        run: |
+          pip-audit -r api/requirements.txt
+
+  frontend-tests-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+
+      - name: Install frontend dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: Run whole-site frontend & security strict tests
+        working-directory: web
+        run: node --test tests/site_strict.test.mjs
+
+      - name: Lint entire web/src for errors
+        working-directory: web
+        run: node ../node_modules/eslint/bin/eslint.js --quiet src
+
+      - name: Lint security-critical web files
+        run: |
+          node ./node_modules/eslint/bin/eslint.js --config web/eslint.config.mjs \
+            web/src/app/api/change-email/route.js \
+            web/src/app/api/furigana/route.js \
+            web/src/app/api/account/delete/route.js \
+            web/src/app/api/account/export/route.js \
+            web/src/lib/reauth.js \
+            web/src/lib/backendProxy.js \
+            web/src/lib/rateLimit.js \
+            web/src/lib/sanitize.js \
+            web/src/lib/sentryScrub.js \
+            web/src/features/auth/frontend/LoginForm.jsx \
+            web/src/features/auth/frontend/UserMenu.jsx \
+            web/src/features/profile/frontend/DefaultAvatar.jsx \
+            web/src/features/profile/frontend/ProfileSettings.jsx \
+            web/src/features/profile/repositories/SocialRepository.js \
+            web/src/features/quests/repositories/QuestRepository.js \
+            web/src/features/practice/components/FuriganaText.jsx \
+            web/src/features/practice/services/quizCompletionService.js \
+            web/src/components/TelemetryWrapper.jsx \
+            web/src/app/settings/page.js \
+            web/src/app/privacy/page.js
+
+      - name: Audit npm high/critical vulnerabilities
+        working-directory: web
+        run: npm audit --audit-level=high
+
+      - name: Scan tracked files for accidental secrets
+        run: |
+          python3 -c "
+          import re, subprocess, sys
+          pats = [r'sbp_[A-Za-z0-9]{20,}', r'sb_secret_[A-Za-z0-9_-]{20,}', r'AKIA[0-9A-Z]{16}', r'BEGIN (RSA |EC )?PRIVATE KEY']
+          rx = re.compile('|'.join(pats))
+          files = subprocess.check_output(['git', 'ls-files'], text=True).splitlines()
+          hits = []
+          for f in files:
+              if f.startswith('api/data/') or f.endswith(('.png','.jpg','.mp3','.gz','.pdf')): continue
+              try:
+                  txt = open(f, errors='ignore').read()
+                  if rx.search(txt): hits.append(f)
+              except OSError: pass
+          if hits:
+              print('SECRET_PATTERN_HITS:', hits); sys.exit(1)
+          print('Secret scan passed across', len(files), 'tracked files.')
+          "
+
+      - name: Build Next.js production bundle
+        working-directory: web
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-anon-key
+          PROXY_SHARED_SECRET: ci-placeholder-proxy-secret
+        run: npm run build
