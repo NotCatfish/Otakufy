@@ -19,7 +19,7 @@ class KeepAliveRoute extends BaseApiRoute {
     });
   }
 
-  async execute(request, ctx) {
+  async execute(request) {
     const cronSecret = process.env.CRON_SECRET;
     if (!cronSecret) {
       return NextResponse.json({ success: false, error: 'Cron secret not configured.' }, { status: 503 });
@@ -35,28 +35,43 @@ class KeepAliveRoute extends BaseApiRoute {
       return NextResponse.json({ success: false, error: 'Unauthorized: Invalid or missing CRON_SECRET.' }, { status: 401 });
     }
 
-    const { anonClient: supabase } = ctx;
+    if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+      return NextResponse.json({ success: false, error: 'Supabase admin credentials not configured.' }, { status: 503 });
+    }
 
-    // Execute ultra-lightweight ping query (fetches 1 profile ID just to keep PostgreSQL active)
+    const supabaseAdmin = this.getSupabaseAdmin();
+    const backendUrl = (process.env.BACKEND_INTERNAL_URL || '').trim().replace(/\/+$/, '');
+
     const start = Date.now();
-    const { data, error } = await supabase
-      .from('profiles')
-      .select('id')
-      .limit(1);
+    const dbPromise = supabaseAdmin.from('profiles').select('id').limit(1);
+    const apiPromise = backendUrl
+      ? fetch(`${backendUrl}/api/v1/health/`, {
+          method: 'GET',
+          cache: 'no-store',
+          signal: AbortSignal.timeout(5000),
+        })
+          .then((res) => ({ configured: true, ok: res.ok, status: res.status }))
+          .catch(() => ({ configured: true, ok: false, status: 0 }))
+      : Promise.resolve({ configured: false, ok: true, status: null });
 
+    const [{ data, error }, apiResult] = await Promise.all([dbPromise, apiPromise]);
     const durationMs = Date.now() - start;
 
     if (error) {
-      console.error("Keep-alive ping database error:", error.message);
-      return NextResponse.json({ success: false, error: 'Database keep-alive ping failed.', duration_ms: durationMs }, { status: 502 });
+      console.error('Keep-alive ping database error:', error.message);
+      return NextResponse.json(
+        { success: false, error: 'Database keep-alive ping failed.', duration_ms: durationMs, backend: apiResult },
+        { status: 502 }
+      );
     }
 
     return NextResponse.json({
       success: true,
-      message: 'Supabase keep-alive ping executed successfully. Project active.',
+      message: 'Supabase and backend keep-alive ping executed successfully.',
       timestamp: new Date().toISOString(),
       duration_ms: durationMs,
-      rows_checked: data?.length || 0
+      rows_checked: data?.length || 0,
+      backend: apiResult,
     });
   }
 }

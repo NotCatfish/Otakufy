@@ -255,16 +255,40 @@ class TestListeningAndMockExamContracts:
         mock_mod._GUEST_DEMO_EXAM_BYTES.clear()
         client = TestClient(app)
 
+        vocab_pool = [
+            {"id": "p1_q1", "jlpt_level": "N5", "question_type": "kanji_reading", "correct_answer": "A", "options": ["A", "B"]},
+            {"id": "p1_q2", "jlpt_level": "N5", "question_type": "kanji_reading", "correct_answer": "C", "options": ["C", "D"]},
+            {"id": "p1_q3", "jlpt_level": "N5", "question_type": "kanji_reading", "correct_answer": "E", "options": ["E", "F"]},
+            {"id": "p1_q4", "jlpt_level": "N5", "question_type": "kanji_reading", "correct_answer": "G", "options": ["G", "H"]},
+        ]
         fake_exam = {
             "exam_id": "ex-1",
             "exam_hash": "hash-1",
             "level": "N5",
             "exam_mode": "flexible",
             "config": {"mode": "2sec", "pass_total": 80, "lang_read_min": 38, "listen_min": 19},
-            "part1": {"questions": [{"id": "p1_q1", "section": "vocabulary", "correct_answer": "A"}]},
-            "part2": {"questions": [{"id": "p2_q1", "section": "listening", "correct_answer": "B"}]},
+            "part1": {
+                "questions": [
+                    {"id": "p1_q1", "section": "vocabulary", "question_type": "kanji_reading", "correct_answer": "A"},
+                    {"id": "p1_q2", "section": "vocabulary", "question_type": "kanji_reading", "correct_answer": "C"},
+                    {"id": "p1_q3", "section": "vocabulary", "question_type": "kanji_reading", "correct_answer": "E"},
+                ]
+            },
+            "part2": {"questions": [{"id": "p2_q1", "section": "listening", "question_type": "task_comprehension", "correct_answer": "B"}]},
         }
-        with patch.object(mock_mod, "_build_exam_payload", return_value=fake_exam):
+        store.batches[(uid, "vocabulary:N5:kanji_reading")] = {
+            "user_id": uid,
+            "mode_key": "vocabulary:N5:kanji_reading",
+            "active_ids": ["p1_q1", "p1_q2", "p1_q3"],
+            "seen_ids": [],
+            "batch_issued_at": (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat(),
+            "metadata": {},
+        }
+
+        with (
+            patch.object(mock_mod, "_build_exam_payload", return_value=fake_exam),
+            patch.object(mock_mod, "_get_pool", side_effect=lambda fn, lvl, qt=None: vocab_pool if fn == "vocabulary_questions.json" and qt == "kanji_reading" else []),
+        ):
             r_gen1 = client.get("/api/v1/mock-exam/generate", params={"level": "N5", "mode": "flexible"})
             assert r_gen1.status_code == 200
             j1 = r_gen1.json()
@@ -279,40 +303,63 @@ class TestListeningAndMockExamContracts:
             assert j2["resumed"] is True
             assert "correct_answer" not in j2["part1"]["questions"][0]
 
-        r_bad_part = client.post("/api/v1/mock-exam/submit-part", json={"level": "N5", "mode": "flexible", "part": 9})
-        assert r_bad_part.status_code == 400
+            r_bad_part = client.post("/api/v1/mock-exam/submit-part", json={"level": "N5", "mode": "flexible", "part": 9})
+            assert r_bad_part.status_code == 400
 
-        r_sub1 = client.post(
-            "/api/v1/mock-exam/submit-part",
-            json={"level": "N5", "mode": "flexible", "part": 1, "answers": {"p1_q1": "A"}},
-        )
-        assert r_sub1.status_code == 200
-        d_sub1 = r_sub1.json()
-        assert d_sub1["completed"] is False
-        assert d_sub1["correct_answers"] == {"p1_q1": "A"}
+            # Immediate partial submit of 2 questions within 2.5s/q triggers 429 PACE_LIMIT
+            r_fast = client.post(
+                "/api/v1/mock-exam/submit-part",
+                json={"level": "N5", "mode": "flexible", "part": 1, "answers": {"p1_q1": "A", "p1_q2": "WRONG"}},
+            )
+            assert r_fast.status_code == 429
+            assert r_fast.json()["detail"]["code"] == "PACE_LIMIT"
 
-        # Immediate completion within 10-minute cooldown must be rejected 429 MOCK_COOLDOWN
-        r_sub2_early = client.post(
-            "/api/v1/mock-exam/submit-part",
-            json={"level": "N5", "mode": "flexible", "part": "2", "answers": {"p2_q1": "B"}},
-        )
-        assert r_sub2_early.status_code == 429
-        assert r_sub2_early.json()["detail"]["code"] == "MOCK_COOLDOWN"
+            # Backdate by 10s -> partial submit grades answered items, keeps p1_q3 sticky, keeps p1_q2 in shared pool, pops p1_q1
+            store.batches[(uid, "mock_exam:N5:flexible")]["batch_issued_at"] = (datetime.now(timezone.utc) - timedelta(seconds=10)).isoformat()
+            r_sub1 = client.post(
+                "/api/v1/mock-exam/submit-part",
+                json={"level": "N5", "mode": "flexible", "part": 1, "answers": {"p1_q1": "A", "p1_q2": "WRONG"}},
+            )
+            assert r_sub1.status_code == 200
+            d_sub1 = r_sub1.json()
+            assert d_sub1["completed"] is False
+            assert d_sub1["part1_submitted"] is False
+            assert d_sub1["remaining_part1_count"] == 1
+            assert d_sub1["correct_answers"] == {"p1_q1": "A", "p1_q2": "C"}
 
-        # Backdate batch_issued_at by 11 minutes -> completion succeeds and returns full answers + scorecard
-        row = store.batches[(uid, "mock_exam:N5:flexible")]
-        row["batch_issued_at"] = (datetime.now(timezone.utc) - timedelta(minutes=11)).isoformat()
+            # Shared pool: p1_q1 (correct) popped & replaced by p1_q4; p1_q2 (wrong) stays sticky & marked revealed
+            sec_row = store.batches[(uid, "vocabulary:N5:kanji_reading")]
+            assert "p1_q1" not in sec_row["active_ids"]
+            assert "p1_q2" in sec_row["active_ids"]
+            assert "p1_q3" in sec_row["active_ids"]
+            assert "p1_q2" in (sec_row["metadata"].get("revealed_ids") or [])
 
-        r_sub2 = client.post(
-            "/api/v1/mock-exam/submit-part",
-            json={"level": "N5", "mode": "flexible", "part": "2", "answers": {"p2_q1": "B"}},
-        )
-        assert r_sub2.status_code == 200
-        d_sub2 = r_sub2.json()
-        assert d_sub2["completed"] is True
-        assert d_sub2["correct_answers"] == {"p1_q1": "A", "p2_q1": "B"}
-        assert d_sub2["scorecard"]["totalScore"] == 180
-        assert d_sub2["scorecard"]["passed"] is True
+            # Resuming flexible exam returns only unanswered p1_q3 in part1
+            r_resume = client.get("/api/v1/mock-exam/generate", params={"level": "N5", "mode": "flexible"})
+            assert r_resume.status_code == 200
+            rem_p1_ids = [q["id"] for q in r_resume.json()["part1"]["questions"]]
+            assert rem_p1_ids == ["p1_q3"]
+
+            # Strict mode enforces 10-minute MOCK_COOLDOWN on completion
+            strict_exam = {**fake_exam, "exam_id": "ex-strict", "exam_mode": "strict"}
+            with patch.object(mock_mod, "_build_exam_payload", return_value=strict_exam):
+                assert client.get("/api/v1/mock-exam/generate", params={"level": "N5", "mode": "strict"}).status_code == 200
+            r_strict_early = client.post(
+                "/api/v1/mock-exam/submit-part",
+                json={"level": "N5", "mode": "strict", "part": "both", "answers": {"p1_q1": "A", "p2_q1": "B"}},
+            )
+            assert r_strict_early.status_code == 429
+            assert r_strict_early.json()["detail"]["code"] == "MOCK_COOLDOWN"
+
+            store.batches[(uid, "mock_exam:N5:strict")]["batch_issued_at"] = (datetime.now(timezone.utc) - timedelta(minutes=11)).isoformat()
+            r_strict_ok = client.post(
+                "/api/v1/mock-exam/submit-part",
+                json={"level": "N5", "mode": "strict", "part": "both", "answers": {"p1_q1": "A", "p1_q2": "C", "p1_q3": "E", "p2_q1": "B"}},
+            )
+            assert r_strict_ok.status_code == 200
+            assert r_strict_ok.json()["completed"] is True
+            assert r_strict_ok.json()["scorecard"]["totalScore"] == 180
+            assert r_strict_ok.json()["scorecard"]["passed"] is True
 
     def test_mock_exam_guest_strips_answers_and_grades_demo(self):
         rate_limit_records.clear()

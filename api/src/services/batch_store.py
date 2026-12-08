@@ -104,6 +104,8 @@ class BaseBatchStore(Protocol):
         part: str,
         new_answers: dict,
         cooldown_seconds: int = 600,
+        partial_prune: bool = False,
+        pace_seconds: float = 2.5,
     ) -> dict: ...
     async def mark_quiz_session_completed(self, user_id: str, session_id: str) -> None: ...
     async def get_user_issued_item_ids(self, user_id: str) -> set[str]: ...
@@ -476,6 +478,8 @@ class SupabaseBatchStore:
         part: str,
         new_answers: dict,
         cooldown_seconds: int = 600,
+        partial_prune: bool = False,
+        pace_seconds: float = 2.5,
     ) -> dict:
         data = await self._postgrest_rpc(
             "record_mock_part_submission",
@@ -485,6 +489,8 @@ class SupabaseBatchStore:
                 "p_part": str(part),
                 "p_new_answers": {str(k): str(v) for k, v in (new_answers or {}).items()},
                 "p_cooldown_seconds": int(cooldown_seconds),
+                "p_partial_prune": bool(partial_prune),
+                "p_pace_seconds": float(pace_seconds),
             },
         )
         return data if isinstance(data, dict) else {}
@@ -938,6 +944,8 @@ class InMemoryBatchStore:
         part: str,
         new_answers: dict,
         cooldown_seconds: int = 600,
+        partial_prune: bool = False,
+        pace_seconds: float = 2.5,
     ) -> dict:
         lock = self._batch_locks.setdefault((user_id, mode_key), asyncio.Lock())
         async with lock:
@@ -945,23 +953,94 @@ class InMemoryBatchStore:
             if not row:
                 return {"status": "NOT_FOUND"}
             meta = dict(row.get("metadata") or {})
-            new_p1 = bool(meta.get("part1_submitted")) or str(part).lower() in ("1", "both")
-            new_p2 = bool(meta.get("part2_submitted")) or str(part).lower() in ("2", "both")
+            exam_payload = dict(meta.get("exam_payload") or {})
+            pre_prune_payload = {
+                **exam_payload,
+                "part1": {**(exam_payload.get("part1") or {}), "questions": list((exam_payload.get("part1") or {}).get("questions") or [])},
+                "part2": {**(exam_payload.get("part2") or {}), "questions": list((exam_payload.get("part2") or {}).get("questions") or [])},
+            }
+            p1_qs = pre_prune_payload["part1"]["questions"]
+            p2_qs = pre_prune_payload["part2"]["questions"]
+            now = datetime.now(timezone.utc)
+            raw_ts = str(row.get("batch_issued_at") or now.isoformat()).replace("Z", "+00:00")
+            issued_at = datetime.fromisoformat(raw_ts)
+            if issued_at.tzinfo is None:
+                issued_at = issued_at.replace(tzinfo=timezone.utc)
+            elapsed = (now - issued_at).total_seconds()
+            part_str = str(part).lower()
+
+            if partial_prune:
+                p1_ids = {str(q.get("id")) for q in p1_qs if isinstance(q, dict) and q.get("id") is not None}
+                p2_ids = {str(q.get("id")) for q in p2_qs if isinstance(q, dict) and q.get("id") is not None}
+                answered_ids = {
+                    str(k)
+                    for k, v in (new_answers or {}).items()
+                    if str(v or "").strip()
+                    and (
+                        (part_str in ("1", "both") and str(k) in p1_ids)
+                        or (part_str in ("2", "both") and str(k) in p2_ids)
+                    )
+                }
+                if answered_ids and elapsed < len(answered_ids) * pace_seconds:
+                    wait_s = int((len(answered_ids) * pace_seconds) - elapsed) + 1
+                    return {"status": "PACE_LIMIT", "wait_seconds": max(1, wait_s)}
+
+                rem_p1 = [q for q in p1_qs if str(q.get("id")) not in answered_ids] if part_str in ("1", "both") else p1_qs
+                rem_p2 = [q for q in p2_qs if str(q.get("id")) not in answered_ids] if part_str in ("2", "both") else p2_qs
+                new_p1 = len(rem_p1) == 0
+                new_p2 = len(rem_p2) == 0
+                will_complete = new_p1 and new_p2
+
+                merged_answers = {str(k): str(v) for k, v in (meta.get("submitted_answers") or {}).items()}
+                for k, v in (new_answers or {}).items():
+                    merged_answers[str(k)] = str(v)
+
+                answered_p2_ids = [str(q.get("id")) for q in p2_qs if isinstance(q, dict) and str(q.get("id")) in answered_ids]
+                last_listening = list(dict.fromkeys([str(x) for x in (meta.get("last_completed_listening_ids") or [])] + answered_p2_ids))
+
+                if isinstance(exam_payload.get("part1"), dict):
+                    exam_payload["part1"] = {**exam_payload["part1"], "questions": rem_p1}
+                if isinstance(exam_payload.get("part2"), dict):
+                    exam_payload["part2"] = {**exam_payload["part2"], "questions": rem_p2}
+
+                row["active_ids"] = [str(q["id"]) for q in rem_p1 + rem_p2 if isinstance(q, dict) and q.get("id") is not None]
+                row["seen_ids"] = list(dict.fromkeys([str(x) for x in (row.get("seen_ids") or [])] + list(answered_ids)))
+                if answered_ids:
+                    row["batch_issued_at"] = now.isoformat()
+
+                meta["part1_submitted"] = new_p1
+                meta["part2_submitted"] = new_p2
+                meta["completed"] = will_complete
+                meta["submitted_answers"] = merged_answers
+                meta["exam_payload"] = exam_payload
+                meta["last_completed_listening_ids"] = last_listening
+
+                if will_complete:
+                    row["active_ids"] = []
+                    meta.pop("exam_payload", None)
+                    meta.pop("submitted_answers", None)
+
+                row["metadata"] = meta
+                return {
+                    "status": "OK",
+                    "part1_submitted": new_p1,
+                    "part2_submitted": new_p2,
+                    "completed": will_complete,
+                    "remaining_part1_count": len(rem_p1),
+                    "remaining_part2_count": len(rem_p2),
+                    "merged_answers": merged_answers,
+                    "exam_payload": pre_prune_payload,
+                }
+
+            new_p1 = bool(meta.get("part1_submitted")) or part_str in ("1", "both")
+            new_p2 = bool(meta.get("part2_submitted")) or part_str in ("2", "both")
             will_complete = new_p1 and new_p2
-            if will_complete:
-                now = datetime.now(timezone.utc)
-                raw_ts = str(row.get("batch_issued_at") or now.isoformat()).replace("Z", "+00:00")
-                issued_at = datetime.fromisoformat(raw_ts)
-                if issued_at.tzinfo is None:
-                    issued_at = issued_at.replace(tzinfo=timezone.utc)
-                elapsed = (now - issued_at).total_seconds()
-                if elapsed < cooldown_seconds:
-                    return {"status": "PACE_LIMIT", "wait_seconds": int(cooldown_seconds - elapsed) + 1}
+            if will_complete and elapsed < cooldown_seconds:
+                return {"status": "PACE_LIMIT", "wait_seconds": int(cooldown_seconds - elapsed) + 1}
 
             merged_answers = {str(k): str(v) for k, v in (meta.get("submitted_answers") or {}).items()}
             for k, v in (new_answers or {}).items():
                 merged_answers[str(k)] = str(v)
-            exam_payload = dict(meta.get("exam_payload") or {})
             meta["part1_submitted"] = new_p1
             meta["part2_submitted"] = new_p2
             meta["completed"] = will_complete
@@ -973,7 +1052,7 @@ class InMemoryBatchStore:
                 seen = list(dict.fromkeys([str(x) for x in (row.get("seen_ids") or [])] + [str(x) for x in (row.get("active_ids") or [])]))
                 row["active_ids"] = []
                 row["seen_ids"] = seen
-                row["batch_issued_at"] = datetime.now(timezone.utc).isoformat()
+                row["batch_issued_at"] = now.isoformat()
                 meta.pop("exam_payload", None)
                 meta.pop("submitted_answers", None)
                 meta["last_completed_listening_ids"] = last_listening
@@ -984,8 +1063,10 @@ class InMemoryBatchStore:
                 "part1_submitted": new_p1,
                 "part2_submitted": new_p2,
                 "completed": will_complete,
+                "remaining_part1_count": 0 if new_p1 else len(p1_qs),
+                "remaining_part2_count": 0 if new_p2 else len(p2_qs),
                 "merged_answers": merged_answers,
-                "exam_payload": exam_payload,
+                "exam_payload": pre_prune_payload,
             }
 
     async def get_user_issued_item_ids(self, user_id: str) -> set[str]:

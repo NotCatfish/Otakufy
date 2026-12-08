@@ -136,8 +136,10 @@ export default function MockExamClient() {
         `/api/mock-exam/generate?level=${encodeURIComponent(selectedLevel)}&mode=${encodeURIComponent(mode)}`,
         { headers }
       );
-      if (!res.ok) throw new Error(`Failed to generate mock exam (${res.status})`);
-      const exam = await res.json();
+      const exam = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(exam?.detail?.message || exam?.detail || `Failed to generate mock exam (${res.status})`);
+      }
 
       if (mode === 'strict') {
         const now = Date.now();
@@ -377,6 +379,8 @@ export default function MockExamClient() {
         [flag]: true,
         exam: mergeCorrectAnswersIntoExam(session.exam, result.data?.correct_answers),
         scorecard: result.data?.scorecard || session.scorecard || null,
+        remainingPart1Count: result.data?.remaining_part1_count ?? 0,
+        remainingPart2Count: result.data?.remaining_part2_count ?? 0,
         updatedAt: new Date().toISOString(),
       }));
       if (partKey === 'part2' && p2Questions) {

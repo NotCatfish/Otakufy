@@ -1,3 +1,5 @@
+import asyncio
+from contextvars import ContextVar
 import hashlib
 import random
 import uuid
@@ -9,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 from src.config.security import enforce_session_init_quota, get_optional_verified_user, verify_supabase_user
-from src.services.batch_helpers import PUBLIC_CACHE_HEADERS, load_demo_bank_data
+from src.services.batch_helpers import PUBLIC_CACHE_HEADERS, load_demo_bank_data, pick_unseen_ids
 from src.services.batch_store import BaseBatchStore, get_batch_store
 from src.services.data_loader import BoundedBytesCache, dumps_json_bytes, loads_json_bytes, read_data_json
 
@@ -92,10 +94,10 @@ def _get_index(filename: str) -> dict:
 def _get_pool(filename: str, level: str, qtype: Optional[str] = None) -> list[dict]:
     idx = _get_index(filename)
     if level == "Random":
-        return idx["all"] if qtype is None else idx["by_qtype"].get(qtype, [])
+        return idx.get("all", []) if qtype is None else idx.get("by_qtype", {}).get(qtype, [])
     if qtype is None:
-        return idx["by_level"].get(level, [])
-    return idx["by_level_qtype"].get((level, qtype), [])
+        return idx.get("by_level", {}).get(level, [])
+    return idx.get("by_level_qtype", {}).get((level, qtype), [])
 
 
 def _sample(items: list[dict], k: int) -> list[dict]:
@@ -124,8 +126,54 @@ def _format_mcq(row: dict, section: str) -> dict:
     }
 
 
+_ACTIVE_POOL_FILTER: ContextVar[Optional[dict[str, set[str]]]] = ContextVar("_ACTIVE_POOL_FILTER", default=None)
+MAX_SECTION_STICKY_POOL = 100
+
+LISTENING_TARGETS_BY_LEVEL = {
+    "N1": [("task_comprehension", 6), ("key_point", 7), ("outline", 6), ("quick_response", 14), ("integrated", 4)],
+    "N2": [("task_comprehension", 5), ("key_point", 6), ("outline", 5), ("quick_response", 12), ("integrated", 4)],
+    "N3": [("task_comprehension", 6), ("key_point", 6), ("outline", 3), ("utterance", 4), ("quick_response", 9)],
+    "N4": [("task_comprehension", 8), ("key_point", 7), ("utterance", 5), ("quick_response", 8)],
+    "N5": [("task_comprehension", 7), ("key_point", 6), ("utterance", 5), ("quick_response", 6)],
+    "Random": [("task_comprehension", 5), ("key_point", 6), ("outline", 5), ("utterance", 3), ("quick_response", 10), ("integrated", 3)],
+}
+
+
+def _section_pool_specs(lvl: str) -> list[tuple[str, str, Optional[str], int]]:
+    """Return (mode_key, filename, qtype_or_none, exam_count) for every section in lvl."""
+    cfg = EXAM_CONFIG[lvl]
+    specs: list[tuple[str, str, Optional[str], int]] = []
+    vocab_targets = [("kanji_reading", 6), ("paraphrase", 6), ("usage", 6)]
+    if cfg["include_writing"]:
+        vocab_targets.insert(1, ("kanji_writing", 6))
+    for qtype, count in vocab_targets:
+        specs.append((f"vocabulary:{lvl}:{qtype}", "vocabulary_questions.json", qtype, count))
+
+    grammar_fitb_count = 17 if lvl in ("N1", "N2") else 10
+    for qtype, count in [("fill_in_the_blank", grammar_fitb_count), ("scramble", 5)]:
+        specs.append((f"grammar:{lvl}:{qtype}", "grammar_questions.json", qtype, count))
+
+    reading_passage_count = 6 if lvl in ("N1", "N2") else 4
+    specs.append((f"comprehension:{lvl}", "comprehension_questions.json", None, reading_passage_count))
+
+    for qtype, count in LISTENING_TARGETS_BY_LEVEL.get(lvl, LISTENING_TARGETS_BY_LEVEL["N5"]):
+        specs.append((f"listening:{lvl}:{qtype}", "listening_questions.json", qtype, count))
+    return specs
+
+
+def _filter_by_active_ids(pool: list[dict], mode_key: str, pool_filter: Optional[dict[str, set[str]]]) -> list[dict]:
+    if not pool_filter:
+        return pool
+    allowed = pool_filter.get(mode_key)
+    if not allowed:
+        return pool
+    filtered = [r for r in pool if str(r.get("id")) in allowed]
+    return filtered or pool
+
+
 def _build_exam_payload(lvl: str, exam_mode: str = "flexible") -> dict:
     cfg = EXAM_CONFIG[lvl]
+    pool_filter = _ACTIVE_POOL_FILTER.get()
 
     # Part 1: Written (Vocabulary -> Grammar -> Reading Comprehension) using O(1) pre-indexed buckets
     part1_vocab = []
@@ -133,18 +181,19 @@ def _build_exam_payload(lvl: str, exam_mode: str = "flexible") -> dict:
     if cfg["include_writing"]:
         vocab_targets.insert(1, ("kanji_writing", 6))
     for qtype, count in vocab_targets:
-        pool = _get_pool("vocabulary_questions.json", lvl, qtype)
+        pool = _filter_by_active_ids(_get_pool("vocabulary_questions.json", lvl, qtype), f"vocabulary:{lvl}:{qtype}", pool_filter)
         part1_vocab.extend(_format_mcq(r, "vocabulary") for r in _sample(pool, count))
 
     part1_grammar = []
     grammar_fitb_count = 17 if lvl in ("N1", "N2") else 10
     for qtype, count in [("fill_in_the_blank", grammar_fitb_count), ("scramble", 5)]:
-        pool = _get_pool("grammar_questions.json", lvl, qtype)
+        pool = _filter_by_active_ids(_get_pool("grammar_questions.json", lvl, qtype), f"grammar:{lvl}:{qtype}", pool_filter)
         part1_grammar.extend(_format_mcq(r, "grammar") for r in _sample(pool, count))
 
     part1_reading = []
     reading_passage_count = 6 if lvl in ("N1", "N2") else 4
-    sampled_passages = _sample(_get_pool("comprehension_questions.json", lvl), reading_passage_count)
+    comp_pool = _filter_by_active_ids(_get_pool("comprehension_questions.json", lvl), f"comprehension:{lvl}", pool_filter)
+    sampled_passages = _sample(comp_pool, reading_passage_count)
     for row in sampled_passages:
         sub_q = row.get("options") or {}
         sub_a = row.get("correct_answer") or {}
@@ -170,17 +219,9 @@ def _build_exam_payload(lvl: str, exam_mode: str = "flexible") -> dict:
             })
 
     # Part 2: Listening (ordered by official JLPT Mondai sequence & counts)
-    listening_targets_by_level = {
-        "N1": [("task_comprehension", 6), ("key_point", 7), ("outline", 6), ("quick_response", 14), ("integrated", 4)],
-        "N2": [("task_comprehension", 5), ("key_point", 6), ("outline", 5), ("quick_response", 12), ("integrated", 4)],
-        "N3": [("task_comprehension", 6), ("key_point", 6), ("outline", 3), ("utterance", 4), ("quick_response", 9)],
-        "N4": [("task_comprehension", 8), ("key_point", 7), ("utterance", 5), ("quick_response", 8)],
-        "N5": [("task_comprehension", 7), ("key_point", 6), ("utterance", 5), ("quick_response", 6)],
-        "Random": [("task_comprehension", 5), ("key_point", 6), ("outline", 5), ("utterance", 3), ("quick_response", 10), ("integrated", 3)],
-    }
     sampled_listen = []
-    for qtype, count in listening_targets_by_level.get(lvl, listening_targets_by_level["N5"]):
-        pool = _get_pool("listening_questions.json", lvl, qtype)
+    for qtype, count in LISTENING_TARGETS_BY_LEVEL.get(lvl, LISTENING_TARGETS_BY_LEVEL["N5"]):
+        pool = _filter_by_active_ids(_get_pool("listening_questions.json", lvl, qtype), f"listening:{lvl}:{qtype}", pool_filter)
         sampled_listen.extend(_sample(pool, count))
     part2_listening = []
     for row in sampled_listen:
@@ -244,6 +285,7 @@ def _grade_exam_answers(
     answers_map: dict[str, str],
     include_p1: bool,
     include_p2: bool,
+    partial_answered_only: bool = False,
 ) -> tuple[dict[str, str], dict]:
     """Compute authoritative correct_answers (for submitted parts) and JLPT-scaled scorecard."""
     cfg = exam_payload.get("config") or {}
@@ -253,12 +295,16 @@ def _grade_exam_answers(
     correct_answers: dict[str, str] = {}
     if include_p1:
         for q in p1:
-            if q.get("id") is not None and q.get("correct_answer") is not None:
-                correct_answers[str(q["id"])] = q["correct_answer"]
+            qid = str(q.get("id")) if q.get("id") is not None else None
+            if qid is not None and q.get("correct_answer") is not None:
+                if not partial_answered_only or str(answers_map.get(qid) or "").strip():
+                    correct_answers[qid] = q["correct_answer"]
     if include_p2:
         for q in p2:
-            if q.get("id") is not None and q.get("correct_answer") is not None:
-                correct_answers[str(q["id"])] = q["correct_answer"]
+            qid = str(q.get("id")) if q.get("id") is not None else None
+            if qid is not None and q.get("correct_answer") is not None:
+                if not partial_answered_only or str(answers_map.get(qid) or "").strip():
+                    correct_answers[qid] = q["correct_answer"]
 
     def _stats(qs: list[dict]) -> dict[str, int]:
         total = len(qs)
@@ -321,6 +367,150 @@ def _grade_exam_answers(
     return correct_answers, scorecard
 
 
+async def _ensure_sticky_section_pools(user_id: str, store: BaseBatchStore, lvl: str) -> dict[str, set[str]]:
+    """Ensure every section pool for lvl exists in user_active_batches (up to 100 sticky cards)."""
+    specs = _section_pool_specs(lvl)
+    rows = await asyncio.gather(*(store.get_batch(user_id, mk) for mk, _, _, _ in specs))
+    pool_filter: dict[str, set[str]] = {}
+    upsert_tasks = []
+    now_iso = datetime.now(timezone.utc).isoformat()
+    for (mk, filename, qtype, _), row in zip(specs, rows):
+        pool = _get_pool(filename, lvl, qtype)
+        if not pool:
+            continue
+        active_ids = [str(x) for x in (row.get("active_ids") or [])] if row else []
+        if not active_ids:
+            prior_seen = [str(x) for x in (row.get("seen_ids") or [])] if row else []
+            active_ids, next_seen = pick_unseen_ids(pool, min(MAX_SECTION_STICKY_POOL, len(pool)), prior_seen)
+            upsert_tasks.append(
+                store.upsert_batch(
+                    user_id=user_id,
+                    mode_key=mk,
+                    active_ids=active_ids,
+                    seen_ids=next_seen,
+                    batch_issued_at=now_iso,
+                    metadata=(row.get("metadata") if row else {}) or {},
+                )
+            )
+        pool_filter[mk] = set(active_ids)
+    if upsert_tasks:
+        await asyncio.gather(*upsert_tasks)
+    return pool_filter
+
+
+def _resolve_question_section_key(q: dict, lvl: str) -> tuple[Optional[str], Optional[str], str, Optional[str]]:
+    """Map a mock exam question back to (mode_key, filename, source_id, qtype)."""
+    sec = (q.get("section") or "").lower()
+    qtype = q.get("question_type")
+    if sec == "vocabulary" and qtype:
+        return f"vocabulary:{lvl}:{qtype}", "vocabulary_questions.json", str(q.get("id")), qtype
+    if sec == "grammar" and qtype:
+        return f"grammar:{lvl}:{qtype}", "grammar_questions.json", str(q.get("id")), qtype
+    if sec == "reading":
+        pid = str(q.get("passage_id") or str(q.get("id") or "").split("_", 1)[0])
+        return f"comprehension:{lvl}", "comprehension_questions.json", pid, None
+    if sec == "listening" and qtype:
+        return f"listening:{lvl}:{qtype}", "listening_questions.json", str(q.get("id")), qtype
+    return None, None, "", None
+
+
+async def _sync_shared_pools_after_mock_submit(
+    user_id: str,
+    store: BaseBatchStore,
+    lvl: str,
+    exam_payload: dict,
+    answers_map: dict[str, str],
+    part: str,
+) -> None:
+    """Clear answered-correct items from shared section pools (rolling top-up); keep wrong items sticky."""
+    part_str = str(part).lower()
+    submitted_qs: list[dict] = []
+    if part_str in ("1", "both"):
+        submitted_qs.extend((exam_payload.get("part1") or {}).get("questions") or [])
+    if part_str in ("2", "both"):
+        submitted_qs.extend((exam_payload.get("part2") or {}).get("questions") or [])
+
+    cleared_by_key: dict[str, set[str]] = {}
+    wrong_by_key: dict[str, set[str]] = {}
+    passage_outcomes: dict[tuple[str, str], list[bool]] = {}
+    pool_meta: dict[str, tuple[str, Optional[str]]] = {}
+
+    for q in submitted_qs:
+        if not isinstance(q, dict) or q.get("id") is None:
+            continue
+        qid = str(q["id"])
+        ans = str(answers_map.get(qid) or "").strip()
+        if not ans:
+            continue
+        mk, filename, src_id, qtype = _resolve_question_section_key(q, lvl)
+        if not mk or not filename or not src_id:
+            continue
+        pool_meta[mk] = (filename, qtype)
+        is_ok = ans == str(q.get("correct_answer"))
+        if (q.get("section") or "").lower() == "reading":
+            passage_outcomes.setdefault((mk, src_id), []).append(is_ok)
+        elif is_ok:
+            cleared_by_key.setdefault(mk, set()).add(src_id)
+        else:
+            wrong_by_key.setdefault(mk, set()).add(src_id)
+
+    for (mk, pid), outcomes in passage_outcomes.items():
+        if outcomes and all(outcomes):
+            cleared_by_key.setdefault(mk, set()).add(pid)
+        else:
+            wrong_by_key.setdefault(mk, set()).add(pid)
+
+    affected_keys = set(cleared_by_key.keys()) | set(wrong_by_key.keys())
+    if not affected_keys:
+        return
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    for mk in affected_keys:
+        row = await store.get_batch(user_id, mk)
+        if not row:
+            continue
+        filename, qtype = pool_meta[mk]
+        pool = _get_pool(filename, lvl, qtype)
+        if not pool:
+            continue
+        active_ids = [str(x) for x in (row.get("active_ids") or [])]
+        seen_ids = [str(x) for x in (row.get("seen_ids") or [])]
+        meta = dict(row.get("metadata") or {})
+
+        cleared = cleared_by_key.get(mk, set()) - wrong_by_key.get(mk, set())
+        wrong = wrong_by_key.get(mk, set())
+
+        if wrong:
+            rev = [str(x) for x in (meta.get("revealed_ids") or [])]
+            for wid in wrong:
+                if wid not in rev:
+                    rev.append(wid)
+            meta["revealed_ids"] = rev
+
+        remaining_active = [qid for qid in active_ids if qid not in cleared]
+        next_seen = list(dict.fromkeys(seen_ids + [qid for qid in active_ids if qid in cleared]))
+        slots_to_fill = min(len(cleared), max(0, MAX_SECTION_STICKY_POOL - len(remaining_active)))
+        if slots_to_fill > 0:
+            new_ids, next_seen = pick_unseen_ids(
+                pool,
+                slots_to_fill,
+                next_seen,
+                exclude_ids=set(remaining_active),
+            )
+            new_active = (remaining_active + new_ids)[:MAX_SECTION_STICKY_POOL]
+        else:
+            new_active = remaining_active
+
+        await store.upsert_batch(
+            user_id=user_id,
+            mode_key=mk,
+            active_ids=new_active,
+            seen_ids=next_seen,
+            batch_issued_at=row.get("batch_issued_at") or now_iso,
+            metadata=meta,
+        )
+
+
 @router.get("/generate")
 async def generate_mock_exam(
     response: Response,
@@ -369,7 +559,12 @@ async def generate_mock_exam(
             detail="Too many new mock exams initialized. Please complete an active mock exam or wait 30 minutes.",
         )
 
-    payload = _build_exam_payload(lvl, exam_mode)
+    pool_filter = await _ensure_sticky_section_pools(user_id, store, lvl)
+    token = _ACTIVE_POOL_FILTER.set(pool_filter)
+    try:
+        payload = _build_exam_payload(lvl, exam_mode)
+    finally:
+        _ACTIVE_POOL_FILTER.reset(token)
     p1_ids = [str(q["id"]) for q in payload["part1"]["questions"]]
     p2_ids = [str(q["id"]) for q in payload["part2"]["questions"]]
     all_ids = p1_ids + p2_ids
@@ -447,24 +642,28 @@ async def submit_mock_exam_part(
         raise HTTPException(status_code=400, detail="part must be 1, 2, or 'both'.")
 
     mode_key = f"mock_exam:{lvl}:{exam_mode}"
+    is_flexible = exam_mode == "flexible"
     submission = await store.record_mock_part_submission(
         user_id=user_id,
         mode_key=mode_key,
         part=str(part),
         new_answers=payload.answers or {},
         cooldown_seconds=MOCK_EXAM_COOLDOWN_SECONDS,
+        partial_prune=is_flexible,
+        pace_seconds=2.5,
     )
     status = submission.get("status")
     if status == "NOT_FOUND":
         raise HTTPException(status_code=404, detail="No active mock exam found to submit.")
     if status == "PACE_LIMIT":
         wait_seconds = submission.get("wait_seconds", 0)
+        code = "PACE_LIMIT" if is_flexible else "MOCK_COOLDOWN"
         raise HTTPException(
             status_code=429,
             detail={
-                "code": "MOCK_COOLDOWN",
+                "code": code,
                 "wait_seconds": wait_seconds,
-                "message": f"Mock exam cooldown: please wait {wait_seconds}s before completing this exam.",
+                "message": f"Mock exam cooldown: please wait {wait_seconds}s before submitting.",
             },
         )
 
@@ -477,14 +676,18 @@ async def submit_mock_exam_part(
     correct_answers, scorecard = _grade_exam_answers(
         exam_payload,
         merged_answers,
-        include_p1=new_p1,
-        include_p2=new_p2,
+        include_p1=new_p1 or (is_flexible and str(part).lower() in ("1", "both")),
+        include_p2=new_p2 or (is_flexible and str(part).lower() in ("2", "both")),
+        partial_answered_only=is_flexible,
     )
+    await _sync_shared_pools_after_mock_submit(user_id, store, lvl, exam_payload, merged_answers, str(part))
     return {
         "mode_key": mode_key,
         "part1_submitted": new_p1,
         "part2_submitted": new_p2,
         "completed": will_complete,
+        "remaining_part1_count": submission.get("remaining_part1_count", 0),
+        "remaining_part2_count": submission.get("remaining_part2_count", 0),
         "correct_answers": correct_answers,
         "scorecard": scorecard,
     }

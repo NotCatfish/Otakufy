@@ -600,7 +600,8 @@ test('Round 7 Phase 3 & 4: Dead RPC cleanup, consolidated migration order, workf
   const r7Idx1 = migFiles.indexOf('20261211_01_round7_atomic_progression.sql');
   const r7Idx2 = migFiles.indexOf('20261211_02_round7_security_consolidation.sql');
   const r8Idx1 = migFiles.indexOf('20261211_03_round8_core_hardening.sql');
-  assert.ok(r7Idx1 !== -1 && r7Idx2 > r7Idx1 && r8Idx1 === migFiles.length - 1 && r8Idx1 > r7Idx2);
+  const mockIdx = migFiles.indexOf('20261212_mock_exam_partial_sticky.sql');
+  assert.ok(r7Idx1 !== -1 && r7Idx2 > r7Idx1 && r8Idx1 > r7Idx2 && mockIdx === migFiles.length - 1 && mockIdx > r8Idx1);
 
   const consolSql = readRel(ROOT_DIR, 'supabase/migrations/20261211_02_round7_security_consolidation.sql');
   assert.match(consolSql, /DROP POLICY IF EXISTS "Users can insert suggestions" ON public\.suggestions/i);
