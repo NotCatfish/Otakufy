@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+from collections import OrderedDict
 from datetime import datetime, timezone
+import time
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field, StrictInt
 
 from src.config.security import (
@@ -26,6 +28,7 @@ from src.services.practice_grader import (
     build_card_reveal,
     calculate_card_xp,
     grade_practice_card,
+    obfuscate_kanji_answer_blob,
     strip_practice_card_answers,
 )
 
@@ -378,6 +381,30 @@ class PracticeCompleteSessionRequest(BaseModel):
     queue_length: StrictInt = Field(..., gt=0, le=500)
 
 
+class KanjiWindowRequest(BaseModel):
+    mode_key: str
+    item_ids: list[str] = Field(min_length=1, max_length=5)
+
+
+_OWNERSHIP_CACHE_TTL_SECONDS = 60.0
+_OWNERSHIP_CACHE_MAX_ENTRIES = 2048
+_OWNERSHIP_CACHE: OrderedDict[tuple[str, str], tuple[float, frozenset[str]]] = OrderedDict()
+
+
+def _set_ownership_cache(user_id: str, mode_key: str, active_ids: list) -> frozenset[str]:
+    allowed = frozenset(str(x) for x in (active_ids or []))
+    key = (str(user_id), str(mode_key))
+    _OWNERSHIP_CACHE[key] = (time.monotonic() + _OWNERSHIP_CACHE_TTL_SECONDS, allowed)
+    _OWNERSHIP_CACHE.move_to_end(key)
+    while len(_OWNERSHIP_CACHE) > _OWNERSHIP_CACHE_MAX_ENTRIES:
+        _OWNERSHIP_CACHE.popitem(last=False)
+    return allowed
+
+
+def _invalidate_ownership_cache(user_id: str, mode_key: str) -> None:
+    _OWNERSHIP_CACHE.pop((str(user_id), str(mode_key)), None)
+
+
 async def _assert_caller_owns_practice_item(
     store: BaseBatchStore,
     user_id: str,
@@ -396,8 +423,17 @@ async def _assert_caller_owns_practice_item(
     if not clean_mk:
         raise HTTPException(status_code=400, detail="mode_key is required when not in SRS mode.")
     _parse_mode_key(clean_mk)
+
+    cache_key = (str(user_id), clean_mk)
+    cached = _OWNERSHIP_CACHE.get(cache_key)
+    if cached is not None:
+        expires_at, cached_allowed = cached
+        if time.monotonic() < expires_at and str(base_id) in cached_allowed:
+            _OWNERSHIP_CACHE.move_to_end(cache_key)
+            return
+
     batch = await store.get_batch(user_id, clean_mk)
-    allowed = {str(x) for x in (batch.get("active_ids") or [])} if batch else set()
+    allowed = _set_ownership_cache(user_id, clean_mk, batch.get("active_ids") or []) if batch else frozenset()
     if str(base_id) not in allowed:
         raise HTTPException(status_code=403, detail="Item is not in your active practice batch.")
 
@@ -448,12 +484,14 @@ async def start_or_resume_practice_session(
         return _build_guest_demo_payload(cat, lvl, sub_type, requested)
 
     pool = _load_practice_pool(cat, lvl, sub_type)
+    _invalidate_ownership_cache(user_id, mode_key)
     by_id = _index_by_id(pool)
     existing = await store.get_batch(user_id, mode_key)
 
     if existing and existing.get("active_ids"):
         active_ids = [str(qid) for qid in existing["active_ids"] if str(qid) in by_id]
         if active_ids:
+            _set_ownership_cache(user_id, mode_key, active_ids)
             cards = [strip_practice_card_answers(by_id[qid]) for qid in active_ids]
             return {
                 "mode": "signed_in_sticky",
@@ -483,6 +521,7 @@ async def start_or_resume_practice_session(
         metadata={"requested_amount": requested},
     )
     cards = [strip_practice_card_answers(by_id[qid]) for qid in active_ids if qid in by_id]
+    _set_ownership_cache(user_id, mode_key, active_ids)
     return {
         "mode": "signed_in_sticky",
         "mode_key": mode_key,
@@ -506,6 +545,7 @@ async def advance_practice_batch(
     mode_key = payload.mode_key or ""
     cat, lvl, sub_type = _parse_mode_key(mode_key)
     pool = _load_practice_pool(cat, lvl, sub_type)
+    _invalidate_ownership_cache(user_id, mode_key)
     return await advance_sticky_batch(
         store=store,
         user_id=user_id,
@@ -545,6 +585,7 @@ async def switch_practice_batch(
         )
 
     pool = _load_practice_pool(cat, lvl, sub_type)
+    _invalidate_ownership_cache(user_id, mode_key)
     by_id = _index_by_id(pool)
     existing = await store.get_batch(user_id, mode_key)
     prior_active = set(str(x) for x in (existing.get("active_ids") or [])) if existing else set()
@@ -623,6 +664,7 @@ async def get_due_srs_cards(
 async def grade_practice_answer(
     response: Response,
     payload: PracticeGradeRequest,
+    background_tasks: BackgroundTasks,
     user_id: str = Depends(verify_supabase_user),
     store: BaseBatchStore = Depends(get_batch_store),
 ):
@@ -673,7 +715,8 @@ async def grade_practice_answer(
             )
             passed_srs = bool(srs_res.get("passed_srs"))
     elif not tainted and not rcpt_res.get("already_graded"):
-        await store.submit_verified_srs_review(
+        background_tasks.add_task(
+            store.submit_verified_srs_review,
             user_id=user_id,
             category=eff_cat,
             item_id=base_id,
@@ -694,6 +737,7 @@ async def grade_practice_answer(
 async def reveal_practice_card(
     response: Response,
     payload: PracticeRevealRequest,
+    background_tasks: BackgroundTasks,
     user_id: str = Depends(verify_supabase_user),
     store: BaseBatchStore = Depends(get_batch_store),
 ):
@@ -723,7 +767,8 @@ async def reveal_practice_card(
             is_reveal=True,
         )
     else:
-        await store.submit_verified_srs_review(
+        background_tasks.add_task(
+            store.submit_verified_srs_review,
             user_id=user_id,
             category=eff_cat,
             item_id=base_id,
@@ -808,3 +853,32 @@ async def complete_practice_session(
         "new_xp": new_xp,
         "new_level": new_level,
     }
+
+
+@router.post("/kanji-window")
+async def fetch_kanji_answer_window(
+    response: Response,
+    payload: KanjiWindowRequest,
+    user_id: str = Depends(verify_supabase_user),
+    store: BaseBatchStore = Depends(get_batch_store),
+):
+    """Return obfuscated reveal/grading blobs for at most 5 owned Kanji cards at a time."""
+    _apply_cache_headers(response, is_public=False)
+    clean_mk = (payload.mode_key or "").strip()
+    cat, lvl, _sub_type = _parse_mode_key(clean_mk)
+    if cat != "kanji":
+        raise HTTPException(status_code=400, detail="kanji-window is only supported for kanji practice.")
+
+    pool = _load_practice_pool("kanji", lvl)
+    by_id = _index_by_id(pool)
+    answers: dict[str, str] = {}
+    for raw_id in payload.item_ids[:5]:
+        qid = str(raw_id or "").strip()
+        if not qid:
+            continue
+        await _assert_caller_owns_practice_item(store, user_id, clean_mk, qid, False)
+        card = by_id.get(qid)
+        if card:
+            answers[qid] = obfuscate_kanji_answer_blob(card, qid)
+
+    return {"answers": answers}

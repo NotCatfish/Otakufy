@@ -236,12 +236,6 @@ export default function QuizSetup({ category, currentTheme, engineState }) {
             <span className="text-sm text-[var(--muted-text)]">{category === 'vocabulary' ? tLocal('questions') : tLocal('cards')}</span>
           </SmoothFade>
 
-          {!engineState.isGuest && parseInt(cardAmount, 10) > 100 && (
-            <p className="text-xs font-light tracking-wide text-sakura-dark border border-sakura-dark/30 bg-sakura-dark/5 rounded-lg px-4 py-2.5 max-w-xl">
-              {tLocal('Rolling 100-card window: your active cloud batch holds up to 100 cards at a time and automatically rolls in new unseen cards as you complete them.')}
-            </p>
-          )}
-
           {engineState.validationError && (
             <p className="text-red-400 font-medium tracking-wide mt-2">{engineState.validationError}</p>
           )}

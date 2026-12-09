@@ -507,7 +507,7 @@ class SupabaseBatchStore:
             url,
             headers=self._headers(),
             params=params,
-            json={"status": "completed", "completed_at": datetime.now(timezone.utc).isoformat()},
+            json={"status": "completed"},
         )
         self._handle_error(resp)
 

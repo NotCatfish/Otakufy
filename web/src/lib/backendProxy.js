@@ -34,7 +34,7 @@ export function buildCleanForwardHeaders(request) {
 }
 
 const ALLOWED_SERVICE_ROUTES = {
-  practice: ['meta', 'demo', 'session', 'advance', 'switch', 'srs-due', 'grade', 'reveal', 'srs-add', 'complete-session'],
+  practice: ['meta', 'demo', 'session', 'advance', 'switch', 'srs-due', 'grade', 'reveal', 'srs-add', 'complete-session', 'kanji-window'],
   listening: ['count', 'questions', 'announcement', 'batch-pack', 'tts', 'advance', /^audio\/[A-Za-z0-9_-]+$/],
   'mock-exam': ['generate', 'submit-part', 'grade-demo', 'review-details'],
 };

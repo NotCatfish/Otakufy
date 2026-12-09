@@ -137,6 +137,15 @@ export async function completePracticeSession(payload) {
   return postAuthedPracticeJson('/api/practice/complete-session', payload);
 }
 
+export async function fetchKanjiWindow({ modeKey, itemIds }) {
+  if (!modeKey || !Array.isArray(itemIds) || itemIds.length === 0) return {};
+  const data = await postAuthedPracticeJson('/api/practice/kanji-window', {
+    mode_key: modeKey,
+    item_ids: itemIds.slice(0, 5).map(String),
+  });
+  return data?.answers && typeof data.answers === 'object' ? data.answers : {};
+}
+
 export async function readDeckCache(cacheKey) {
   try {
     return await localforage.getItem(cacheKey);

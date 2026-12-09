@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import base64
+import os
 import re
 from typing import Any, Optional
 
-from src.services.data_loader import loads_json_bytes
+from src.services.data_loader import dumps_json_bytes, loads_json_bytes
 
 _STRIPPED_CARD_FIELDS = {
     "correct_answer",
@@ -241,6 +243,29 @@ def build_card_reveal(card: dict, category: str, sub_key: Optional[str] = None) 
         "senses": senses if isinstance(senses, list) else [],
         "example": example,
     }
+
+
+def _derive_kanji_xorshift_seed(item_id: str, salt: bytes) -> int:
+    h = 0x811C9DC5
+    prefix = f"otakufy-k:{item_id}:".encode("utf-8")
+    for b in prefix + salt:
+        h = ((h ^ b) * 0x01000193) & 0xFFFFFFFF
+    return h or 0x6D2B79F5
+
+
+def obfuscate_kanji_answer_blob(card: dict, item_id: str) -> str:
+    """Obfuscate a Kanji card's reveal payload with a per-card random salt for 5-card windows."""
+    payload = build_card_reveal(card, "kanji")
+    plain = dumps_json_bytes(payload)
+    salt = os.urandom(8)
+    x = _derive_kanji_xorshift_seed(str(item_id), salt)
+    out = bytearray(len(plain))
+    for i, b in enumerate(plain):
+        x ^= (x << 13) & 0xFFFFFFFF
+        x ^= (x >> 17) & 0xFFFFFFFF
+        x ^= (x << 5) & 0xFFFFFFFF
+        out[i] = b ^ (x & 0xFF)
+    return base64.b64encode(salt + bytes(out)).decode("ascii")
 
 
 def grade_practice_card(

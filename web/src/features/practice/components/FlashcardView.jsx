@@ -59,6 +59,7 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
     handleSkip,
     handleNext,
     saves,
+    isGrading = false,
   } = engineState;
 
   const [selectedChoiceState, setSelectedChoiceState] = useState({ index: -1, option: null });
@@ -70,7 +71,6 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
   const [skipEnglish, setSkipEnglish] = useState(() => getSetting(SETTINGS_KEYS.SKIP_ENGLISH_MEANING, false));
   const [toastMessage, setToastMessage] = useState('');
   const readingInputRef = useRef(null);
-  const armedEnterRef = useRef(false);
   const submitButtonClickedRef = useRef(false);
   const preloadedFuriganaKeysRef = useRef(new Set());
 
@@ -127,35 +127,13 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
     onKanjiLockedToast: (msg) => showToast(msg),
   });
 
-  const disarmEnter = () => {
-    if (armedEnterRef.current) {
-      armedEnterRef.current = false;
-      setValidationError('');
-    }
-  };
-
-  const IGNORED_ENTER_RESET_KEYS = new Set([
-    'Enter',
-    'Shift',
-    'Control',
-    'Alt',
-    'Meta',
-    'CapsLock',
-    'NumLock',
-    'ScrollLock',
-    'Unidentified',
-    'Process',
-  ]);
-
   useEffect(() => {
-    armedEnterRef.current = false;
     submitButtonClickedRef.current = false;
     stopAudio();
     window.scrollTo(0, 0);
   }, [currentIndex]);
 
   const handleNextAndKeepKeyboard = () => {
-    armedEnterRef.current = false;
     submitButtonClickedRef.current = false;
     if (!isChoiceCategory && readingInputRef.current) {
       readingInputRef.current.disabled = false;
@@ -554,28 +532,10 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
 
             if (!viaSubmitButton && !skipEnglish && document.activeElement?.id === 'reading-input') {
               e.preventDefault();
-              disarmEnter();
               document.getElementById('meaning-input')?.focus({ preventScroll: true });
               return;
             }
 
-            if (!viaSubmitButton) {
-              e.preventDefault();
-              if (!armedEnterRef.current) {
-                armedEnterRef.current = true;
-                const isEmpty = (!readingInput.trim() && !meaningInput.trim()) || (skipEnglish && !readingInput.trim());
-                setValidationError(isEmpty ? tLocal('Press Enter again to skip.') : tLocal('Press Enter again to submit.'));
-                return;
-              }
-              armedEnterRef.current = false;
-              const didSubmit = handleSubmit(e, { skipEmptyConfirm: true });
-              if (didSubmit && document.activeElement instanceof HTMLElement) {
-                document.activeElement.blur();
-              }
-              return;
-            }
-
-            armedEnterRef.current = false;
             const didSubmit = handleSubmit(e);
             if (didSubmit && document.activeElement instanceof HTMLElement) {
               document.activeElement.blur();
@@ -600,18 +560,12 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
               value={readingInput}
               onChange={(e) => {
                 if (status !== 'idle' || showSaveModal) return;
-                disarmEnter();
                 setReadingInput(wanakana.toKana(e.target.value.toLowerCase(), { IMEMode: true }));
               }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && status === 'idle' && !skipEnglish) {
                   e.preventDefault();
-                  disarmEnter();
                   document.getElementById('meaning-input')?.focus({ preventScroll: true });
-                  return;
-                }
-                if (!IGNORED_ENTER_RESET_KEYS.has(e.key)) {
-                  disarmEnter();
                 }
               }}
               disabled={status !== 'idle' || showSaveModal}
@@ -636,13 +590,7 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
                 value={meaningInput}
                 onChange={(e) => {
                   if (status !== 'idle' || showSaveModal) return;
-                  disarmEnter();
                   setMeaningInput(e.target.value);
-                }}
-                onKeyDown={(e) => {
-                  if (!IGNORED_ENTER_RESET_KEYS.has(e.key)) {
-                    disarmEnter();
-                  }
                 }}
                 disabled={status !== 'idle' || showSaveModal}
                 tabIndex={status !== 'idle' || showSaveModal ? -1 : 0}
@@ -672,22 +620,24 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
                 <div className="flex gap-3 sm:gap-6 w-full">
                   <button
                     type="submit"
+                    disabled={isGrading}
                     onPointerDown={() => {
                       submitButtonClickedRef.current = true;
                     }}
-                    className="flex-1 py-2.5 sm:py-3 border border-sakura dark:border-white/25 rounded-full text-[13px] sm:text-[15px] uppercase tracking-[0.2em] bg-sakura dark:bg-transparent text-white hover:bg-sakura-dark dark:hover:bg-white dark:hover:text-black transition-all font-bold shadow-md dark:shadow-none"
+                    className={`flex-1 py-2.5 sm:py-3 border border-sakura dark:border-white/25 rounded-full text-[13px] sm:text-[15px] uppercase tracking-[0.2em] bg-sakura dark:bg-transparent text-white hover:bg-sakura-dark dark:hover:bg-white dark:hover:text-black transition-all font-bold shadow-md dark:shadow-none ${isGrading ? 'opacity-60 cursor-wait' : ''}`}
                   >
-                    {tLocal('Submit')}
+                    {isGrading ? tLocal('Checking...') : tLocal('Submit')}
                   </button>
                   <button
                     type="button"
+                    disabled={isGrading}
                     onClick={() => {
                       handleSkip();
                       if (document.activeElement instanceof HTMLElement) {
                         document.activeElement.blur();
                       }
                     }}
-                    className="flex-1 py-2.5 sm:py-3 border border-[var(--strong-border)] dark:border-white/25 rounded-full text-[13px] sm:text-[15px] uppercase tracking-[0.2em] hover:bg-sakura dark:hover:bg-white hover:text-white dark:hover:text-black transition-all text-[var(--foreground)] font-bold"
+                    className={`flex-1 py-2.5 sm:py-3 border border-[var(--strong-border)] dark:border-white/25 rounded-full text-[13px] sm:text-[15px] uppercase tracking-[0.2em] hover:bg-sakura dark:hover:bg-white hover:text-white dark:hover:text-black transition-all text-[var(--foreground)] font-bold ${isGrading ? 'opacity-60 cursor-wait' : ''}`}
                   >
                     {tLocal('Skip')}
                   </button>

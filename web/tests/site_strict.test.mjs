@@ -211,14 +211,13 @@ test('SEO & Dictionary: N4-N1 completeness sitemap (500/level, zero N5), robots,
 });
 
 // ============================================================================
-// 4. MOBILE OVERHAUL, TTS BLOB PRELOAD, 2-ENTER SUBMIT, PROXY & CSP
+// 4. MOBILE OVERHAUL, TTS BLOB PRELOAD, 1-ENTER SUBMIT, PROXY & CSP
 // ============================================================================
-test('Practice UX & TTS: zero speechSynthesis fallback, TTS preload, reveal lock, 2-enter submit & proxy allowlist', () => {
+test('Practice UX & TTS: zero speechSynthesis fallback, TTS preload, reveal lock, 1-enter submit & proxy allowlist', () => {
   const flashcard = readRel(WEB_DIR, 'src/features/practice/components/FlashcardView.jsx');
   assert.doesNotMatch(flashcard, /speechSynthesis/, 'FlashcardView must never fall back to browser speechSynthesis');
   assert.match(flashcard, /\/api\/listening\/tts\?text=/);
-  assert.match(flashcard, /armedEnterRef/);
-  assert.match(flashcard, /IGNORED_ENTER_RESET_KEYS/);
+  assert.doesNotMatch(flashcard, /armedEnterRef/);
   assert.match(flashcard, /handleNextAndKeepKeyboard/);
   assert.match(flashcard, /disabled=\{status !== 'idle' \|\| showSaveModal\}/);
   assert.match(flashcard, /pointer-events-none select-none/);
@@ -601,7 +600,15 @@ test('Round 7 Phase 3 & 4: Dead RPC cleanup, consolidated migration order, workf
   const r7Idx2 = migFiles.indexOf('20261211_02_round7_security_consolidation.sql');
   const r8Idx1 = migFiles.indexOf('20261211_03_round8_core_hardening.sql');
   const mockIdx = migFiles.indexOf('20261212_mock_exam_partial_sticky.sql');
-  assert.ok(r7Idx1 !== -1 && r7Idx2 > r7Idx1 && r8Idx1 > r7Idx2 && mockIdx === migFiles.length - 1 && mockIdx > r8Idx1);
+  const quizIdx = migFiles.indexOf('20261213_fix_quiz_sessions_status_check.sql');
+  assert.ok(
+    r7Idx1 !== -1 &&
+      r7Idx2 > r7Idx1 &&
+      r8Idx1 > r7Idx2 &&
+      mockIdx > r8Idx1 &&
+      quizIdx === migFiles.length - 1 &&
+      quizIdx > mockIdx
+  );
 
   const consolSql = readRel(ROOT_DIR, 'supabase/migrations/20261211_02_round7_security_consolidation.sql');
   assert.match(consolSql, /DROP POLICY IF EXISTS "Users can insert suggestions" ON public\.suggestions/i);

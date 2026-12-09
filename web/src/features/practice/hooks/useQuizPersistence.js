@@ -1,6 +1,28 @@
 import { useEffect, useState } from 'react';
-import { buildSaveKey } from '../services/deckCacheService';
+import { buildSaveKey, getDbVocabType } from '../services/deckCacheService';
 import { enrichCardSenses } from '../utils/quizDeckBuilder';
+
+function deriveFallbackModeKey(category, level, typeId) {
+  if (!level || level === 'SRS') return null;
+  const apiCategory = category === 'random' ? 'all' : category;
+  const dbType = typeId ? getDbVocabType(typeId) : null;
+  let apiSubType = null;
+  if (category === 'vocabulary' || category === 'grammar') {
+    apiSubType = typeId === 'random' ? null : dbType;
+  } else if (category === 'listening') {
+    apiSubType = typeId || 'random';
+  }
+  const rawLvl = String(level).trim();
+  const lvl = rawLvl.toUpperCase() in { N1: 1, N2: 1, N3: 1, N4: 1, N5: 1 }
+    ? rawLvl.toUpperCase()
+    : rawLvl.toLowerCase() === 'global'
+      ? 'Global'
+      : 'Random';
+  if (apiSubType && !['random', 'all'].includes(String(apiSubType).toLowerCase())) {
+    return `practice:${apiCategory}:${lvl}:${String(apiSubType).toLowerCase()}`;
+  }
+  return `practice:${apiCategory}:${lvl}`;
+}
 
 export function useQuizPersistence({
   category,
@@ -23,6 +45,8 @@ export function useQuizPersistence({
   setStatus,
   quizSessionId,
   setQuizSessionId,
+  practiceModeKey,
+  setPracticeModeKey,
   initialQueueLength,
   setInitialQueueLength,
   setFailedItems,
@@ -51,6 +75,11 @@ export function useQuizPersistence({
             setScore(parsed.score);
             setStatus(parsed.status || 'idle');
             setQuizSessionId(parsed.quizSessionId || null);
+            if (setPracticeModeKey) {
+              setPracticeModeKey(
+                parsed.practiceModeKey || deriveFallbackModeKey(category, parsed.level || level, vocabType)
+              );
+            }
             setInitialQueueLength(parsed.initialQueueLength || enrichedQueue.length);
             setDeckData(enrichedQueue);
           }, 0);
@@ -91,13 +120,14 @@ export function useQuizPersistence({
           level,
           status,
           quizSessionId,
+          practiceModeKey,
           initialQueueLength,
         })
       );
     } else if (appState === 'finished' || appState === 'select_level') {
       sessionStorage.removeItem('otakufy_autosave');
     }
-  }, [queue, currentIndex, score, status, appState, category, level, quizSessionId, initialQueueLength]);
+  }, [queue, currentIndex, score, status, appState, category, level, quizSessionId, practiceModeKey, initialQueueLength]);
 
   const loadSave = (slotIndex) => {
     const save = saves[slotIndex];
@@ -108,6 +138,9 @@ export function useQuizPersistence({
     setScore(save.score);
     setInitialQueueLength(save.initialQueueLength || enrichedQueue.length);
     setFailedItems([]);
+    if (setPracticeModeKey) {
+      setPracticeModeKey(save.practiceModeKey || deriveFallbackModeKey(category, level, vocabType));
+    }
     setStatus('idle');
     setReadingInput('');
     setMeaningInput('');

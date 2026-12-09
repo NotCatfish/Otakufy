@@ -9,6 +9,7 @@ import {
   advancePracticeBatch,
   buildDeckCacheKey,
   buildSaveKey,
+  fetchKanjiWindow,
   fetchSrsDueCards,
   getDbVocabType,
   gradePracticeAnswer,
@@ -18,6 +19,7 @@ import {
   switchPracticeBatch,
   writeDeckCache,
 } from '../services/deckCacheService';
+import { decodeKanjiAnswerBlob } from '../utils/kanjiObfuscator';
 import { persistQuizCompletion } from '../services/quizCompletionService';
 import {
   buildNormalizedSessionDeck,
@@ -27,8 +29,6 @@ import {
 } from '../utils/quizDeckBuilder';
 import { useQuizNavigation } from './useQuizNavigation';
 import { useQuizPersistence } from './useQuizPersistence';
-
-const getNowMs = () => Date.now();
 
 function resolvePracticeApiQuery(category, typeId) {
   const apiCategory = category === 'random' ? 'all' : category;
@@ -40,6 +40,21 @@ function resolvePracticeApiQuery(category, typeId) {
     apiSubType = typeId || 'random';
   }
   return { apiCategory, apiSubType };
+}
+
+function buildPracticeModeKey(category, level, typeId) {
+  if (!level || level === 'SRS') return null;
+  const { apiCategory, apiSubType } = resolvePracticeApiQuery(category, typeId);
+  const rawLvl = String(level).trim();
+  const lvl = rawLvl.toUpperCase() in { N1: 1, N2: 1, N3: 1, N4: 1, N5: 1 }
+    ? rawLvl.toUpperCase()
+    : rawLvl.toLowerCase() === 'global'
+      ? 'Global'
+      : 'Random';
+  if (apiSubType && !['random', 'all'].includes(String(apiSubType).toLowerCase())) {
+    return `practice:${apiCategory}:${lvl}:${String(apiSubType).toLowerCase()}`;
+  }
+  return `practice:${apiCategory}:${lvl}`;
 }
 
 export const useQuizEngine = (category) => {
@@ -57,7 +72,9 @@ export const useQuizEngine = (category) => {
   const [isLoading, setIsLoading] = useState(false);
   const [totalDbCount, setTotalDbCount] = useState(null);
   const [isGuest, setIsGuest] = useState(true);
-  const [practiceModeKey, setPracticeModeKey] = useState(null);
+  const [practiceModeKey, setPracticeModeKey] = useState(() =>
+    buildPracticeModeKey(category, initialEntryLevel, initialEntryVocabType)
+  );
   const [gateModalState, setGateModalState] = useState({
     isOpen: false,
     variant: 'guest_limit',
@@ -92,6 +109,7 @@ export const useQuizEngine = (category) => {
   const [currentStreak, setCurrentStreak] = useState(0);
   const [maxStreak, setMaxStreak] = useState(0);
   const [validationError, setValidationError] = useState('');
+  const [isGrading, setIsGrading] = useState(false);
   const [isSavingXP, setIsSavingXP] = useState(false);
   const [xpSaved, setXpSaved] = useState(false);
   const [leveledUpTo, setLeveledUpTo] = useState(null);
@@ -101,13 +119,46 @@ export const useQuizEngine = (category) => {
 
   const sessionAttemptsRef = useRef(new Set());
   const srsSessionStats = useRef({});
-  const emptySubmitRef = useRef(0);
   const isTransitioning = useRef(false);
   const gradingInFlightRef = useRef(false);
   const quizSessionIdRef = useRef(null);
   const quizSessionPromiseRef = useRef(null);
   const initialSetupLoadedRef = useRef(false);
   const loadDeckRef = useRef(null);
+  const kanjiWindowCacheRef = useRef(new Map());
+  const kanjiWindowInFlightRef = useRef(new Set());
+  const pendingSyncPromisesRef = useRef(new Set());
+
+  const trackBackgroundSync = (promise) => {
+    pendingSyncPromisesRef.current.add(promise);
+    promise.finally(() => {
+      pendingSyncPromisesRef.current.delete(promise);
+    });
+  };
+
+  const prefetchKanjiWindow = (cardsSlice, modeKeyOverride = null) => {
+    const activeMk = modeKeyOverride || practiceModeKey || buildPracticeModeKey(category, level, vocabType);
+    if (!activeMk || category !== 'kanji' || level === 'SRS' || isGuest) return;
+    const neededIds = (cardsSlice || [])
+      .map((c) => (c?.id != null ? String(c.id) : ''))
+      .filter((id) => id && !kanjiWindowCacheRef.current.has(id) && !kanjiWindowInFlightRef.current.has(id))
+      .slice(0, 5);
+    if (neededIds.length === 0) return;
+
+    neededIds.forEach((id) => kanjiWindowInFlightRef.current.add(id));
+    fetchKanjiWindow({ modeKey: activeMk, itemIds: neededIds })
+      .then((answers) => {
+        Object.entries(answers || {}).forEach(([id, blob]) => {
+          kanjiWindowCacheRef.current.set(String(id), blob);
+        });
+      })
+      .catch((err) => {
+        console.warn('Kanji window prefetch failed:', err?.message || err);
+      })
+      .finally(() => {
+        neededIds.forEach((id) => kanjiWindowInFlightRef.current.delete(id));
+      });
+  };
 
   useEffect(() => {
     quizSessionIdRef.current = quizSessionId;
@@ -233,6 +284,8 @@ export const useQuizEngine = (category) => {
     setStatus,
     quizSessionId,
     setQuizSessionId,
+    practiceModeKey,
+    setPracticeModeKey,
     initialQueueLength,
     setInitialQueueLength,
     setFailedItems,
@@ -363,6 +416,12 @@ export const useQuizEngine = (category) => {
       ensureQuizSessionId(finalAmount, { forceNew: true }).catch((e) => {
         console.error('Failed to generate secure session token', e);
       });
+      if (category === 'kanji' && level !== 'SRS') {
+        kanjiWindowCacheRef.current.clear();
+        kanjiWindowInFlightRef.current.clear();
+        pendingSyncPromisesRef.current.clear();
+        prefetchKanjiWindow(sessionDeck.slice(0, 5));
+      }
     } else {
       quizSessionIdRef.current = null;
       setQuizSessionId(null);
@@ -436,6 +495,7 @@ export const useQuizEngine = (category) => {
     }
 
     gradingInFlightRef.current = true;
+    setIsGrading(true);
     try {
       const itemId = currentCard.id;
       const activeSessionId = await ensureQuizSessionId(initialQueueLength || queue.length);
@@ -454,10 +514,11 @@ export const useQuizEngine = (category) => {
       setValidationError(err?.message || 'Could not grade answer.');
     } finally {
       gradingInFlightRef.current = false;
+      setIsGrading(false);
     }
   };
 
-  const handleSubmit = (e, options = {}) => {
+  const handleSubmit = (e) => {
     e.preventDefault();
     if (status !== 'idle' || gradingInFlightRef.current) return false;
     setValidationError('');
@@ -467,19 +528,8 @@ export const useQuizEngine = (category) => {
     const isMeaningFilled = meaningInput.trim().length > 0;
 
     if ((!isReadingFilled && !isMeaningFilled) || (skipEnglish && !isReadingFilled)) {
-      if (options.skipEmptyConfirm) {
-        handleSkip();
-        return true;
-      }
-      const now = getNowMs();
-      if (now - emptySubmitRef.current < 500) return false;
-      if (now - emptySubmitRef.current < 2000) {
-        handleSkip();
-        return true;
-      }
-      emptySubmitRef.current = now;
-      setValidationError('Press Enter again to skip.');
-      return false;
+      handleSkip();
+      return true;
     }
 
     const currentCard = queue[currentIndex];
@@ -501,7 +551,51 @@ export const useQuizEngine = (category) => {
       return true;
     }
 
+    if (category === 'kanji' && level !== 'SRS') {
+      const cachedBlob = kanjiWindowCacheRef.current.get(String(currentCard.id));
+      const decoded = cachedBlob ? decodeKanjiAnswerBlob(String(currentCard.id), cachedBlob) : null;
+      if (decoded) {
+        const isReadingCorrect = isReadingFilled
+          ? validateField(readingInput, decoded.reading, true)
+          : false;
+        const isMeaningCorrect = isMeaningFilled
+          ? validateField(meaningInput, decoded.meaning, false)
+          : false;
+        const isCardCorrect =
+          skipEnglish && !isMeaningFilled ? isReadingCorrect : isReadingCorrect && isMeaningCorrect;
+
+        const outcome = isCardCorrect
+          ? 'correct'
+          : isReadingCorrect || isMeaningCorrect
+            ? 'partial'
+            : 'incorrect';
+        const updatedCard = { ...currentCard, ...decoded };
+        applyServerRevealToCurrentCard(decoded);
+        applyOutcomeState(updatedCard, outcome, undefined, true);
+
+        const syncPromise = ensureQuizSessionId(initialQueueLength || queue.length)
+          .then((activeSessionId) =>
+            gradePracticeAnswer({
+              session_id: activeSessionId,
+              mode_key: level === 'SRS' ? null : practiceModeKey,
+              item_id: String(currentCard.id),
+              category: currentCard._source || category,
+              reading_input: readingInput,
+              meaning_input: meaningInput,
+              skip_english: Boolean(skipEnglish),
+              is_srs_mode: false,
+            })
+          )
+          .catch((err) => {
+            console.warn('Background kanji grade sync failed:', err?.message || err);
+          });
+        trackBackgroundSync(syncPromise);
+        return true;
+      }
+    }
+
     gradingInFlightRef.current = true;
+    setIsGrading(true);
     ensureQuizSessionId(initialQueueLength || queue.length)
       .then((activeSessionId) =>
         gradePracticeAnswer({
@@ -525,13 +619,13 @@ export const useQuizEngine = (category) => {
       })
       .finally(() => {
         gradingInFlightRef.current = false;
+        setIsGrading(false);
       });
     return true;
   };
 
   const handleSkip = async () => {
     if (status !== 'idle' || gradingInFlightRef.current) return;
-    emptySubmitRef.current = 0;
     setValidationError('');
     const currentCard = queue[currentIndex];
     if (!currentCard) return;
@@ -541,7 +635,34 @@ export const useQuizEngine = (category) => {
       return;
     }
 
+    if (category === 'kanji' && level !== 'SRS') {
+      const cachedBlob = kanjiWindowCacheRef.current.get(String(currentCard.id));
+      const decoded = cachedBlob ? decodeKanjiAnswerBlob(String(currentCard.id), cachedBlob) : null;
+      if (decoded) {
+        const updatedCard = { ...currentCard, ...decoded };
+        applyServerRevealToCurrentCard(decoded);
+        applyOutcomeState(updatedCard, 'incorrect', false, true);
+
+        const syncPromise = ensureQuizSessionId(initialQueueLength || queue.length)
+          .then((activeSessionId) =>
+            revealPracticeCard({
+              session_id: activeSessionId,
+              mode_key: level === 'SRS' ? null : practiceModeKey,
+              item_id: String(currentCard.id),
+              category: currentCard._source || category,
+              is_srs_mode: false,
+            })
+          )
+          .catch((err) => {
+            console.warn('Background kanji reveal sync failed:', err?.message || err);
+          });
+        trackBackgroundSync(syncPromise);
+        return;
+      }
+    }
+
     gradingInFlightRef.current = true;
+    setIsGrading(true);
     try {
       const activeSessionId = await ensureQuizSessionId(initialQueueLength || queue.length);
       const res = await revealPracticeCard({
@@ -558,11 +679,11 @@ export const useQuizEngine = (category) => {
       setValidationError(err?.message || 'Could not reveal card.');
     } finally {
       gradingInFlightRef.current = false;
+      setIsGrading(false);
     }
   };
 
   const handleNext = async () => {
-    emptySubmitRef.current = 0;
     if (isTransitioning.current) return;
     isTransitioning.current = true;
     setTimeout(() => {
@@ -585,6 +706,9 @@ export const useQuizEngine = (category) => {
           });
       }
       try {
+        if (pendingSyncPromisesRef.current.size > 0) {
+          await Promise.allSettled([...pendingSyncPromisesRef.current]);
+        }
         const res = await persistQuizCompletion({
           score,
           quizSessionId,
@@ -608,6 +732,16 @@ export const useQuizEngine = (category) => {
     setMeaningInput('');
     setStatus('idle');
   };
+
+  useEffect(() => {
+    if (appState !== 'playing' || category !== 'kanji' || isGuest || level === 'SRS') return;
+    if (!Array.isArray(queue) || queue.length === 0) return;
+    const windowStart = Math.floor(currentIndex / 5) * 5;
+    prefetchKanjiWindow(queue.slice(windowStart, windowStart + 5));
+    if (currentIndex >= windowStart + 2 && windowStart + 5 < queue.length) {
+      prefetchKanjiWindow(queue.slice(windowStart + 5, windowStart + 10));
+    }
+  }, [appState, currentIndex, queue, category, isGuest, level, practiceModeKey]);
 
   useEffect(() => {
     if (appState === 'playing' && status === 'idle' && !persistence.showSaveModal) {
@@ -715,6 +849,7 @@ export const useQuizEngine = (category) => {
     score,
     validationError,
     setValidationError,
+    isGrading,
     isSavingXP,
     xpSaved,
     leveledUpTo,
