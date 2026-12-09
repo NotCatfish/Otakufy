@@ -1,5 +1,7 @@
 import LoginForm from '@/features/auth/frontend/LoginForm';
 import PageContainer from '../../components/PageContainer';
+import { PageAnimationGate } from '../../context/PageAnimationContext';
+import SmoothFade from '../../components/SmoothFade';
 
 export const metadata = {
   title: "Sign In",
@@ -8,8 +10,12 @@ export const metadata = {
 
 export default function LoginPage() {
   return (
-    <PageContainer maxWidth="max-w-md" className="flex flex-col items-center justify-center min-h-[70vh] animate-slide-up">
-      <LoginForm />
-    </PageContainer>
+    <PageAnimationGate pageKey="login">
+      <PageContainer maxWidth="max-w-md" className="flex flex-col items-center justify-center min-h-[70vh]">
+        <SmoothFade delay={0.05} className="w-full">
+          <LoginForm />
+        </SmoothFade>
+      </PageContainer>
+    </PageAnimationGate>
   );
 }

@@ -108,7 +108,10 @@ export default function LoginForm() {
           }
         });
       } else if (params.get('error_description') || params.get('error')) {
-        const oauthProviderErr = params.get('error_description') || params.get('error');
+        const rawOAuthErr = params.get('error_description') || params.get('error') || '';
+        const oauthProviderErr = rawOAuthErr.toLowerCase().includes('database error saving new user')
+          ? 'No Otakufy account is connected to this Google account. Please register with Email & Password first, then connect Google in your Profile.'
+          : rawOAuthErr;
         queueMicrotask(() => {
           if (!cancelled) {
             setErrorMsg(oauthProviderErr);
