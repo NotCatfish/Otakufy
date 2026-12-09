@@ -21,12 +21,14 @@ export async function verifyGoogleIdentityExclusivity({
   const cleanPrimary = String(primaryEmail || '').trim().toLowerCase();
 
   if (hasEmailIdentity && cleanPrimary && googleEmail && googleEmail === cleanPrimary) {
-    await admin
-      .rpc('unlink_conflicting_google_identity', {
+    try {
+      await admin.rpc('unlink_conflicting_google_identity', {
         target_user_id: userId,
         target_identity_id: googleIdentity.id,
-      })
-      .catch(() => {});
+      });
+    } catch {
+      // Ignore best-effort unlink error
+    }
     return NextResponse.json(
       { success: false, allowed: false, conflict: true, error: sameAccountError },
       { status: 409 }
@@ -45,12 +47,14 @@ export async function verifyGoogleIdentityExclusivity({
       );
     }
     if (inUseElsewhere === true) {
-      await admin
-        .rpc('unlink_conflicting_google_identity', {
+      try {
+        await admin.rpc('unlink_conflicting_google_identity', {
           target_user_id: userId,
           target_identity_id: googleIdentity.id,
-        })
-        .catch(() => {});
+        });
+      } catch {
+        // Ignore best-effort unlink error
+      }
       return NextResponse.json(
         { success: false, allowed: false, conflict: true, error: inUseError },
         { status: 409 }
