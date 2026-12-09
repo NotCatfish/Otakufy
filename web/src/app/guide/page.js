@@ -82,7 +82,7 @@ export default function GuidePage() {
           {PLATFORM_SECTIONS.map((sec) => (
             <div
               key={sec.name}
-              className="mb-card rounded-xl p-4 border border-[var(--card-border)] flex flex-col gap-1.5"
+              className="mb-card mb-card-static rounded-xl p-4 border border-[var(--card-border)] flex flex-col gap-1.5"
             >
               <div className="text-base font-bold text-[var(--foreground)]">{sec.name}</div>
               <p className="text-xs text-[var(--muted-text)] leading-relaxed">{sec.desc}</p>
@@ -100,7 +100,7 @@ export default function GuidePage() {
             <Link
               key={item.level}
               href={`/jlpt/${item.slug}`}
-              className="mb-card rounded-xl p-5 flex flex-col justify-between gap-3 border border-[var(--card-border)] hover:border-[var(--heading-color)] transition-colors"
+              className="mb-module mb-module-themed rounded-xl p-5 flex flex-col justify-between gap-3 border border-[var(--card-border)] transition-colors"
             >
               <div>
                 <div className="text-2xl font-bold text-[var(--foreground)]">{item.level}</div>

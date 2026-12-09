@@ -176,7 +176,7 @@ export default function DictionaryPage() {
             <svg className="w-4 h-4 absolute right-4 top-1/2 -translate-y-1/2 text-[var(--label-text)] pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
           </div>
 
-          <div className="flex bg-[var(--surface)] p-1 rounded-xl border border-[var(--strong-border)] w-full md:w-auto md:shrink-0 overflow-x-auto overflow-y-hidden min-h-[46px] items-center hide-scrollbar">
+          <div className="flex bg-[var(--card-bg)] p-1 rounded-xl border border-[var(--strong-border)] w-full md:w-auto md:shrink-0 overflow-x-auto overflow-y-hidden min-h-[46px] items-center gap-1 hide-scrollbar">
             {['All', 'Unrated', 'N5', 'N4', 'N3', 'N2', 'N1'].map((level) => (
               <Button
                 key={level}
@@ -202,18 +202,18 @@ export default function DictionaryPage() {
               <div
                 key={`${item.id}-${idx}`}
                 onClick={() => setSelectedItem(item)}
-                className="mb-module rounded-2xl p-4 sm:p-6 group flex flex-col justify-between cursor-pointer relative overflow-hidden"
+                className="mb-module mb-module-themed rounded-2xl p-4 sm:p-6 group flex flex-col justify-between cursor-pointer relative overflow-hidden"
               >
                 <div>
                   <div className="flex justify-between items-start gap-2 mb-3 sm:mb-4">
                     <div className="flex flex-wrap gap-1.5">
                       {item.jlpt_level && (
-                        <span className="text-[10px] uppercase tracking-widest px-2 py-1 bg-[var(--surface-hover)] rounded font-medium text-[var(--label-text)]">
+                        <span className="no-hover-invert text-[10px] uppercase tracking-widest px-2 py-1 bg-[var(--card-bg)] border border-[var(--strong-border)] rounded font-medium text-[var(--foreground)]">
                           {item.jlpt_level}
                         </span>
                       )}
                       {item.is_common && (
-                        <span className="text-[10px] uppercase tracking-widest px-2 py-1 border border-[var(--strong-border)] rounded font-medium text-[var(--label-text)] opacity-85">
+                        <span className="no-hover-invert text-[10px] uppercase tracking-widest px-2 py-1 bg-[var(--card-bg)] border border-[var(--strong-border)] rounded font-medium text-[var(--foreground)]">
                           {t("Common")}
                         </span>
                       )}

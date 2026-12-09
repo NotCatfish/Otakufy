@@ -185,14 +185,14 @@ export default function QuizSetup({ category, currentTheme, engineState }) {
         </SmoothFade>
       )}
 
-      <SmoothFade delay={0.1} className="flex flex-col gap-10 md:gap-20">
-        <section className="flex flex-col gap-4 md:gap-6">
-          <h2 className="text-xs sm:text-sm uppercase tracking-[0.2em] text-[var(--muted-text)] border-b border-[var(--strong-border)] pb-3 md:pb-4">
+      <SmoothFade delay={0.1} className="flex flex-col gap-6 sm:gap-8">
+        <section className="mb-card mb-card-static rounded-2xl p-6 sm:p-8 flex flex-col gap-4 md:gap-6">
+          <h2 className="text-sm sm:text-base font-semibold uppercase tracking-[0.2em] text-[var(--foreground)] border-b border-[var(--strong-border)] pb-3 md:pb-4">
             <RevealText text={tLocal("New Session")} baseDelay={0.1} />
           </h2>
-          <SmoothFade delay={0.1} as="p" className="text-base sm:text-xl md:text-2xl leading-relaxed font-light text-[var(--muted-text)]">
+          <SmoothFade delay={0.1} as="p" className="text-lg sm:text-2xl md:text-3xl leading-relaxed font-normal text-[var(--foreground)]">
             {tLocal("This deck currently holds")}{lang === 'ja' ? '' : ' '}
-            <span className="font-semibold text-2xl sm:text-3xl text-[var(--foreground)] mx-1.5">
+            <span className="font-semibold text-3xl sm:text-4xl text-[var(--foreground)] mx-1.5">
               {typeof engineState.totalDbCount === 'number' ? String(toKanji(engineState.totalDbCount)) : String(toKanji(deckData?.length || 0))}
             </span>
             {lang === 'ja' ? '' : ' '}{category === 'vocabulary' ? tLocal('questions') : tLocal('cards')}. {tLocal("How many would you like to study?")}
@@ -231,9 +231,9 @@ export default function QuizSetup({ category, currentTheme, engineState }) {
                   handleStart();
                 }
               }}
-              className="w-24 bg-transparent border-b border-[var(--strong-border)] text-3xl font-light text-[var(--foreground)] focus:outline-none focus:border-[var(--foreground)] transition-colors pb-2 text-center"
+              className="w-24 bg-transparent border-b border-[var(--strong-border)] text-4xl font-normal text-[var(--foreground)] focus:outline-none focus:border-[var(--foreground)] transition-colors pb-2 text-center"
             />
-            <span className="text-sm text-[var(--muted-text)]">{category === 'vocabulary' ? tLocal('questions') : tLocal('cards')}</span>
+            <span className="text-base font-medium text-[var(--foreground)]">{category === 'vocabulary' ? tLocal('questions') : tLocal('cards')}</span>
           </SmoothFade>
 
           {engineState.validationError && (
@@ -243,7 +243,7 @@ export default function QuizSetup({ category, currentTheme, engineState }) {
           <SmoothFade delay={0.1} className="mt-6 self-start">
             <button
               onClick={handleStart}
-              className="px-8 py-3 border border-[var(--strong-border)] rounded-full text-sm uppercase tracking-[0.1em] hover:bg-[var(--foreground)] hover:text-[var(--background)] text-[var(--foreground)] transition-all duration-300"
+              className="px-8 py-3 border border-[var(--strong-border)] rounded-full text-base font-semibold uppercase tracking-[0.1em] hover:bg-[var(--foreground)] hover:text-[var(--background)] text-[var(--foreground)] transition-all duration-300"
             >
               {tLocal("Start Study")}
             </button>
@@ -263,13 +263,13 @@ export default function QuizSetup({ category, currentTheme, engineState }) {
           )}
         </section>
 
-        <section className="flex flex-col gap-6">
-          <h2 className="text-sm uppercase tracking-[0.2em] text-[var(--muted-text)] border-b border-[var(--strong-border)] pb-4">
+        <section className="mb-card mb-card-static rounded-2xl p-6 sm:p-8 flex flex-col gap-6">
+          <h2 className="text-base font-semibold uppercase tracking-[0.2em] text-[var(--foreground)] border-b border-[var(--strong-border)] pb-4">
             <RevealText text={tLocal("Saved Sessions")} baseDelay={0.1} />
           </h2>
 
-          <SmoothFade delay={0.1} className="flex items-start gap-2 text-[12px] text-[var(--muted-text)] italic -mt-2 mb-1">
-            <svg className="w-4 h-4 shrink-0 mt-[1px]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <SmoothFade delay={0.1} className="flex items-start gap-2 text-sm text-[var(--foreground)]/85 italic -mt-2 mb-1">
+            <svg className="w-4 h-4 shrink-0 mt-[2px]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
             <p>{tLocal("Mid-quiz saves are stored locally in this browser. They do not sync to the cloud and will be lost if you clear your site data.")}</p>
@@ -281,7 +281,7 @@ export default function QuizSetup({ category, currentTheme, engineState }) {
 
               if (!save) {
                 return (
-                  <div key={index} className="px-6 py-5 border border-[var(--strong-border)] rounded-lg flex items-center text-[var(--muted-text)] text-sm italic opacity-70">
+                  <div key={index} className="px-6 py-5 border border-[var(--strong-border)] rounded-lg flex items-center text-[var(--foreground)]/80 text-base font-medium italic">
                     {tLocal("Slot")} {toKanji(index + 1)} {tLocal("is empty")}
                   </div>
                 );
@@ -291,21 +291,21 @@ export default function QuizSetup({ category, currentTheme, engineState }) {
               return (
                 <div key={index} className="group px-6 py-5 border border-[var(--strong-border)] bg-[var(--surface)] backdrop-blur-md rounded-lg flex items-center justify-between hover:border-[var(--foreground)] transition-colors">
                   <div className="flex flex-col gap-1">
-                    <span className="text-[var(--foreground)] text-lg font-medium">{save.name || `${tLocal('Session')} ${toKanji(index + 1)}`}</span>
-                    <span className="text-xs text-[var(--muted-text)]">{toKanji(dateObj.toLocaleDateString())} {toKanji(dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</span>
+                    <span className="text-[var(--foreground)] text-xl font-medium">{save.name || `${tLocal('Session')} ${toKanji(index + 1)}`}</span>
+                    <span className="text-sm text-[var(--foreground)]/80">{toKanji(dateObj.toLocaleDateString())} {toKanji(dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</span>
                   </div>
 
                   <div className="flex items-center gap-8">
                     <div className="text-right flex flex-col gap-1">
-                      <span className="text-xs text-[var(--muted-text)] uppercase tracking-wider">{tLocal("Progress")}</span>
-                      <span className="text-[var(--foreground)] text-lg">
+                      <span className="text-sm text-[var(--foreground)]/80 uppercase tracking-wider">{tLocal("Progress")}</span>
+                      <span className="text-[var(--foreground)] text-xl font-medium">
                         {toKanji(Math.max(0, Math.min(save.initialQueueLength || save.queue.length, (save.initialQueueLength || save.queue.length) - (save.queue.length - save.currentIndex))))} / {toKanji(save.initialQueueLength || save.queue.length)}
                       </span>
                     </div>
                     <div className="flex items-center gap-3">
                       <button
                         onClick={() => handleLoadSave(index)}
-                        className="px-6 py-2 bg-[var(--foreground)] text-[var(--background)] rounded-full text-xs uppercase tracking-wider hover:opacity-80 transition-colors"
+                        className="px-6 py-2 bg-[var(--foreground)] text-[var(--background)] rounded-full text-sm font-semibold uppercase tracking-wider hover:opacity-80 transition-colors"
                       >
                         {tLocal("Resume")}
                       </button>

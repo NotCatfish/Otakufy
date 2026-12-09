@@ -53,7 +53,7 @@ export default function FlashcardPrompt({
 
         {displayCategory === 'comprehension' && (
           <div
-            className={`w-full bg-sakura/5 dark:bg-[#262626] border border-sakura/20 dark:border-white/15 rounded-xl p-3.5 sm:p-5 md:p-8 mb-3 sm:mb-8 text-left relative overflow-hidden flex flex-col ${
+            className={`w-full bg-[var(--card-bg)] dark:bg-[#262626] border border-sakura/20 dark:border-white/15 rounded-xl p-3.5 sm:p-5 md:p-8 mb-3 sm:mb-8 text-left relative overflow-hidden flex flex-col ${
               isPassageExpanded ? 'max-h-[55vh]' : 'max-h-[28vh]'
             } sm:max-h-[50vh] shadow-inner transition-all`}
           >
@@ -84,7 +84,7 @@ export default function FlashcardPrompt({
                 </p>
               ))}
             </div>
-            <div className="absolute bottom-0 left-0 right-0 h-8 sm:h-12 bg-gradient-to-t from-[var(--background)] dark:from-[#262626] to-transparent pointer-events-none rounded-b-xl opacity-70" />
+            <div className="absolute bottom-0 left-0 right-0 h-8 sm:h-12 bg-gradient-to-t from-[var(--card-bg)] dark:from-[#262626] to-transparent pointer-events-none rounded-b-xl opacity-70" />
           </div>
         )}
 

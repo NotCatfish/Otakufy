@@ -236,7 +236,7 @@ export default function LeaderboardPage() {
         </h1>
         
         {session && (
-          <div className="flex bg-[var(--surface)] border border-[var(--strong-border)] p-1 rounded-xl w-fit min-h-[46px] items-center">
+          <div className="flex bg-[var(--card-bg)] border border-[var(--strong-border)] p-1 rounded-xl w-fit min-h-[46px] items-center gap-1">
             <Button 
               variant="ghost"
               active={leaderboardMode === 'global'}
@@ -272,19 +272,19 @@ export default function LeaderboardPage() {
           currentLeaderboard.map((user, index) => (
             <SmoothFade delay={0.3 + (index * 0.05)} key={user.id}>
             <Link href={`/profile/${user.id}`} className={`group block ${session?.user?.id === user.id ? 'relative z-10 scale-[1.02]' : ''}`}>
-              <div className={`flex items-center gap-3 md:gap-6 p-4 md:p-6 rounded-2xl transition-all border border-[var(--strong-border)] bg-[var(--surface)] hover:border-[var(--hover-border)] hover:bg-transparent`}>
+              <div className="mb-module mb-module-themed flex items-center gap-3 md:gap-6 p-4 md:p-6 rounded-2xl transition-all">
                 <div className={`w-8 md:w-12 text-center text-lg md:text-xl mb-mono shrink-0 ${session?.user?.id === user.id ? 'text-white font-semibold' : 'text-white/30 group-hover:text-white transition-colors'}`}>
                   #{user.rank || (index + 1)}
                 </div>
                 
-                <div className="w-10 h-10 md:w-12 md:h-12 rounded-full overflow-hidden shrink-0 flex items-center justify-center">
+                <div className="no-hover-invert w-10 h-10 md:w-12 md:h-12 rounded-full overflow-hidden shrink-0 flex items-center justify-center">
                   <DefaultAvatar src={user.avatar_url} name={user.username} seed={user.id} size={48} />
                 </div>
 
                 <div className="flex-1 flex flex-col justify-center min-w-0">
                   <h3 className="text-[14px] md:text-[16px] font-medium text-white flex items-center flex-wrap gap-2">
                     <span className="truncate block">{user.username || (lang === 'ja' ? '匿名' : t("Anonymous"))}</span>
-                    {session?.user?.id === user.id && <span className="text-[10px] uppercase tracking-widest bg-white text-black px-2 py-0.5 rounded font-semibold shrink-0">{t("You")}</span>}
+                    {session?.user?.id === user.id && <span className="no-hover-invert text-[10px] uppercase tracking-widest bg-white text-black px-2 py-0.5 rounded font-semibold shrink-0">{t("You")}</span>}
                   </h3>
                   <p className="mb-label mt-1 text-[11px] md:text-[12px]">{t("LEVEL")} {toKanji(user.level)}</p>
                 </div>
@@ -306,7 +306,7 @@ export default function LeaderboardPage() {
             </div>
             
             <Link href={`/profile/${currentCaller.id}`} className="group block relative z-10 scale-[1.02]">
-              <div className="flex items-center gap-6 p-6 rounded-2xl transition-all border border-[var(--strong-border)] bg-[var(--surface-hover)]">
+              <div className="mb-module mb-module-themed flex items-center gap-6 p-6 rounded-2xl transition-all">
                 <div className="w-12 text-center text-xl mb-mono text-white font-semibold">
                   #{currentCaller.rank}
                 </div>

@@ -51,7 +51,7 @@ export default function VocabTypeSelector({ category, currentTheme, engineState 
           <button
             key={type}
             onClick={() => handleTypeClick(type)}
-            className="mb-module w-full max-w-[280px] sm:w-[260px] h-32 flex flex-col items-center justify-center group cursor-pointer transition-all px-4"
+            className="mb-module mb-module-themed w-full max-w-[280px] sm:w-[260px] h-32 flex flex-col items-center justify-center group cursor-pointer transition-all px-4"
           >
             <span className={`text-xl md:text-2xl font-bold ${currentTheme.color} transition-colors tracking-tight mt-4 whitespace-normal text-center`}>
               <RevealText text={lang === 'ja' ? config[type].ja : config[type].en} baseDelay={0.1 + (index * 0.02)} />

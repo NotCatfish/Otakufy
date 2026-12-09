@@ -20,7 +20,7 @@ export default function FlashcardRevealSection({
 
   if (displayCategory === 'listening') {
     return (
-      <div className="w-full max-w-lg text-left rounded-2xl border border-[var(--strong-border)] bg-[var(--surface)]/60 dark:bg-[#262626] p-5 space-y-3 mt-8 animate-fade-in">
+      <div className="w-full max-w-lg text-left rounded-2xl border border-[var(--strong-border)] bg-[var(--card-bg)] dark:bg-[#262626] p-5 space-y-3 mt-8 animate-fade-in">
         <div className="text-[11px] uppercase tracking-[0.2em] text-[var(--muted-text)] font-semibold">
           {tLocal('Transcript')}
         </div>

@@ -220,7 +220,7 @@ export default function MockExamSheet({
         {/* Vertical Part 1 & Part 2 Cards */}
         <div className="flex flex-col gap-6">
           {/* Part 1: Written */}
-          <div className="mb-card rounded-2xl p-6 md:p-7 flex flex-col gap-5">
+          <div className="mb-card mb-card-static rounded-2xl p-6 md:p-7 flex flex-col gap-5">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="space-y-1.5">
                 <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-[var(--theme-color,#F59E0B)]">
@@ -269,7 +269,7 @@ export default function MockExamSheet({
           </div>
 
           {/* Part 2: Listening */}
-          <div className="mb-card rounded-2xl p-6 md:p-7 flex flex-col gap-5">
+          <div className="mb-card mb-card-static rounded-2xl p-6 md:p-7 flex flex-col gap-5">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="space-y-1.5">
                 <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-[var(--theme-color,#F59E0B)]">

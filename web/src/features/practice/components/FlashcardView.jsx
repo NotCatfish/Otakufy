@@ -114,7 +114,7 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
     return `/api/listening/tts?text=${encodeURIComponent(textToSpeak.slice(0, 600))}`;
   };
 
-  const { playAudio, stopAudio } = useFlashcardAudio({
+  const { playAudio, stopAudio, resolveAudioUrl } = useFlashcardAudio({
     appState,
     queue,
     currentIndex,
@@ -327,7 +327,7 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
             className={`min-h-[36px] sm:min-h-[42px] min-w-[36px] sm:min-w-[42px] px-3 sm:px-4 py-1.5 text-[11px] sm:text-xs font-bold rounded-full border transition-all flex items-center justify-center whitespace-nowrap ${
               status === 'idle' && displayCategory === 'kanji'
                 ? 'border-sakura/20 dark:border-white/10 text-sakura/40 dark:text-white/20 cursor-not-allowed'
-                : 'border-sakura/40 dark:border-white/20 text-sakura-dark dark:text-white/60 hover:bg-sakura dark:hover:bg-white hover:text-white dark:hover:text-black'
+                : 'bg-[var(--card-bg)] dark:bg-transparent border-sakura/40 dark:border-white/20 text-[var(--foreground)] dark:text-white/60 hover:bg-[var(--foreground)] hover:text-[var(--background)] dark:hover:bg-white dark:hover:text-black'
             }`}
             title={tLocal('Play Audio (Spacebar)')}
           >
@@ -417,7 +417,7 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
                     displayCategory={displayCategory}
                     status={status}
                     effectiveShowFurigana={effectiveShowFurigana}
-                    resolveAudioUrl={(url) => audioBlobCacheRef.current.get(url) || url}
+                    resolveAudioUrl={resolveAudioUrl}
                     tLocal={tLocal}
                   />
                   <span className="text-[11px] uppercase tracking-[0.18em] text-[var(--muted-text)] mt-1">
@@ -493,7 +493,7 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
             displayCategory={displayCategory}
             status={status}
             effectiveShowFurigana={effectiveShowFurigana}
-            resolveAudioUrl={(url) => audioBlobCacheRef.current.get(url) || url}
+            resolveAudioUrl={resolveAudioUrl}
             tLocal={tLocal}
           />
         )}

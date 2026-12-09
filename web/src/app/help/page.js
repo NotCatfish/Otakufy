@@ -176,7 +176,7 @@ export default function HelpPage() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-8 items-start">
         
         {/* Row 1, Col 1: Quick Guides */}
-        <SmoothFade delay={0.2} className="mb-card rounded-2xl p-5 sm:p-8 border border-[var(--strong-border)] h-full">
+        <SmoothFade delay={0.2} className="mb-card mb-card-static rounded-2xl p-5 sm:p-8 border border-[var(--strong-border)] h-full">
             <h2 className="text-lg sm:text-[22px] font-bold mb-4 sm:mb-6 tracking-wide">{t("Quick Guides")}</h2>
             <div className="flex flex-col gap-6">
                 <div>
@@ -212,7 +212,7 @@ export default function HelpPage() {
         </SmoothFade>
 
         {/* Row 1, Col 2: Connect & Community */}
-        <SmoothFade delay={0.3} className="mb-card rounded-2xl p-5 sm:p-8 border border-[var(--strong-border)] flex flex-col gap-4 h-full">
+        <SmoothFade delay={0.3} className="mb-card mb-card-static rounded-2xl p-5 sm:p-8 border border-[var(--strong-border)] flex flex-col gap-4 h-full">
             <h2 className="text-lg sm:text-[22px] font-bold mb-2 sm:mb-4 tracking-wide">{t("Connect")}</h2>
             
             <a 
@@ -238,7 +238,7 @@ export default function HelpPage() {
         </SmoothFade>
 
         {/* Row 2: FAQ Accordion (Full Width, Categorized) */}
-        <div className="mb-card rounded-2xl p-5 sm:p-8 border border-[var(--strong-border)] h-full md:col-span-2">
+        <div className="mb-card mb-card-static rounded-2xl p-5 sm:p-8 border border-[var(--strong-border)] h-full md:col-span-2">
             <h2 className="text-lg sm:text-[22px] font-bold mb-4 sm:mb-6 tracking-wide">{t("Frequently Asked Questions")}</h2>
             <div className="flex flex-col gap-8">
                 {FAQ_SECTIONS.map((section, sIdx) => (

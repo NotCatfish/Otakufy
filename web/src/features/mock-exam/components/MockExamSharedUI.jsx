@@ -72,24 +72,24 @@ export function MockExamPaperSections({
         return (
           <section
             key={`${activePart}-${group.mondaiNumber}-${group.qType}`}
-            className="rounded-2xl border border-[var(--strong-border)] bg-[var(--surface)]/35 p-6 md:p-8 space-y-6"
+            className="rounded-2xl border border-[var(--strong-border)] bg-[var(--card-bg)] p-6 md:p-8 space-y-6"
           >
             <div className="border-b border-[var(--strong-border)] pb-5 space-y-2.5">
-              <h2 className="text-lg md:text-xl font-bold text-[var(--foreground)] font-serif tracking-wide">
+              <h2 className="text-2xl md:text-3xl font-bold text-[var(--foreground)] font-serif tracking-wide">
                 問題 {group.mondaiNumber}
                 {meta.jaTitle ? `　${meta.jaTitle}` : ''}
               </h2>
-              <p className="text-sm md:text-base text-[var(--foreground)]/90 font-serif leading-relaxed">
+              <p className="text-lg md:text-xl text-[var(--foreground)]/90 font-serif leading-relaxed">
                 {meta.instruction}
               </p>
 
               {meta.example && (
                 <div className="mt-4 rounded-xl border border-[var(--strong-border)] bg-[var(--background)]/75 p-4 md:p-5 space-y-3">
-                  <div className="text-xs font-serif font-semibold text-[var(--muted-text)]">（例）</div>
-                  <div className="text-base text-[var(--foreground)] font-serif">
+                  <div className="text-base font-serif font-semibold text-[var(--muted-text)]">（例）</div>
+                  <div className="text-xl text-[var(--foreground)] font-serif">
                     {renderPaperText(meta.example.prompt)}
                   </div>
-                  <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-[var(--muted-text)] font-serif">
+                  <div className="flex flex-wrap gap-x-6 gap-y-2 text-lg text-[var(--muted-text)] font-serif">
                     {meta.example.options.map((exOpt, exIdx) => (
                       <span
                         key={exIdx}
@@ -103,7 +103,7 @@ export function MockExamPaperSections({
                       </span>
                     ))}
                   </div>
-                  <div className="text-xs text-[var(--muted-text)] font-serif">
+                  <div className="text-base text-[var(--muted-text)] font-serif">
                     正しい答えは <span className="font-bold text-[var(--theme-color,#F59E0B)]">{meta.example.answerIndex}</span> です。
                   </div>
                 </div>
@@ -120,11 +120,11 @@ export function MockExamPaperSections({
                     {showPassage && (
                       <div className="rounded-xl border border-[var(--strong-border)] bg-[var(--background)]/80 p-5 md:p-6 space-y-2 mb-5">
                         {q.title && (
-                          <div className="text-xs font-serif font-semibold text-[var(--theme-color,#F59E0B)]">
+                          <div className="text-base font-serif font-semibold text-[var(--theme-color,#F59E0B)]">
                             【 {q.title} 】
                           </div>
                         )}
-                        <div className="text-base leading-relaxed text-[var(--foreground)] whitespace-pre-line font-serif">
+                        <div className="text-xl leading-relaxed text-[var(--foreground)] whitespace-pre-line font-serif">
                           {q.passage}
                         </div>
                       </div>
@@ -138,10 +138,10 @@ export function MockExamPaperSections({
                             : ''
                         }`}
                       >
-                        <span className="text-sm font-mono font-bold text-[var(--foreground)] shrink-0">
+                        <span className="text-lg font-mono font-bold text-[var(--foreground)] shrink-0">
                           （{qNum}）
                         </span>
-                        <span className="text-xs text-[var(--muted-text)] font-serif">
+                        <span className="text-base text-[var(--muted-text)] font-serif">
                           {activeQuestionId === q.id
                             ? 'Now playing — mark your answer'
                             : q.hide_options_until_reveal
@@ -150,8 +150,8 @@ export function MockExamPaperSections({
                         </span>
                       </div>
                     ) : (
-                      <div className="flex items-baseline gap-3 text-base md:text-lg leading-relaxed text-[var(--foreground)] font-serif">
-                        <span className="text-sm font-mono font-bold text-[var(--muted-text)] shrink-0">
+                      <div className="flex items-baseline gap-3 text-xl md:text-2xl font-medium leading-relaxed text-[var(--foreground)] font-serif">
+                        <span className="text-lg font-mono font-bold text-[var(--foreground)] shrink-0">
                           （{qNum}）
                         </span>
                         <span>{renderPaperText(q.question_text)}</span>
@@ -178,11 +178,11 @@ export function MockExamPaperSections({
                             'border-[var(--foreground)] bg-[var(--foreground)] text-[var(--background)] font-semibold';
                         } else if (isSubmitted) {
                           if (isCorrectOpt) {
-                            btnStyle = 'border-green-500 bg-green-500/15 text-green-400 font-semibold';
+                            btnStyle = 'border-green-500 bg-green-500 text-sakura-dark dark:text-black font-semibold';
                           } else if (isPicked && !isCorrectOpt) {
-                            btnStyle = 'border-red-500 bg-red-500/15 text-red-400 font-semibold';
+                            btnStyle = 'border-red-500 bg-red-500 text-sakura-dark dark:text-black font-semibold';
                           } else {
-                            btnStyle = 'border-[var(--strong-border)]/40 text-[var(--muted-text)] opacity-60';
+                            btnStyle = 'border-[var(--strong-border)] text-[var(--foreground)] font-medium';
                           }
                         }
 
@@ -192,11 +192,11 @@ export function MockExamPaperSections({
                             type="button"
                             disabled={isSubmitted}
                             onClick={() => onSelectAnswer(q.id, opt)}
-                            className={`px-3.5 py-2.5 rounded-lg border text-left text-sm font-serif transition-all flex items-center gap-2.5 ${
+                            className={`px-3.5 py-2.5 rounded-lg border text-left text-lg font-serif transition-all flex items-center gap-2.5 ${
                               !isSubmitted ? 'cursor-pointer' : 'cursor-default'
                             } ${btnStyle}`}
                           >
-                            <span className="font-mono text-xs opacity-65 shrink-0">{oIdx + 1}</span>
+                            <span className="font-mono text-base opacity-80 shrink-0">{oIdx + 1}</span>
                             <span>
                               {activePart === 'part2' && q.hide_options_until_reveal && !isSubmitted
                                 ? `Option ${oIdx + 1}`

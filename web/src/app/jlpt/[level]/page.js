@@ -170,7 +170,7 @@ export default async function JlptLevelPage({ params }) {
       </div>
 
       {/* Level Benchmark, Study Method & Self-Check */}
-      <section className="mb-card rounded-2xl p-4 sm:p-6 md:p-8 mb-8 sm:mb-12 flex flex-col gap-5 sm:gap-6">
+      <section className="mb-card mb-card-static rounded-2xl p-4 sm:p-6 md:p-8 mb-8 sm:mb-12 flex flex-col gap-5 sm:gap-6">
         <div>
           <h2 className="text-lg sm:text-xl font-bold text-[var(--heading-color)] mb-2">
             JLPT {info.code} Target & What You Can Do

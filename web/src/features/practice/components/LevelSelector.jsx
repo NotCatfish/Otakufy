@@ -71,7 +71,7 @@ export default function LevelSelector({ category, currentTheme, engineState }) {
             <button
               key={lvl}
               onClick={() => handleLevelClick(lvl)}
-              className="mb-module w-full sm:w-[236px] h-36 flex flex-col items-center justify-center group cursor-pointer transition-all px-4"
+              className="mb-module mb-module-themed w-full sm:w-[236px] h-36 flex flex-col items-center justify-center group cursor-pointer transition-all px-4"
             >
               <span className={`text-3xl font-bold ${currentTheme.color} transition-colors tracking-tight whitespace-nowrap`}>
                 <RevealText text={lvl === 'Global' && lang === 'ja' ? '全レベル' : lvl === 'Random' && lang === 'ja' ? 'ランダム' : displayLvl} baseDelay={0.1 + (index * 0.02)} />

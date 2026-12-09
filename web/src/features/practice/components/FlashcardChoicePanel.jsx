@@ -54,12 +54,12 @@ export default function FlashcardChoicePanel({
           if (status === 'idle') {
             btnClass +=
               selectedOption === opt
-                ? ' border-sakura dark:border-white bg-sakura/15 dark:bg-[#333336] text-sakura-dark dark:text-white font-medium dark:font-light scale-[1.02]'
-                : ' bg-[var(--surface)] dark:bg-[#262626] border-sakura/40 dark:border-white/15 text-sakura-dark dark:text-white font-medium dark:font-light hover:border-sakura dark:hover:border-white/50 hover:bg-sakura/10 dark:hover:bg-[#303033]';
+                ? ' border-[var(--foreground)] bg-[var(--foreground)] text-[var(--background)] dark:border-white dark:bg-[#333336] dark:text-white font-medium scale-[1.02]'
+                : ' bg-[var(--card-bg)] dark:bg-[#262626] border-sakura/40 dark:border-white/15 text-[var(--foreground)] dark:text-white font-medium dark:font-light hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)]';
           } else if (cleanOpt === cleanAnswer) {
-            btnClass += ' border-green-500 bg-green-500/15 text-green-400';
+            btnClass += ' border-green-500 bg-green-500 text-sakura-dark dark:text-black font-semibold';
           } else if (opt === readingInput && cleanOpt !== cleanAnswer) {
-            btnClass += ' border-red-500 bg-red-500/15 text-red-400';
+            btnClass += ' border-red-500 bg-red-500 text-sakura-dark dark:text-black font-semibold';
           } else {
             btnClass += ' bg-[var(--surface)]/50 dark:bg-[#262626]/60 border-sakura/20 dark:border-white/10 text-sakura/40 dark:text-white/30';
           }
@@ -143,14 +143,14 @@ export default function FlashcardChoicePanel({
               <button
                 type="button"
                 onClick={() => handleSkip()}
-                className="flex-1 min-h-[44px] py-3 border border-sakura/40 dark:border-white/20 rounded-full text-xs uppercase tracking-[0.2em] hover:bg-sakura dark:hover:bg-white hover:text-white dark:hover:text-black transition-all text-sakura-dark dark:text-white/60 font-medium flex items-center justify-center"
+                className="flex-1 min-h-[44px] py-3 bg-[var(--card-bg)] dark:bg-transparent border border-sakura/40 dark:border-white/20 rounded-full text-xs uppercase tracking-[0.2em] hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-white dark:hover:text-black transition-all text-[var(--foreground)] dark:text-white/60 font-medium flex items-center justify-center"
               >
                 {tLocal('Skip')}
               </button>
               <button
                 type="button"
                 onClick={() => setShowSaveModal(true)}
-                className="flex-1 min-h-[44px] py-3 border border-sakura/40 dark:border-white/20 rounded-full text-xs uppercase tracking-[0.2em] hover:bg-sakura dark:hover:bg-white hover:text-white dark:hover:text-black transition-all text-sakura-dark dark:text-white/60 font-medium flex items-center justify-center"
+                className="flex-1 min-h-[44px] py-3 bg-[var(--card-bg)] dark:bg-transparent border border-sakura/40 dark:border-white/20 rounded-full text-xs uppercase tracking-[0.2em] hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-white dark:hover:text-black transition-all text-[var(--foreground)] dark:text-white/60 font-medium flex items-center justify-center"
               >
                 {tLocal('Save')}
               </button>
@@ -160,7 +160,7 @@ export default function FlashcardChoicePanel({
                   setValidationError('');
                   navigateBack();
                 }}
-                className="flex-1 min-h-[44px] py-3 border border-sakura/40 dark:border-white/20 rounded-full text-xs uppercase tracking-[0.2em] hover:bg-red-500 hover:text-white hover:border-red-500 transition-all text-sakura-dark dark:text-white/60 font-medium flex items-center justify-center"
+                className="flex-1 min-h-[44px] py-3 bg-[var(--card-bg)] dark:bg-transparent border border-sakura/40 dark:border-white/20 rounded-full text-xs uppercase tracking-[0.2em] hover:bg-red-500 hover:!text-white hover:border-red-500 transition-all text-[var(--foreground)] dark:text-white/60 font-medium flex items-center justify-center"
               >
                 {tLocal('Quit')}
               </button>
@@ -182,14 +182,14 @@ export default function FlashcardChoicePanel({
                   setValidationError('');
                   navigateBack();
                 }}
-                className="flex-1 min-h-[44px] py-3 border border-sakura/40 dark:border-white/20 rounded-full text-xs uppercase tracking-[0.2em] hover:bg-white hover:text-black transition-all text-sakura-dark dark:text-white/60 font-medium flex items-center justify-center"
+                className="flex-1 min-h-[44px] py-3 bg-[var(--card-bg)] dark:bg-transparent border border-sakura/40 dark:border-white/20 rounded-full text-xs uppercase tracking-[0.2em] hover:bg-red-500 hover:!text-white hover:border-red-500 transition-all text-[var(--foreground)] dark:text-white/60 font-medium flex items-center justify-center"
               >
                 {tLocal('Quit')}
               </button>
               <button
                 type="button"
                 onClick={() => setShowSaveModal(true)}
-                className="flex-1 min-h-[44px] py-3 border border-sakura/40 dark:border-white/20 rounded-full text-xs uppercase tracking-[0.2em] hover:bg-white hover:text-black transition-all text-sakura-dark dark:text-white/60 font-medium flex items-center justify-center"
+                className="flex-1 min-h-[44px] py-3 bg-[var(--card-bg)] dark:bg-transparent border border-sakura/40 dark:border-white/20 rounded-full text-xs uppercase tracking-[0.2em] hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-white dark:hover:text-black transition-all text-[var(--foreground)] dark:text-white/60 font-medium flex items-center justify-center"
               >
                 {tLocal('Save')}
               </button>

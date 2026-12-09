@@ -140,5 +140,7 @@ export function useFlashcardAudio({
     }
   }, [status]);
 
-  return { playAudio, stopAudio };
+  const resolveAudioUrl = (url) => audioBlobCacheRef.current.get(url) || url;
+
+  return { playAudio, stopAudio, resolveAudioUrl };
 }

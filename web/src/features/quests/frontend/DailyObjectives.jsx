@@ -53,7 +53,7 @@ export default function DailyObjectives({ userId, isInitialLoad = false }) {
 
     if (!userId) {
         return (
-            <div className="mb-card rounded-lg relative overflow-hidden min-h-[220px] flex flex-col">
+            <div className="mb-card mb-card-static rounded-lg relative overflow-hidden min-h-[220px] flex flex-col">
                 {/* Blurred template background */}
                 <div className="absolute inset-0 p-6 opacity-30 pointer-events-none filter blur-[3px]">
                     <div className="flex items-center justify-between mb-6">
@@ -97,7 +97,7 @@ export default function DailyObjectives({ userId, isInitialLoad = false }) {
 
     if (loading) {
         return (
-            <div className="mb-card rounded-lg p-6 flex flex-col justify-center min-h-[200px]">
+            <div className="mb-card mb-card-static rounded-lg p-6 flex flex-col justify-center min-h-[200px]">
                 <div className="flex justify-center">
                     <div className="w-6 h-6 border border-[var(--card-border)] border-t-white/50 rounded-full animate-spin"></div>
                 </div>

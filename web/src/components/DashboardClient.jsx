@@ -267,7 +267,7 @@ export default function DashboardClient({ initialProfile }) {
 
         {/* Mock Exam Banner */}
         <SmoothFade as="section" delay={1.6} className="mb-8 md:mb-16">
-          <div className="mb-card rounded-2xl p-4 sm:p-6 md:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 md:gap-6">
+          <div className="mb-card mb-card-static rounded-2xl p-4 sm:p-6 md:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 md:gap-6">
             <div>
               <h2 className="text-lg sm:text-[22px] font-semibold text-[var(--foreground)] mb-1.5 sm:mb-2 tracking-wide">
                 {lang === 'ja' ? 'JLPT 模擬試験' : 'JLPT Mock Exam'}
@@ -315,9 +315,9 @@ export default function DashboardClient({ initialProfile }) {
                 key={i} 
                 exitDurationMs={100}
                 onMouseEnter={() => prefetchCategory(item.path)}
-                className="mb-module rounded-2xl py-5 sm:py-8 md:py-12 flex flex-col items-center justify-center gap-2 sm:gap-2.5 md:gap-3 cursor-pointer group transition-all px-3 text-center"
+                className="mb-module mb-module-themed rounded-2xl py-5 sm:py-8 md:py-12 flex flex-col items-center justify-center gap-2 sm:gap-2.5 md:gap-3 cursor-pointer group transition-all px-3 text-center"
               >
-                <SmoothFade delay={2.1 + (0.1 * i)} className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-[var(--surface-hover)] border border-[var(--strong-border)] text-[var(--theme-text)] flex items-center justify-center group-hover:scale-105 transition-transform">
+                <SmoothFade delay={2.1 + (0.1 * i)} className="no-hover-invert w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-[var(--surface-hover)] border border-[var(--strong-border)] text-[var(--theme-text)] flex items-center justify-center group-hover:scale-105 transition-transform">
                   {ModuleIcon ? (
                     <ModuleIcon className="w-5 h-5 sm:w-6 sm:h-6" strokeWidth={2} aria-hidden="true" />
                   ) : (
@@ -336,7 +336,7 @@ export default function DashboardClient({ initialProfile }) {
         <SmoothFade delay={2.6}  className="grid md:grid-cols-2 gap-5 sm:gap-8 md:gap-12">
           <DailyObjectives userId={profile?.id} isInitialLoad={true} />
           
-          <section className="mb-card rounded-lg p-4 sm:p-6 flex flex-col justify-between">
+          <section className="mb-card mb-card-static rounded-lg p-4 sm:p-6 flex flex-col justify-between">
             <div>
               <h2 className="text-lg sm:text-[22px] font-bold text-[var(--heading-color)] mb-3 sm:mb-5 tracking-wide">
                 <RevealText text={t("smart_review")} baseDelay={2.8}  />

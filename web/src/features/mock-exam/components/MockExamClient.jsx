@@ -507,7 +507,7 @@ export default function MockExamClient() {
               key={lvl.id}
               type="button"
               onClick={() => selectLevel(lvl.id)}
-              className="mb-module w-full sm:w-[236px] h-36 flex flex-col items-center justify-center group cursor-pointer transition-all px-4"
+              className="mb-module mb-module-themed w-full sm:w-[236px] h-36 flex flex-col items-center justify-center group cursor-pointer transition-all px-4"
             >
               <span className="text-3xl font-bold text-[var(--foreground)] tracking-tight whitespace-nowrap">
                 {lvl.id}
@@ -546,7 +546,7 @@ export default function MockExamClient() {
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-12">
-        <div className="mb-card rounded-2xl p-6 flex flex-col justify-between gap-5">
+        <div className="mb-card mb-card-static rounded-2xl p-6 flex flex-col justify-between gap-5">
           <div className="space-y-1.5">
             <h2 className="text-lg font-semibold text-[var(--foreground)]">Flexible Mode</h2>
             <p className="text-xs text-[var(--muted-text)] leading-relaxed">
@@ -557,13 +557,13 @@ export default function MockExamClient() {
             type="button"
             disabled={Boolean(generatingMode)}
             onClick={() => handleGenerateNewExam('flexible')}
-            className="w-full py-3.5 rounded-full bg-[var(--foreground)] text-[var(--background)] text-xs font-bold uppercase tracking-[0.18em] hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50"
+            className="w-full py-3.5 rounded-full border border-[var(--strong-border)] bg-[var(--card-bg)] text-[var(--foreground)] hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] text-xs font-bold uppercase tracking-[0.18em] transition-all cursor-pointer disabled:opacity-50"
           >
             {generatingMode === 'flexible' ? 'Starting...' : 'Start Exam'}
           </button>
         </div>
 
-        <div className="mb-card rounded-2xl p-6 flex flex-col justify-between gap-5">
+        <div className="mb-card mb-card-static rounded-2xl p-6 flex flex-col justify-between gap-5">
           <div className="space-y-1.5">
             <h2 className="text-lg font-semibold text-[var(--foreground)]">Strict Exam Mode</h2>
             <p className="text-xs text-[var(--muted-text)] leading-relaxed">
@@ -574,7 +574,7 @@ export default function MockExamClient() {
             type="button"
             disabled={Boolean(generatingMode)}
             onClick={() => handleGenerateNewExam('strict')}
-            className="w-full py-3.5 rounded-full border border-[var(--strong-border)] hover:border-[var(--foreground)] text-[var(--foreground)] text-xs font-bold uppercase tracking-[0.18em] transition-colors cursor-pointer disabled:opacity-50"
+            className="w-full py-3.5 rounded-full border border-[var(--strong-border)] bg-[var(--card-bg)] text-[var(--foreground)] hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] text-xs font-bold uppercase tracking-[0.18em] transition-all cursor-pointer disabled:opacity-50"
           >
             {generatingMode === 'strict' ? 'Starting...' : 'Start Exam'}
           </button>
@@ -582,7 +582,7 @@ export default function MockExamClient() {
       </div>
 
       {/* Saved Sessions Section (Flexible Mode only) */}
-      <section className="flex flex-col gap-5">
+      <section className="mb-card mb-card-static rounded-2xl p-6 sm:p-8 flex flex-col gap-5">
         <h2 className="text-sm uppercase tracking-[0.2em] text-[var(--muted-text)] border-b border-[var(--strong-border)] pb-4">
           Saved Sessions
         </h2>

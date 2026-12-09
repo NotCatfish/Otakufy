@@ -66,7 +66,7 @@ export default function SuggestionsBoard() {
         {/* Sorting & Timeframe Controls */}
         {activeTab === 'board' && (
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-[var(--strong-border)] pb-4 mb-2">
-                <div className="flex bg-[var(--surface)] p-1 rounded-xl border border-[var(--strong-border)] w-full sm:w-auto overflow-x-auto min-h-[46px] items-center hide-scrollbar">
+                <div className="flex bg-[var(--card-bg)] p-1 rounded-xl border border-[var(--strong-border)] w-full sm:w-auto overflow-x-auto min-h-[46px] items-center gap-1 hide-scrollbar">
                     {[
                         { id: 'hot', label: 'Trending' },
                         { id: 'top', label: 'Top Rated' },
