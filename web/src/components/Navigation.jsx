@@ -12,6 +12,7 @@ import RevealText from "./RevealText";
 import AnimatedLogo from "./AnimatedLogo";
 import { useTransitionContext } from '@/context/TransitionContext';
 import { useIsMounted } from '@/hooks/useIsMounted';
+import { shouldAnimate, incrementVisit } from '@/utils/sessionVisitCounter';
 
 const NAV_LINKS = [
   { href: "/", label: "Dashboard" },
@@ -30,7 +31,14 @@ export default function Navigation() {
   const { t } = useLanguage();
   const transitionContext = useTransitionContext();
   const hasExitedOnce = transitionContext ? transitionContext.hasExitedOnce : false;
-  const isInitialLoad = !hasExitedOnce;
+  const [allowInitialAnim] = useState(() => shouldAnimate('site_nav'));
+  const isInitialLoad = allowInitialAnim && !hasExitedOnce;
+
+  useEffect(() => {
+    if (mounted) {
+      incrementVisit('site_nav');
+    }
+  }, [mounted]);
 
   if (prevPathname !== pathname) {
     setPrevPathname(pathname);
@@ -79,7 +87,10 @@ export default function Navigation() {
                 >
                   <RevealText text={t(link.label)} baseDelay={0.2 + (0.2 * NAV_LINKS.indexOf(link))} disabled={!isInitialLoad} ignoreExit={true} />
                   {isActive && (
-                    <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[var(--foreground)] rounded-full animate-expand-line origin-center" style={{ animationDelay: isInitialLoad ? `${0.4 + (0.2 * NAV_LINKS.indexOf(link))}s` : '0s', opacity: isInitialLoad ? 0 : 1, animationFillMode: 'forwards' }} />
+                    <span
+                      className={`absolute bottom-0 left-0 right-0 h-[2px] bg-[var(--foreground)] rounded-full origin-center ${isInitialLoad ? 'animate-expand-line' : ''}`}
+                      style={isInitialLoad ? { animationDelay: `${0.4 + (0.2 * NAV_LINKS.indexOf(link))}s`, opacity: 0, animationFillMode: 'forwards' } : undefined}
+                    />
                   )}
                 </TransitionLink>
               );
