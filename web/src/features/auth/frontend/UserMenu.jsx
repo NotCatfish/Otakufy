@@ -42,6 +42,9 @@ export default function UserMenu() {
           Array.isArray(currentUser.identities) &&
           currentUser.identities.some((i) => i.provider === 'email');
         if (!hasEmailIdentity) {
+          if (typeof window !== 'undefined' && window.location.pathname === '/login') {
+            return false;
+          }
           if (!checkedOAuthUidsRef.current.has(currentUser.id)) {
             checkedOAuthUidsRef.current.add(currentUser.id);
             fetch('/api/auth/check-oauth-login', {
@@ -55,6 +58,13 @@ export default function UserMenu() {
               .then((r) => r.json().then((d) => ({ ok: r.ok, d })).catch(() => ({ ok: false, d: {} })))
               .then(async ({ ok, d }) => {
                 if (!ok || !d?.allowed) {
+                  try {
+                    sessionStorage.setItem(
+                      'otakufy_oauth_error',
+                      d?.error ||
+                        'No Otakufy account is connected to this Google account. Please register with Email & Password first, then connect Google in your Profile.'
+                    );
+                  } catch {}
                   await supabase.auth.signOut();
                   setUser(null);
                   setProfile(null);

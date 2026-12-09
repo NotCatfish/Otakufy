@@ -33,6 +33,7 @@ export default function LoginForm() {
   const [turnstileReady, setTurnstileReady] = useState(false);
   const turnstileContainerRef = useRef(null);
   const turnstileWidgetIdRef = useRef(null);
+  const verifyingOAuthRef = useRef(false);
   const turnstileSiteKey = (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '').trim();
 
   useEffect(() => {
@@ -80,33 +81,60 @@ export default function LoginForm() {
           }
         });
       }
-      if (params.get('oauth_error') === 'unlinked') {
+      let storedOAuthErr = '';
+      try {
+        storedOAuthErr = sessionStorage.getItem('otakufy_oauth_error') || '';
+        if (storedOAuthErr) sessionStorage.removeItem('otakufy_oauth_error');
+      } catch {}
+
+      if (storedOAuthErr) {
         queueMicrotask(() => {
           if (!cancelled) {
-            setErrorMsg(
-              'No Otakufy account is linked to this Google account. Please register with Email & Password first, then connect Google in your Profile.'
-            );
+            setErrorMsg(storedOAuthErr);
           }
         });
-        if (window.history.replaceState) {
-          window.history.replaceState({}, document.title, window.location.pathname);
-        }
+      }
+
+      if (params.get('oauth_error') === 'unlinked') {
+        const unlinkedMsg =
+          storedOAuthErr ||
+          'No Otakufy account is connected to this Google account. Please register with Email & Password first, then connect Google in your Profile.';
+        queueMicrotask(() => {
+          if (!cancelled) {
+            setErrorMsg(unlinkedMsg);
+          }
+          if (window.history.replaceState) {
+            window.history.replaceState({}, document.title, window.location.pathname);
+          }
+        });
+      } else if (params.get('error_description') || params.get('error')) {
+        const oauthProviderErr = params.get('error_description') || params.get('error');
+        queueMicrotask(() => {
+          if (!cancelled) {
+            setErrorMsg(oauthProviderErr);
+          }
+          if (window.history.replaceState) {
+            window.history.replaceState({}, document.title, window.location.pathname);
+          }
+        });
       }
       if (params.get('auth_error') === 'confirm_failed') {
         queueMicrotask(() => {
           if (!cancelled) {
             setErrorMsg('This verification link is invalid or has expired. Please request a new one.');
           }
+          if (window.history.replaceState) {
+            window.history.replaceState({}, document.title, window.location.pathname);
+          }
         });
-        if (window.history.replaceState) {
-          window.history.replaceState({}, document.title, window.location.pathname);
-        }
       }
     }
 
     const verifyOAuthLogin = async (sessionObj) => {
       if (cancelled || !sessionObj?.access_token) return;
       if (typeof window === 'undefined' || !window.location.search.includes('oauth_login=1')) return;
+      if (verifyingOAuthRef.current) return;
+      verifyingOAuthRef.current = true;
 
       setLoading(true);
       try {
@@ -120,15 +148,21 @@ export default function LoginForm() {
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data?.allowed) {
+          const msg =
+            data?.error ||
+            'No Otakufy account is connected to this Google account. Please register with Email & Password first, then connect Google in your Profile.';
+          try {
+            sessionStorage.setItem('otakufy_oauth_error', msg);
+          } catch {}
           await supabase.auth.signOut();
           if (window.history.replaceState) {
             window.history.replaceState({}, document.title, window.location.pathname);
           }
           if (!cancelled) {
-            setErrorMsg(
-              data?.error ||
-                'No Otakufy account is linked to this Google account. Please register with Email & Password first.'
-            );
+            setErrorMsg(msg);
+            try {
+              sessionStorage.removeItem('otakufy_oauth_error');
+            } catch {}
           }
           return;
         }
@@ -137,11 +171,19 @@ export default function LoginForm() {
           window.location.href = '/';
         }
       } catch {
+        const fallbackMsg = 'Could not verify Google login right now. Please try again.';
+        try {
+          sessionStorage.setItem('otakufy_oauth_error', fallbackMsg);
+        } catch {}
         await supabase.auth.signOut();
         if (!cancelled) {
-          setErrorMsg('Could not verify Google login right now. Please try again.');
+          setErrorMsg(fallbackMsg);
+          try {
+            sessionStorage.removeItem('otakufy_oauth_error');
+          } catch {}
         }
       } finally {
+        verifyingOAuthRef.current = false;
         if (!cancelled) setLoading(false);
       }
     };
