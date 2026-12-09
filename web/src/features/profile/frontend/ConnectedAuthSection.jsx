@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { supabase } from '../../auth/frontend/supabaseClient';
 import { AlertError } from '../../auth/frontend/AuthUIHelpers';
 import PasswordChecklist, { isPasswordValid } from '../../auth/frontend/PasswordChecklist';
@@ -63,8 +63,31 @@ export default function ConnectedAuthSection({
   });
   const googleIdentity = identities.find((i) => i.provider === 'google') || null;
   const googleEmail = googleIdentity?.identity_data?.email || '';
+  const isSameEmailGoogle = Boolean(
+    googleIdentity &&
+      googleEmail &&
+      primaryEmail &&
+      googleEmail.toLowerCase() === primaryEmail.toLowerCase()
+  );
 
-  const hasSecondaryGoogle = Boolean(hasGoogle && googleIdentity);
+  const hasSecondaryGoogle = Boolean(hasGoogle && googleIdentity && !isSameEmailGoogle);
+
+  useEffect(() => {
+    if (!isSameEmailGoogle || !googleIdentity) return;
+    let active = true;
+    supabase.auth
+      .unlinkIdentity(googleIdentity)
+      .then(async ({ error }) => {
+        if (!error && active) {
+          const { data: { session: freshSession } } = await supabase.auth.refreshSession();
+          if (freshSession && active) setSession(freshSession);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isSameEmailGoogle, googleIdentity, setSession]);
 
   if (restoredPendingEmail && restoredPendingEmail !== prevRestoredEmail) {
     setPrevRestoredEmail(restoredPendingEmail);
