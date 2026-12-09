@@ -251,15 +251,22 @@ export default function HelpPage() {
                                 const faqKey = `${sIdx}-${iIdx}`;
                                 const isOpen = openFaq === faqKey;
                                 return (
-                                    <div key={faqKey} className="flex flex-col border border-[var(--strong-border)] rounded-xl overflow-hidden transition-all duration-300 bg-[var(--surface)]">
+                                    <div
+                                        key={faqKey}
+                                        className={`group flex flex-col border rounded-xl overflow-hidden transition-all duration-300 ${
+                                            isOpen
+                                                ? 'bg-[var(--foreground)] text-[var(--background)] border-[var(--foreground)] dark:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:text-white dark:border-[var(--heading-color)]'
+                                                : 'bg-[var(--card-bg)] dark:bg-[#262626] border-[var(--strong-border)] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)]'
+                                        }`}
+                                    >
                                         <button
                                             onClick={() => toggleFaq(faqKey)}
                                             aria-expanded={isOpen}
-                                            className="flex justify-between items-center gap-4 p-4 text-left hover:bg-[var(--surface)] transition-colors focus:outline-none"
+                                            className="flex justify-between items-center gap-4 p-4 text-left transition-colors focus:outline-none cursor-pointer"
                                         >
-                                            <span className="font-semibold text-[16px] text-white">{faq.question}</span>
+                                            <span className="font-semibold text-[16px] text-inherit">{faq.question}</span>
                                             <svg
-                                                className={`w-4 h-4 shrink-0 text-white/30 transform transition-transform duration-300 ${isOpen ? 'rotate-180 text-white' : ''}`}
+                                                className={`w-4 h-4 shrink-0 text-inherit opacity-75 transform transition-transform duration-300 ${isOpen ? 'rotate-180 opacity-100' : 'group-hover:opacity-100'}`}
                                                 fill="none" viewBox="0 0 24 24" stroke="currentColor"
                                             >
                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
@@ -269,9 +276,9 @@ export default function HelpPage() {
                                         <div
                                             className={`overflow-hidden transition-all duration-300 ease-in-out ${isOpen ? 'max-h-[32rem] opacity-100' : 'max-h-0 opacity-0'}`}
                                         >
-                                            <div className="p-4 pt-3 text-[15.5px] text-white/70 leading-relaxed border-t border-[var(--strong-border)] flex flex-col gap-2">
-                                                <p className="text-white/90 font-medium">{faq.summary}</p>
-                                                <ul className="list-disc pl-5 flex flex-col gap-1 text-white/60">
+                                            <div className="p-4 pt-3 text-[15.5px] leading-relaxed border-t border-white/20 flex flex-col gap-2">
+                                                <p className="font-medium text-inherit">{faq.summary}</p>
+                                                <ul className="list-disc pl-5 flex flex-col gap-1 text-inherit opacity-90">
                                                     {faq.points.map((pt, pIdx) => (
                                                         <li key={pIdx}>{pt}</li>
                                                     ))}

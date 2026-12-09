@@ -209,7 +209,7 @@ export default async function JlptLevelPage({ params }) {
           </p>
           <Link
             href={`/mock-exam?level=${info.code}`}
-            className="inline-flex items-center justify-center px-5 py-2.5 rounded-lg bg-[var(--foreground)] text-[var(--background)] text-xs sm:text-sm font-semibold hover:opacity-85 transition-opacity"
+            className="inline-flex items-center justify-center px-5 py-2.5 rounded-lg border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] text-xs sm:text-sm font-semibold transition-all"
           >
             Try taking a test to see if you are {info.code} level →
           </Link>

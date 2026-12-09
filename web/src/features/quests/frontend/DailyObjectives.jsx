@@ -87,7 +87,7 @@ export default function DailyObjectives({ userId, isInitialLoad = false }) {
                     <p className="text-[12px] text-[var(--muted-text)] max-w-[220px] leading-relaxed mb-4">
                         {t("Log in or create an account to unlock daily quests and earn XP.")}
                     </p>
-                    <Link href="/login" className="text-[11px] uppercase font-bold text-[var(--background)] bg-[var(--foreground)] hover:opacity-85 rounded-sm py-1.5 px-4 transition-opacity">
+                    <Link href="/login" className="text-[11px] uppercase font-bold border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] rounded-sm py-1.5 px-4 transition-all">
                         {t("Log In")}
                     </Link>
                 </div>
@@ -132,18 +132,18 @@ export default function DailyObjectives({ userId, isInitialLoad = false }) {
                 const isClaimed = quest.is_claimed;
                 
                 return (
-                  <div key={quest.id} className={`mb-row mb-row-grid py-3 px-3 -mx-3 ${index !== quests.length - 1 ? 'border-b border-[var(--divider)]' : 'border-b-0'} ${isClaimed ? 'opacity-30' : ''}`}>
+                  <div key={quest.id} className={`group mb-row mb-row-grid py-3 px-3 -mx-3 rounded-lg transition-colors hover:bg-[var(--foreground)] hover:text-[var(--background)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white ${index !== quests.length - 1 ? 'border-b border-[var(--divider)] hover:border-transparent' : 'border-b-0'} ${isClaimed ? 'opacity-30' : ''}`}>
                     <div className="flex items-center gap-3 min-w-0">
                         {isClaimed ? (
-                            <div className={`w-3.5 h-3.5 rounded-sm shrink-0 bg-[var(--foreground)]/30 flex items-center justify-center ${isInitialLoad ? 'opacity-0 animate-fade-in' : 'opacity-100'}`} style={{ animationDelay: isInitialLoad ? `${3.2 + (0.2 * index)}s` : '0s', animationFillMode: 'forwards' }}>
+                            <div className={`w-3.5 h-3.5 rounded-sm shrink-0 bg-[var(--foreground)]/30 group-hover:bg-[var(--background)]/30 dark:group-hover:bg-white/30 flex items-center justify-center ${isInitialLoad ? 'opacity-0 animate-fade-in' : 'opacity-100'}`} style={{ animationDelay: isInitialLoad ? `${3.2 + (0.2 * index)}s` : '0s', animationFillMode: 'forwards' }}>
                                 <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="var(--background)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
                             </div>
                         ) : (
-                            <div className={`w-3.5 h-3.5 rounded-sm shrink-0 flex items-center justify-center border transition-colors ${isInitialLoad ? 'opacity-0 animate-fade-in' : 'opacity-100'} ${isComplete ? 'bg-[var(--foreground)] border-[var(--foreground)]' : 'border-[var(--card-border)] bg-[var(--card-bg)]'}`} style={{ animationDelay: isInitialLoad ? `${3.2 + (0.2 * index)}s` : '0s', animationFillMode: 'forwards' }}>
-                                {isComplete && <Check className="w-2.5 h-2.5 text-[var(--background)]" />}
+                            <div className={`w-3.5 h-3.5 rounded-sm shrink-0 flex items-center justify-center border transition-colors ${isInitialLoad ? 'opacity-0 animate-fade-in' : 'opacity-100'} ${isComplete ? 'bg-[var(--foreground)] border-[var(--foreground)] group-hover:bg-[var(--background)] group-hover:border-[var(--background)] dark:group-hover:bg-white dark:group-hover:border-white' : 'border-[var(--card-border)] bg-[var(--card-bg)] group-hover:border-[var(--background)]/60 dark:group-hover:border-white/60'}`} style={{ animationDelay: isInitialLoad ? `${3.2 + (0.2 * index)}s` : '0s', animationFillMode: 'forwards' }}>
+                                {isComplete && <Check className="w-2.5 h-2.5 text-[var(--background)] group-hover:text-[var(--foreground)] dark:group-hover:text-black" />}
                             </div>
                         )}
-                        <span className={`text-[13.5px] line-clamp-2 text-[var(--foreground)] ${isInitialLoad ? 'opacity-0 animate-fade-in' : 'opacity-100'} ${isClaimed || isComplete ? 'line-through opacity-50' : 'opacity-100'}`} style={{ animationDelay: isInitialLoad ? `${3.2 + (0.2 * index)}s` : '0s', animationFillMode: 'forwards' }}>
+                        <span className={`text-[13.5px] line-clamp-2 text-[var(--foreground)] group-hover:text-[var(--background)] dark:group-hover:text-white transition-colors ${isInitialLoad ? 'opacity-0 animate-fade-in' : 'opacity-100'} ${isClaimed || isComplete ? 'line-through opacity-50' : 'opacity-100'}`} style={{ animationDelay: isInitialLoad ? `${3.2 + (0.2 * index)}s` : '0s', animationFillMode: 'forwards' }}>
                           {toKanji(t(pool.description), lang)}
                         </span>
                     </div>
@@ -151,20 +151,20 @@ export default function DailyObjectives({ userId, isInitialLoad = false }) {
                     {!isClaimed && isComplete ? (
                         <button 
                             onClick={() => claimReward(quest.id, pool.xp_reward)}
-                            className={`text-[11px] uppercase font-bold text-[var(--background)] bg-[var(--foreground)] hover:opacity-85 rounded-sm py-0.5 px-2 text-center transition-opacity col-span-2 ${isInitialLoad ? 'opacity-0 animate-fade-in' : 'opacity-100'}`}
+                            className={`text-[11px] uppercase font-bold text-[var(--background)] bg-[var(--foreground)] group-hover:bg-[var(--background)] group-hover:text-[var(--foreground)] dark:group-hover:bg-white dark:group-hover:text-black hover:opacity-85 rounded-sm py-0.5 px-2 text-center transition-all col-span-2 ${isInitialLoad ? 'opacity-0 animate-fade-in' : 'opacity-100'}`}
                             style={{ animationDelay: isInitialLoad ? `${3.4 + (0.2 * index)}s` : '0s', animationFillMode: 'forwards' }}
                         >
                             <RevealText text={t("Claim")} baseDelay={3.4 + (0.2 * index)} disabled={!isInitialLoad} />
                         </button>
                     ) : (
                         <>
-                            <span className="mb-mono text-[13px] text-[var(--foreground)]/85 text-right tnum">
+                            <span className="mb-mono text-[13px] text-[var(--foreground)]/85 group-hover:text-[var(--background)] dark:group-hover:text-white text-right tnum transition-colors">
                               <RevealText text={`${toKanji(Math.min(quest.current_progress, pool.target_amount), lang)}`} baseDelay={3.4 + (0.2 * index)} disabled={!isInitialLoad} />
                               <span className="opacity-75">
                                 <RevealText text={`/${toKanji(pool.target_amount, lang)}`} baseDelay={3.4 + (0.2 * index)} disabled={!isInitialLoad} />
                               </span>
                             </span>
-                            <span className={`mb-mono text-[13px] text-right tnum text-[var(--foreground)] ${isClaimed ? 'opacity-30' : 'opacity-85'}`}>
+                            <span className={`mb-mono text-[13px] text-right tnum text-[var(--foreground)] group-hover:text-[var(--background)] dark:group-hover:text-white transition-colors ${isClaimed ? 'opacity-30' : 'opacity-85'}`}>
                               <RevealText text={`+${toKanji(pool.xp_reward, lang)}${lang === 'ja' ? '経験値' : 'xp'}`} baseDelay={3.4 + (0.2 * index)} disabled={!isInitialLoad} />
                             </span>
                         </>

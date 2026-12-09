@@ -82,7 +82,7 @@ export default function FlashcardRevealSection({
           <button
             type="button"
             onClick={() => setShowSensesModal(true)}
-            className="text-sm sm:text-base font-medium text-[var(--muted-text)] hover:text-[var(--foreground)] transition-colors duration-200 flex items-center gap-1.5 cursor-pointer tracking-wide"
+            className="px-4 py-2 rounded-full border border-[var(--strong-border)] dark:border-white/20 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] text-xs sm:text-sm font-semibold uppercase tracking-[0.15em] transition-all flex items-center gap-1.5 cursor-pointer"
             title={tLocal('Press E to view nuances')}
           >
             <span>{tLocal('View Nuances & Senses')}</span>

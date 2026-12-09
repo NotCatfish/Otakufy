@@ -104,12 +104,13 @@ export async function fetchSrsDueCards(category = null) {
   return Array.isArray(data?.cards) ? data.cards : [];
 }
 
-async function postAuthedPracticeJson(endpoint, body) {
+async function postAuthedPracticeJson(endpoint, body, { keepalive = false } = {}) {
   const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
   const res = await fetch(endpoint, {
     method: 'POST',
     headers,
     body: JSON.stringify(body),
+    keepalive,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -144,6 +145,10 @@ export async function fetchKanjiWindow({ modeKey, itemIds }) {
     item_ids: itemIds.slice(0, 5).map(String),
   });
   return data?.answers && typeof data.answers === 'object' ? data.answers : {};
+}
+
+export async function submitKanjiBatch(payload, { keepalive = false } = {}) {
+  return postAuthedPracticeJson('/api/practice/kanji-batch', payload, { keepalive });
 }
 
 export async function readDeckCache(cacheKey) {

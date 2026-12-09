@@ -305,7 +305,7 @@ export default function QuizSetup({ category, currentTheme, engineState }) {
                     <div className="flex items-center gap-3">
                       <button
                         onClick={() => handleLoadSave(index)}
-                        className="px-6 py-2 bg-[var(--foreground)] text-[var(--background)] rounded-full text-sm font-semibold uppercase tracking-wider hover:opacity-80 transition-colors"
+                        className="px-6 py-2 rounded-full border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] text-sm font-semibold uppercase tracking-wider transition-all"
                       >
                         {tLocal("Resume")}
                       </button>

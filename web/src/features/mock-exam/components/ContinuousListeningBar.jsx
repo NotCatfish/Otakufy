@@ -466,7 +466,7 @@ export default function ContinuousListeningBar({
               className={`inline-flex items-center gap-2.5 px-6 py-2.5 rounded-full text-xs font-bold uppercase tracking-[0.16em] transition-all ${
                 isStrictLocked
                   ? 'bg-[var(--foreground)]/15 text-[var(--foreground)] border border-[var(--strong-border)] cursor-default'
-                  : 'bg-[var(--foreground)] text-[var(--background)] hover:opacity-90 cursor-pointer shadow-sm'
+                  : 'border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] cursor-pointer shadow-sm'
               }`}
             >
               {isBuffering ? (

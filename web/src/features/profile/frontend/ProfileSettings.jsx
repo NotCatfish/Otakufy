@@ -213,25 +213,29 @@ export default function ProfileSettings() {
   }, []);
 
   const handleSave = async () => {
+    if (!session?.user?.id) {
+      setMessage('Please sign in to save settings.');
+      return;
+    }
     const sanitizedUsername = username.trim().replace(/[<>]/g, '');
-    if (sanitizedUsername.length > 20) {
-      setMessage('Display name must be 20 characters or less.');
+    if (!/^[A-Za-z0-9_.]{3,20}$/.test(sanitizedUsername)) {
+      setMessage('Username must be 3–20 characters (letters, numbers, _ or .).');
       return;
     }
 
     setSaving(true);
     setMessage('');
-    const { error } = await ProfileRepository.update(session?.user?.id, {
+    const { error } = await ProfileRepository.update(session.user.id, {
       username: sanitizedUsername,
       privacy_setting: privacySetting,
     });
 
     if (error) {
-      console.error('ProfileSettings Terminal Log [Profile Save]:', error);
+      console.warn('ProfileSettings [Profile Save]:', error?.message || error?.code || error);
       if (error.code === '23505' || String(error.message || '').toLowerCase().includes('unique')) {
         setMessage('That username is already taken. Please choose another.');
       } else {
-        setMessage('Could not sync right now, please check your connection.');
+        setMessage(error?.message || 'Could not sync right now, please check your connection.');
       }
     } else {
       await supabase.auth.updateUser({ data: { username: sanitizedUsername } });

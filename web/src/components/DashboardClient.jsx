@@ -32,6 +32,7 @@ export default function DashboardClient({ initialProfile }) {
   const router = useRouter();
   const { lang, t } = useLanguage();
   const [profile, setProfile] = useState(initialProfile || null);
+  const [streakYesterdayUtc] = useState(() => new Date(Date.now() - 86400000).toISOString().slice(0, 10));
   const [authResolved, setAuthResolved] = useState(Boolean(initialProfile?.id));
   const mounted = useIsMounted();
   const [dailyXp, setDailyXp] = useState(0);
@@ -135,6 +136,11 @@ export default function DashboardClient({ initialProfile }) {
       queueMicrotask(() => {
         try {
           if (profile?.id) {
+            const todayUtc = new Date().toISOString().slice(0, 10);
+            if (profile.daily_xp_date !== undefined && profile.daily_xp_date !== null) {
+              setDailyXp(profile.daily_xp_date === todayUtc ? (Number(profile.daily_xp) || 0) : 0);
+              return;
+            }
             const localDailyStr = localStorage.getItem('otakufy_daily_xp');
             if (localDailyStr) {
               try {
@@ -184,7 +190,12 @@ export default function DashboardClient({ initialProfile }) {
                 delay={0.8}
                 className={`inline-flex items-center px-3.5 py-1.5 rounded-full bg-[var(--badge-streak-bg)] border border-[var(--badge-streak-border)] text-[var(--badge-streak-text)] font-medium text-[14px]`}
               >
-                <span>{`${toKanji(profile?.streak || 0)} ${t("Day Login Streak")}`}</span>
+                <span>{`${toKanji(
+                  profile?.last_active &&
+                    new Date(profile.last_active).toISOString().slice(0, 10) < streakYesterdayUtc
+                    ? 0
+                    : profile?.streak || 0
+                )} ${t("Day Login Streak")}`}</span>
               </SmoothFade>
               <SmoothFade 
                 delay={4.2}
@@ -200,7 +211,7 @@ export default function DashboardClient({ initialProfile }) {
                     delay={4.4}
                     className={`inline-flex items-center px-3.5 py-1.5 rounded-full bg-[var(--badge-xp-bg)] border border-[var(--badge-xp-border)] text-[var(--badge-xp-text)] font-medium text-[14px] mb-mono transition-all duration-500 ${isGoalReached ? 'shadow-[0_0_15px_rgba(var(--theme-rgb),0.4)]' : ''}`}
                   >
-                    <span>{`${dailyXp} / ${xpGoal} ${t("Daily XP")}`}</span>
+                    <span>{`${toKanji(dailyXp.toLocaleString())} ${t("Daily XP Gained")}`}</span>
                   </SmoothFade>
                 );
               })()}
@@ -280,7 +291,7 @@ export default function DashboardClient({ initialProfile }) {
             </div>
             <Link
               href="/mock-exam"
-              className="inline-flex items-center justify-center w-full sm:w-auto px-6 sm:px-7 py-3 sm:py-3.5 rounded-full bg-[var(--foreground)] text-[var(--background)] text-xs uppercase tracking-[0.2em] font-bold hover:opacity-85 transition-opacity shrink-0"
+              className="inline-flex items-center justify-center w-full sm:w-auto px-6 sm:px-7 py-3 sm:py-3.5 rounded-full border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] text-xs uppercase tracking-[0.2em] font-bold transition-all shrink-0"
             >
               {lang === 'ja' ? '模擬試験へ' : 'Enter Mock Exam'}
             </Link>
@@ -351,8 +362,8 @@ export default function DashboardClient({ initialProfile }) {
               </div>
             </div>
             <div className="mt-5 sm:mt-8">
-              <SmoothFade delay={3.4} as={Link} href={`/practice/random?state=setup&level=SRS&fallback=${autoJlptLevel}`} className={`inline-flex items-center justify-center w-full py-3.5 rounded-md bg-[var(--foreground)] text-[var(--background)] text-[14.5px] font-semibold hover:opacity-85 transition-opacity`}>
-                <Play className="w-4 h-4 mr-2 fill-[var(--background)]" />
+              <SmoothFade delay={3.4} as={Link} href={`/practice/random?state=setup&level=SRS&fallback=${autoJlptLevel}`} className={`group inline-flex items-center justify-center w-full py-3.5 rounded-md border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] text-[14.5px] font-semibold transition-all`}>
+                <Play className="w-4 h-4 mr-2 fill-current" />
                 <RevealText text={t("Start SRS Review")} baseDelay={3.4}  />
               </SmoothFade>
             </div>

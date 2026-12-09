@@ -98,7 +98,7 @@ export default function AccessGateModal({
             <button
               type="button"
               onClick={handleSignIn}
-              className="w-full py-3 bg-[var(--foreground)] text-[var(--background)] hover:opacity-90 rounded-lg transition-all duration-300 font-medium tracking-wide"
+              className="w-full py-3 border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] rounded-lg transition-all duration-300 font-medium tracking-wide"
             >
               {t('Sign In to Unlock Full Bank')}
             </button>
@@ -118,7 +118,7 @@ export default function AccessGateModal({
             <button
               type="button"
               onClick={onConfirm}
-              className="w-full py-3 bg-[var(--foreground)] text-[var(--background)] hover:opacity-90 rounded-lg transition-all duration-300 font-medium tracking-wide"
+              className="w-full py-3 border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] rounded-lg transition-all duration-300 font-medium tracking-wide"
             >
               {t('Continue with Rolling Batch')}
             </button>

@@ -53,22 +53,22 @@ export default function SensesModal({ card, isOpen, onClose, tLocal = (s) => s }
       aria-modal="true"
     >
       <div
-        className="w-full max-w-xl bg-[var(--background)] dark:bg-[#121212] border border-[var(--strong-border)] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh] backdrop-blur-xl animate-scale-up"
+        className="w-full max-w-xl bg-[var(--foreground)] text-[var(--background)] dark:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:text-white border border-[var(--foreground)] dark:border-[var(--heading-color)] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh] animate-scale-up"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--strong-border)] bg-[var(--surface)]/50">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--background)]/20 dark:border-white/20 bg-transparent">
           <div className="flex items-center gap-2">
-            <span className="text-2xl font-light text-[var(--foreground)] font-serif tracking-wide">
+            <span className="text-2xl font-light text-[var(--background)] dark:text-white font-serif tracking-wide">
               {card.kanji}
             </span>
             {primaryReading && (
-              <span className="text-sm text-[var(--muted-text)] font-light">
+              <span className="text-sm text-[var(--background)]/75 dark:text-white/75 font-light">
                 ({primaryReading})
               </span>
             )}
             {card.jlpt_level && (
-              <span className="text-[10px] uppercase font-bold tracking-widest px-2.5 py-0.5 rounded-full border border-[var(--strong-border)] bg-[var(--surface)] text-[var(--foreground)]">
+              <span className="text-[10px] uppercase font-bold tracking-widest px-2.5 py-0.5 rounded-full border border-[var(--strong-border)] bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white">
                 {card.jlpt_level}
               </span>
             )}
@@ -76,7 +76,7 @@ export default function SensesModal({ card, isOpen, onClose, tLocal = (s) => s }
 
           <button
             onClick={onClose}
-            className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--muted-text)] hover:text-[var(--foreground)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+            className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--background)]/75 dark:text-white/75 hover:text-[var(--background)] dark:hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
             title={tLocal("Close (Esc or E)")}
           >
             <X size={18} />
@@ -95,10 +95,10 @@ export default function SensesModal({ card, isOpen, onClose, tLocal = (s) => s }
               return (
                 <div
                   key={idx}
-                  className="p-4 rounded-xl border border-[var(--strong-border)] bg-[var(--background)] hover:border-[var(--foreground)]/40 transition-all duration-300 space-y-3"
+                  className="p-4 rounded-xl border border-[var(--strong-border)] bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white transition-all duration-300 space-y-3 shadow-xs"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-sm font-semibold uppercase tracking-[0.2em] text-[var(--foreground)]">
+                    <span className="text-sm font-semibold uppercase tracking-[0.2em] text-[var(--foreground)] dark:text-white">
                       {tLocal("Sense")} {s.sense_index || idx + 1}
                     </span>
                   </div>
@@ -108,7 +108,7 @@ export default function SensesModal({ card, isOpen, onClose, tLocal = (s) => s }
                     {(s.meanings || []).map((m, mIdx) => (
                       <span
                         key={mIdx}
-                        className="px-3.5 py-1.5 rounded-full text-sm font-medium tracking-wide bg-[var(--surface)] text-[var(--foreground)] border border-[var(--strong-border)] shadow-xs"
+                        className="px-3.5 py-1.5 rounded-full text-sm font-medium tracking-wide bg-[var(--surface)] dark:bg-[#1c1c1e] text-[var(--foreground)] dark:text-white border border-[var(--strong-border)] shadow-xs"
                       >
                         {m}
                       </span>
@@ -126,7 +126,7 @@ export default function SensesModal({ card, isOpen, onClose, tLocal = (s) => s }
                           {cleanJa}
                         </p>
                         {cleanEn && (
-                          <p className="text-sm text-[var(--foreground)]/85 font-light italic leading-relaxed">
+                          <p className="text-sm text-[var(--foreground)]/85 dark:text-white/85 font-light italic leading-relaxed">
                             {cleanEn}
                           </p>
                         )}
@@ -137,7 +137,7 @@ export default function SensesModal({ card, isOpen, onClose, tLocal = (s) => s }
               );
             })
           ) : (
-            <div className="text-center py-8 text-[var(--muted-text)] text-sm">
+            <div className="text-center py-8 text-[var(--background)]/75 dark:text-white/75 text-sm">
               <BookOpen size={24} className="mx-auto mb-2 opacity-50" />
               {tLocal("This card contains a single primary nuance.")}
             </div>
@@ -145,20 +145,20 @@ export default function SensesModal({ card, isOpen, onClose, tLocal = (s) => s }
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3.5 border-t border-[var(--strong-border)] bg-[var(--surface)]/50 flex items-center justify-between text-[11px] text-[var(--muted-text)]">
+        <div className="px-6 py-3.5 border-t border-[var(--background)]/20 dark:border-white/20 bg-transparent flex items-center justify-between text-[11px] text-[var(--background)]/80 dark:text-white/80">
           <span>
-            <kbd className="px-1.5 py-0.5 border border-[var(--strong-border)] rounded mx-1 font-mono text-[10px] bg-[var(--background)] text-[var(--foreground)]">
+            <kbd className="px-1.5 py-0.5 border border-[var(--strong-border)] rounded mx-1 font-mono text-[10px] bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white">
               E
             </kbd>
             /
-            <kbd className="px-1.5 py-0.5 border border-[var(--strong-border)] rounded mx-1 font-mono text-[10px] bg-[var(--background)] text-[var(--foreground)]">
+            <kbd className="px-1.5 py-0.5 border border-[var(--strong-border)] rounded mx-1 font-mono text-[10px] bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white">
               Esc
             </kbd>
             {tLocal("to Close")}
           </span>
           <button
             onClick={onClose}
-            className="px-6 py-2 rounded-full text-xs uppercase tracking-[0.1em] font-medium bg-[var(--foreground)] text-[var(--background)] hover:opacity-90 transition-all shadow-sm cursor-pointer"
+            className="px-6 py-2 rounded-full text-xs uppercase tracking-[0.1em] font-medium border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] transition-all shadow-sm cursor-pointer"
           >
             {tLocal("Done")}
           </button>

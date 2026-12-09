@@ -122,7 +122,7 @@ export default function SessionSummary({ engineState }) {
         <button 
           onClick={() => window.location.href = '/'}
           disabled={isSavingXP}
-          className={`px-8 py-3 rounded text-[13px] font-bold transition-all duration-300 disabled:opacity-50 w-full sm:w-auto bg-sakura dark:bg-white text-white dark:text-black hover:opacity-80`}
+          className={`px-8 py-3 rounded text-[13px] font-bold transition-all duration-300 disabled:opacity-50 w-full sm:w-auto border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)]`}
         >
           {t("Return to Dashboard")}
         </button>
@@ -203,7 +203,7 @@ export default function SessionSummary({ engineState }) {
              <div className="mt-6 pt-6 border-t border-sakura/20 dark:border-white/10 flex justify-end">
                 <button 
                   onClick={handleAddSelectedToSRS}
-                  className="px-6 py-3 rounded text-[13px] font-bold transition-all duration-300 bg-sakura dark:bg-white text-white dark:text-black hover:opacity-80 flex items-center gap-2"
+                  className="px-6 py-3 rounded text-[13px] font-bold transition-all duration-300 border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] flex items-center gap-2"
                 >
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4"></path></svg>
                   {t("Add")} {selectedForSRS.size} {t("to SRS")}

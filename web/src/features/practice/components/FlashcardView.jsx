@@ -279,8 +279,8 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
             }}
             className={`min-h-[36px] sm:min-h-[42px] px-3 sm:px-4 py-1.5 text-[11px] sm:text-xs font-bold rounded-full border transition-all flex items-center justify-center cursor-pointer whitespace-nowrap ${
               skipEnglish
-                ? 'bg-sakura dark:bg-white text-white dark:text-black border-sakura dark:border-white'
-                : 'bg-transparent text-sakura-dark dark:text-white/60 border-sakura/40 dark:border-white/20 hover:border-sakura dark:hover:border-white/50'
+                ? 'bg-[var(--foreground)] text-[var(--background)] border-[var(--foreground)] dark:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:text-white dark:border-[var(--heading-color)]'
+                : 'bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white border-[var(--strong-border)] dark:border-white/20 hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)]'
             }`}
             title={tLocal('Toggle whether English meaning input is skipped')}
           >
@@ -298,8 +298,8 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
             }}
             className={`min-h-[36px] sm:min-h-[42px] px-3 sm:px-4 py-1.5 text-[11px] sm:text-xs font-bold rounded-full border transition-all flex items-center justify-center cursor-pointer whitespace-nowrap ${
               autoFlipMobile
-                ? 'bg-sakura dark:bg-white text-white dark:text-black border-sakura dark:border-white'
-                : 'bg-transparent text-sakura-dark dark:text-white/60 border-sakura/40 dark:border-white/20 hover:border-sakura dark:hover:border-white/50'
+                ? 'bg-[var(--foreground)] text-[var(--background)] border-[var(--foreground)] dark:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:text-white dark:border-[var(--heading-color)]'
+                : 'bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white border-[var(--strong-border)] dark:border-white/20 hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)]'
             }`}
             title={tLocal('Toggle auto-flipping the answer card on submit')}
           >
@@ -312,10 +312,10 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
             <button
               type="button"
               onClick={() => setShowFurigana(!showFurigana)}
-              className={`min-h-[36px] sm:min-h-[42px] px-3 sm:px-4 py-1.5 text-[11px] sm:text-xs font-bold rounded-full border transition-all flex items-center justify-center whitespace-nowrap ${
+              className={`min-h-[36px] sm:min-h-[42px] px-3 sm:px-4 py-1.5 text-[11px] sm:text-xs font-bold rounded-full border transition-all flex items-center justify-center cursor-pointer whitespace-nowrap ${
                 showFurigana
-                  ? 'bg-sakura dark:bg-white text-white dark:text-black border-sakura dark:border-white'
-                  : 'bg-transparent text-sakura-dark dark:text-white/60 border-sakura/40 dark:border-white/20 hover:border-sakura dark:hover:border-white/50'
+                  ? 'bg-[var(--foreground)] text-[var(--background)] border-[var(--foreground)] dark:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:text-white dark:border-[var(--heading-color)]'
+                  : 'bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white border-[var(--strong-border)] dark:border-white/20 hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)]'
               }`}
             >
               {tLocal('Furigana: ')}{showFurigana ? tLocal('ON') : tLocal('OFF')}
@@ -326,8 +326,8 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
             onClick={playAudio}
             className={`min-h-[36px] sm:min-h-[42px] min-w-[36px] sm:min-w-[42px] px-3 sm:px-4 py-1.5 text-[11px] sm:text-xs font-bold rounded-full border transition-all flex items-center justify-center whitespace-nowrap ${
               status === 'idle' && displayCategory === 'kanji'
-                ? 'border-sakura/20 dark:border-white/10 text-sakura/40 dark:text-white/20 cursor-not-allowed'
-                : 'bg-[var(--card-bg)] dark:bg-transparent border-sakura/40 dark:border-white/20 text-[var(--foreground)] dark:text-white/60 hover:bg-[var(--foreground)] hover:text-[var(--background)] dark:hover:bg-white dark:hover:text-black'
+                ? 'bg-[var(--card-bg)] dark:bg-[#262626] border-[var(--strong-border)]/50 dark:border-white/10 text-[var(--muted-text)] dark:text-white/25 cursor-not-allowed opacity-60'
+                : 'bg-[var(--card-bg)] dark:bg-[#262626] border-[var(--strong-border)] dark:border-white/20 text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] cursor-pointer'
             }`}
             title={tLocal('Play Audio (Spacebar)')}
           >
@@ -457,7 +457,7 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
                         e.stopPropagation();
                         setShowSensesModal(true);
                       }}
-                      className="text-xs sm:text-sm font-semibold uppercase tracking-[0.15em] px-3 sm:px-4 py-1.5 rounded-full border border-[var(--strong-border)] text-[var(--foreground)] hover:bg-white/10 transition-colors flex items-center gap-1.5"
+                      className="text-xs sm:text-sm font-semibold uppercase tracking-[0.15em] px-3 sm:px-4 py-1.5 rounded-full border border-[var(--strong-border)] dark:border-white/20 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] transition-all flex items-center gap-1.5 cursor-pointer"
                     >
                       <span>{tLocal('View Nuances & Senses')}</span>
                       <span className="hidden sm:inline font-mono text-xs opacity-80">[E]</span>
@@ -624,7 +624,7 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
                     onPointerDown={() => {
                       submitButtonClickedRef.current = true;
                     }}
-                    className={`flex-1 py-2.5 sm:py-3 border border-sakura dark:border-white/25 rounded-full text-[13px] sm:text-[15px] uppercase tracking-[0.2em] bg-sakura dark:bg-transparent text-white hover:bg-sakura-dark dark:hover:bg-white dark:hover:text-black transition-all font-bold shadow-md dark:shadow-none ${isGrading ? 'opacity-60 cursor-wait' : ''}`}
+                    className={`flex-1 py-2.5 sm:py-3 border border-[var(--strong-border)] dark:border-white/25 rounded-full text-[13px] sm:text-[15px] uppercase tracking-[0.2em] bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] transition-all font-bold shadow-sm dark:shadow-none ${isGrading ? 'opacity-60 cursor-wait' : ''}`}
                   >
                     {isGrading ? tLocal('Checking...') : tLocal('Submit')}
                   </button>
@@ -637,7 +637,7 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
                         document.activeElement.blur();
                       }
                     }}
-                    className={`flex-1 py-2.5 sm:py-3 border border-[var(--strong-border)] dark:border-white/25 rounded-full text-[13px] sm:text-[15px] uppercase tracking-[0.2em] hover:bg-sakura dark:hover:bg-white hover:text-white dark:hover:text-black transition-all text-[var(--foreground)] font-bold ${isGrading ? 'opacity-60 cursor-wait' : ''}`}
+                    className={`flex-1 py-2.5 sm:py-3 border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] rounded-full text-[13px] sm:text-[15px] uppercase tracking-[0.2em] hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] transition-all text-[var(--foreground)] dark:text-white font-bold ${isGrading ? 'opacity-60 cursor-wait' : ''}`}
                   >
                     {tLocal('Skip')}
                   </button>
@@ -649,21 +649,21 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
                       setValidationError('');
                       engineState.navigateBack();
                     }}
-                    className="flex-1 py-2.5 sm:py-3 border border-[var(--strong-border)] dark:border-white/25 rounded-full text-[13px] sm:text-[15px] uppercase tracking-[0.2em] hover:bg-red-500 hover:text-white hover:border-red-500 transition-all text-[var(--foreground)] font-bold"
+                    className="flex-1 py-2.5 sm:py-3 border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] rounded-full text-[13px] sm:text-[15px] uppercase tracking-[0.2em] hover:bg-red-500 hover:text-white hover:border-red-500 transition-all text-[var(--foreground)] dark:text-white font-bold"
                   >
                     {tLocal('Quit')}
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowSaveModal(true)}
-                    className="flex-1 py-2.5 sm:py-3 border border-[var(--strong-border)] dark:border-white/25 rounded-full text-[13px] sm:text-[15px] uppercase tracking-[0.2em] hover:bg-sakura dark:hover:bg-white hover:text-white dark:hover:text-black transition-all text-[var(--foreground)] font-bold"
+                    className="flex-1 py-2.5 sm:py-3 border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] rounded-full text-[13px] sm:text-[15px] uppercase tracking-[0.2em] hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] transition-all text-[var(--foreground)] dark:text-white font-bold"
                   >
                     {tLocal('Save')}
                   </button>
                 </div>
               </div>
             ) : (
-              <div className="flex flex-col gap-2 w-full">
+              <div className="flex flex-col gap-3.5 w-full">
                 <p className="hidden sm:block text-center text-[13px] uppercase tracking-widest text-[var(--foreground)] font-bold mb-0">
                   <kbd className="px-2 py-0.5 border border-[var(--strong-border)] dark:border-white/25 rounded mx-1 bg-sakura/10 dark:bg-transparent font-mono font-bold text-[var(--foreground)]">Enter</kbd>{' '}
                   {tLocal('Next')}
@@ -673,7 +673,7 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
                   onPointerDown={(e) => e.preventDefault()}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={handleNextAndKeepKeyboard}
-                  className="w-full py-3 sm:py-4 bg-sakura dark:bg-white text-white dark:text-black rounded-full text-[14px] sm:text-[15px] uppercase tracking-[0.2em] hover:bg-sakura-dark dark:hover:bg-white/90 transition-all font-bold shadow-md dark:shadow-none"
+                  className="w-full py-3 sm:py-4 border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white rounded-full text-[14px] sm:text-[15px] uppercase tracking-[0.2em] hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] transition-all font-bold shadow-sm dark:shadow-none"
                 >
                   {currentIndex + 1 >= queue.length ? tLocal('Finish') : tLocal('Next')}
                 </button>

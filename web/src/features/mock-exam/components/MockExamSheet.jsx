@@ -255,7 +255,7 @@ export default function MockExamSheet({
             <button
               type="button"
               onClick={() => setActivePart('part1')}
-              className="w-full py-3.5 rounded-full bg-[var(--foreground)] text-[var(--background)] text-xs font-bold uppercase tracking-[0.2em] hover:opacity-90 transition-opacity inline-flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-3.5 rounded-full border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] text-xs font-bold uppercase tracking-[0.2em] transition-all inline-flex items-center justify-center gap-2 cursor-pointer"
             >
               {part1Submitted ? <Eye size={15} /> : <Play size={14} />}
               <span>
@@ -301,7 +301,7 @@ export default function MockExamSheet({
             <button
               type="button"
               onClick={() => setActivePart('part2')}
-              className="w-full py-3.5 rounded-full bg-[var(--foreground)] text-[var(--background)] text-xs font-bold uppercase tracking-[0.2em] hover:opacity-90 transition-opacity inline-flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-3.5 rounded-full border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] text-xs font-bold uppercase tracking-[0.2em] transition-all inline-flex items-center justify-center gap-2 cursor-pointer"
             >
               {part2Submitted ? <Eye size={15} /> : <Play size={14} />}
               <span>
@@ -376,7 +376,7 @@ export default function MockExamSheet({
             <button
               type="button"
               onClick={() => onSubmitPart(activePart)}
-              className="px-5 py-2 rounded-full bg-[var(--foreground)] text-[var(--background)] text-xs font-bold uppercase tracking-[0.15em] hover:opacity-90 transition-opacity cursor-pointer"
+              className="px-5 py-2 rounded-full border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] text-xs font-bold uppercase tracking-[0.15em] transition-all cursor-pointer"
             >
               Submit {isPart1 ? 'Part 1' : 'Part 2'}
             </button>

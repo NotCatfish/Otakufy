@@ -637,7 +637,7 @@ export default function MockExamClient() {
                     <button
                       type="button"
                       onClick={() => handleResumeSlot(idx)}
-                      className="px-6 py-2 bg-[var(--foreground)] text-[var(--background)] rounded-full text-xs uppercase tracking-wider hover:opacity-80 transition-colors cursor-pointer"
+                      className="px-6 py-2 rounded-full border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] text-xs uppercase tracking-wider transition-all cursor-pointer"
                     >
                       Resume
                     </button>

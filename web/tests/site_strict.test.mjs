@@ -601,13 +601,19 @@ test('Round 7 Phase 3 & 4: Dead RPC cleanup, consolidated migration order, workf
   const r8Idx1 = migFiles.indexOf('20261211_03_round8_core_hardening.sql');
   const mockIdx = migFiles.indexOf('20261212_mock_exam_partial_sticky.sql');
   const quizIdx = migFiles.indexOf('20261213_fix_quiz_sessions_status_check.sql');
+  const xpIdx = migFiles.indexOf('20261214_xp_per_question_and_5q_streak.sql');
+  const questIdx = migFiles.indexOf('20261215_atomic_daily_xp_and_quests.sql');
+  const autoClaimIdx = migFiles.indexOf('20261216_auto_claim_completed_quests.sql');
   assert.ok(
     r7Idx1 !== -1 &&
       r7Idx2 > r7Idx1 &&
       r8Idx1 > r7Idx2 &&
       mockIdx > r8Idx1 &&
-      quizIdx === migFiles.length - 1 &&
-      quizIdx > mockIdx
+      quizIdx > mockIdx &&
+      xpIdx > quizIdx &&
+      questIdx > xpIdx &&
+      autoClaimIdx === migFiles.length - 1 &&
+      autoClaimIdx > questIdx
   );
 
   const consolSql = readRel(ROOT_DIR, 'supabase/migrations/20261211_02_round7_security_consolidation.sql');

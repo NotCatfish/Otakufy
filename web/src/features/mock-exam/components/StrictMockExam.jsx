@@ -69,7 +69,7 @@ export default function StrictMockExam({
         <button
           type="button"
           onClick={() => onAdvanceStage('part2', Date.now())}
-          className="px-7 py-3.5 rounded-full bg-[var(--foreground)] text-[var(--background)] text-xs font-bold uppercase tracking-[0.2em] hover:opacity-90 transition-opacity inline-flex items-center gap-2 cursor-pointer"
+          className="px-7 py-3.5 rounded-full border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] text-xs font-bold uppercase tracking-[0.2em] transition-all inline-flex items-center gap-2 cursor-pointer"
         >
           <Play size={14} />
           <span>Skip Break & Start Part 2</span>
@@ -145,7 +145,7 @@ export default function StrictMockExam({
               <button
                 type="button"
                 onClick={() => onAdvanceStage(stage === 'part1' ? 'break' : 'finished', Date.now())}
-                className="px-5 py-2 rounded-full bg-[var(--foreground)] text-[var(--background)] text-xs font-bold uppercase tracking-[0.15em] hover:opacity-90 transition-opacity cursor-pointer"
+                className="px-5 py-2 rounded-full border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] text-xs font-bold uppercase tracking-[0.15em] transition-all cursor-pointer"
               >
                 {stage === 'part1' ? 'Submit Part 1' : 'Submit Exam'}
               </button>
@@ -154,7 +154,7 @@ export default function StrictMockExam({
             <button
               type="button"
               onClick={onAbandon}
-              className="px-5 py-2 rounded-full bg-[var(--foreground)] text-[var(--background)] text-xs font-bold uppercase tracking-[0.15em] hover:opacity-90 transition-opacity cursor-pointer"
+              className="px-5 py-2 rounded-full border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] text-xs font-bold uppercase tracking-[0.15em] transition-all cursor-pointer"
             >
               Finish & Exit
             </button>

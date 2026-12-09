@@ -16,6 +16,7 @@ import {
   readDeckCache,
   revealPracticeCard,
   startOrResumePracticeSession,
+  submitKanjiBatch,
   switchPracticeBatch,
   writeDeckCache,
 } from '../services/deckCacheService';
@@ -127,6 +128,7 @@ export const useQuizEngine = (category) => {
   const loadDeckRef = useRef(null);
   const kanjiWindowCacheRef = useRef(new Map());
   const kanjiWindowInFlightRef = useRef(new Set());
+  const kanjiBatchBufferRef = useRef([]);
   const pendingSyncPromisesRef = useRef(new Set());
 
   const trackBackgroundSync = (promise) => {
@@ -134,6 +136,32 @@ export const useQuizEngine = (category) => {
     promise.finally(() => {
       pendingSyncPromisesRef.current.delete(promise);
     });
+  };
+
+  const flushKanjiBatch = ({ keepalive = false } = {}) => {
+    if (isGuest || category !== 'kanji' || level === 'SRS') return;
+    if (kanjiBatchBufferRef.current.length === 0) return;
+    const activeMk = practiceModeKey || buildPracticeModeKey(category, level, vocabType);
+    if (!activeMk) return;
+
+    while (kanjiBatchBufferRef.current.length > 0) {
+      const chunk = kanjiBatchBufferRef.current.splice(0, 5);
+      const syncPromise = ensureQuizSessionId(initialQueueLength || queue.length)
+        .then((activeSessionId) =>
+          submitKanjiBatch(
+            {
+              session_id: activeSessionId,
+              mode_key: activeMk,
+              items: chunk,
+            },
+            { keepalive }
+          )
+        )
+        .catch((err) => {
+          console.warn('Kanji batch sync failed:', err?.message || err);
+        });
+      trackBackgroundSync(syncPromise);
+    }
   };
 
   const prefetchKanjiWindow = (cardsSlice, modeKeyOverride = null) => {
@@ -419,6 +447,7 @@ export const useQuizEngine = (category) => {
       if (category === 'kanji' && level !== 'SRS') {
         kanjiWindowCacheRef.current.clear();
         kanjiWindowInFlightRef.current.clear();
+        kanjiBatchBufferRef.current = [];
         pendingSyncPromisesRef.current.clear();
         prefetchKanjiWindow(sessionDeck.slice(0, 5));
       }
@@ -458,7 +487,7 @@ export const useQuizEngine = (category) => {
     if (outcome === 'correct') {
       const passed = updateSrsStats(true, card, useServerOutcome ? serverPassed : undefined);
       setStatus('correct');
-      setScore((prev) => prev + calculateCardXP(card, level));
+      setScore((prev) => prev + 1);
       setCorrectCount((prev) => prev + 1);
       setCurrentStreak((prev) => {
         const next = prev + 1;
@@ -471,9 +500,6 @@ export const useQuizEngine = (category) => {
 
     updateSrsStats(false, card, useServerOutcome ? false : undefined);
     setStatus(outcome);
-    if (outcome === 'partial') {
-      setScore((prev) => prev + calculateCardXP(card, level, true));
-    }
     setCurrentStreak(0);
     setFailedItems((prev) => (prev.find((item) => item.id === card.id) ? prev : [...prev, card]));
     setQueue((prev) => [...prev, reshuffleCard(card)]);
@@ -573,23 +599,16 @@ export const useQuizEngine = (category) => {
         applyServerRevealToCurrentCard(decoded);
         applyOutcomeState(updatedCard, outcome, undefined, true);
 
-        const syncPromise = ensureQuizSessionId(initialQueueLength || queue.length)
-          .then((activeSessionId) =>
-            gradePracticeAnswer({
-              session_id: activeSessionId,
-              mode_key: level === 'SRS' ? null : practiceModeKey,
-              item_id: String(currentCard.id),
-              category: currentCard._source || category,
-              reading_input: readingInput,
-              meaning_input: meaningInput,
-              skip_english: Boolean(skipEnglish),
-              is_srs_mode: false,
-            })
-          )
-          .catch((err) => {
-            console.warn('Background kanji grade sync failed:', err?.message || err);
-          });
-        trackBackgroundSync(syncPromise);
+        kanjiBatchBufferRef.current.push({
+          item_id: String(currentCard.id),
+          action: 'grade',
+          reading_input: readingInput,
+          meaning_input: meaningInput,
+          skip_english: Boolean(skipEnglish),
+        });
+        if (kanjiBatchBufferRef.current.length >= 5) {
+          flushKanjiBatch();
+        }
         return true;
       }
     }
@@ -643,20 +662,16 @@ export const useQuizEngine = (category) => {
         applyServerRevealToCurrentCard(decoded);
         applyOutcomeState(updatedCard, 'incorrect', false, true);
 
-        const syncPromise = ensureQuizSessionId(initialQueueLength || queue.length)
-          .then((activeSessionId) =>
-            revealPracticeCard({
-              session_id: activeSessionId,
-              mode_key: level === 'SRS' ? null : practiceModeKey,
-              item_id: String(currentCard.id),
-              category: currentCard._source || category,
-              is_srs_mode: false,
-            })
-          )
-          .catch((err) => {
-            console.warn('Background kanji reveal sync failed:', err?.message || err);
-          });
-        trackBackgroundSync(syncPromise);
+        kanjiBatchBufferRef.current.push({
+          item_id: String(currentCard.id),
+          action: 'reveal',
+          reading_input: '',
+          meaning_input: '',
+          skip_english: false,
+        });
+        if (kanjiBatchBufferRef.current.length >= 5) {
+          flushKanjiBatch();
+        }
         return;
       }
     }
@@ -706,12 +721,13 @@ export const useQuizEngine = (category) => {
           });
       }
       try {
+        flushKanjiBatch();
         if (pendingSyncPromisesRef.current.size > 0) {
           await Promise.allSettled([...pendingSyncPromisesRef.current]);
         }
         const res = await persistQuizCompletion({
           score,
-          quizSessionId,
+          quizSessionId: quizSessionId || quizSessionIdRef.current,
           category,
           queueLength: queue.length,
         });
@@ -752,7 +768,7 @@ export const useQuizEngine = (category) => {
     }
   }, [status, currentIndex, appState, persistence.showSaveModal]);
 
-  const { navigateBack } = useQuizNavigation({
+  const { navigateBack: rawNavigateBack } = useQuizNavigation({
     router,
     appState,
     setAppState,
@@ -766,6 +782,11 @@ export const useQuizEngine = (category) => {
     initialEntryState,
     initialEntryLevel,
   });
+
+  const navigateBack = () => {
+    flushKanjiBatch({ keepalive: true });
+    rawNavigateBack();
+  };
 
   const retryMistakes = () => {
     if (failedItems.length === 0) return;

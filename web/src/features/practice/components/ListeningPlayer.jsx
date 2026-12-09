@@ -83,7 +83,7 @@ export default function ListeningPlayer({ audioUrl, status = 'idle', tLocal = (s
       <button
         type="button"
         onClick={togglePlay}
-        className="flex items-center gap-2.5 px-6 py-3 rounded-full bg-[var(--foreground)] text-[var(--background)] text-xs font-bold uppercase tracking-[0.15em] hover:opacity-90 transition-all cursor-pointer shadow-sm"
+        className="flex items-center gap-2.5 px-6 py-3 rounded-full border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] text-xs font-bold uppercase tracking-[0.15em] transition-all cursor-pointer shadow-sm"
       >
         {isPlaying ? <Pause size={15} /> : <Play size={15} />}
         <span>{isLoading ? tLocal('Loading...') : isPlaying ? tLocal('Pause') : tLocal('Play Audio')}</span>

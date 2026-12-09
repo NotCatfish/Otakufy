@@ -351,6 +351,7 @@
   "Display english alphabet readings alongside Japanese text.": "日本語と併せてアルファベット表記の読み仮名を表示します。",
   "Auto-Play Audio": "音声を自動再生",
   "Daily XP": "今日のXP",
+  "Daily XP Gained": "本日の獲得XP",
   "Automatically read sentences aloud when revealing answers.": "解答を表示した際に例文や単語の音声を自動再生します。",
   "Identity & Settings": "認証・アカウント設定",
   "Manage your public identity, account credentials, and visibility preferences.": "公開プロフィール、アカウント認証情報、および公開範囲設定を管理します。",

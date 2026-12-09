@@ -130,10 +130,10 @@ export default function FlashcardChoicePanel({
                 type="button"
                 disabled={selectedOption === null}
                 onClick={() => selectedOption !== null && handleVocabAnswer(selectedOption)}
-                className={`w-full min-h-[48px] py-3.5 rounded-full text-xs uppercase tracking-[0.2em] transition-all font-bold flex items-center justify-center ${
+                className={`w-full min-h-[48px] py-3.5 rounded-full text-xs uppercase tracking-[0.2em] transition-all font-bold flex items-center justify-center border ${
                   selectedOption !== null
-                    ? 'bg-sakura dark:bg-white text-white dark:text-black hover:bg-sakura-dark dark:hover:bg-white/90 shadow-md dark:shadow-none cursor-pointer'
-                    : 'border border-sakura/20 dark:border-white/10 text-sakura/40 dark:text-white/25 cursor-not-allowed'
+                    ? 'border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] shadow-sm dark:shadow-none cursor-pointer'
+                    : 'border-sakura/20 dark:border-white/10 text-sakura/40 dark:text-white/25 cursor-not-allowed'
                 }`}
               >
                 {tLocal('Submit')}
@@ -171,7 +171,7 @@ export default function FlashcardChoicePanel({
             <button
               type="button"
               onClick={handleNext}
-              className="w-full min-h-[48px] py-4 bg-sakura dark:bg-white text-white dark:text-black rounded-full text-xs uppercase tracking-[0.2em] hover:bg-sakura-dark dark:hover:bg-white/90 transition-all font-bold flex items-center justify-center shadow-md dark:shadow-none"
+              className="w-full min-h-[48px] py-4 border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white rounded-full text-xs uppercase tracking-[0.2em] hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] transition-all font-bold flex items-center justify-center shadow-sm dark:shadow-none"
             >
               {currentIndex + 1 >= queueLength ? tLocal('Finish') : tLocal('Next')}
             </button>

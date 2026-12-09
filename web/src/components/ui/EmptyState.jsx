@@ -25,7 +25,7 @@ export default function EmptyState({
       {actionLabel && actionHref && (
         <Link 
           href={actionHref}
-          className="px-6 py-3 rounded-xl bg-[var(--foreground)] text-[var(--background)] text-[14px] font-semibold hover:opacity-80 transition-colors shadow-lg"
+          className="px-6 py-3 rounded-xl border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] text-[14px] font-semibold transition-all shadow-sm"
         >
           {actionLabel}
         </Link>
@@ -34,7 +34,7 @@ export default function EmptyState({
       {actionLabel && onAction && !actionHref && (
         <button 
           onClick={onAction}
-          className="px-6 py-3 rounded-xl bg-[var(--foreground)] text-[var(--background)] text-[14px] font-semibold hover:opacity-80 transition-colors shadow-lg"
+          className="px-6 py-3 rounded-xl border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] text-[14px] font-semibold transition-all shadow-sm"
         >
           {actionLabel}
         </button>

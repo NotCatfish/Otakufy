@@ -179,7 +179,7 @@ export default async function DictionaryEntryPage({ params }) {
         <footer className="pt-4 border-t border-[var(--card-border)] flex flex-wrap gap-3">
           <Link
             href="/practice/vocabulary"
-            className="px-4 py-2 rounded-lg bg-[var(--foreground)] text-[var(--background)] text-sm font-semibold hover:opacity-85"
+            className="px-4 py-2 rounded-lg border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] text-sm font-semibold transition-all"
           >
             Practice JLPT Vocabulary →
           </Link>

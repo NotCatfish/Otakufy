@@ -604,7 +604,7 @@ class TestPhase2ServerVerifiedGrading:
             assert r_grade_k.status_code == 200
             gk = r_grade_k.json()
             assert gk["outcome"] == "correct"
-            assert gk["earned_xp"] == 13
+            assert gk["earned_xp"] == 1
             assert gk["reveal"]["reading"] == ["けいざい"]
 
             # Reveal marks item ineligible for XP
@@ -627,8 +627,8 @@ class TestPhase2ServerVerifiedGrading:
                 json={"session_id": "sess-1", "category": "kanji", "assigned_date": "2026-12-07", "queue_length": 2},
             )
             assert r_comp.status_code == 200
-            assert r_comp.json()["verified_score"] == 13
-            assert store.awarded_xp[-1]["xp_added"] == 13
+            assert r_comp.json()["verified_score"] == 1
+            assert store.quiz_sessions[(uid, "sess-1")]["status"] == "completed"
             assert store.quest_records[-1]["correct_count"] == 1
 
             # Add to SRS via backend (v_1 was issued to user in practice:vocabulary:N5:all)
@@ -1182,6 +1182,7 @@ class TestRound8Hardening:
             "level": "N5",
             "kanji": "山",
             "kunyomi": ["yama"],
+            "readings": ["やま"],
             "onyomi": [],
             "meanings": ["mountain"],
             "senses": [],

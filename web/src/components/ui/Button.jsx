@@ -11,7 +11,7 @@ export default function Button({
   const baseClasses = 'cursor-pointer transition-all flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed';
   
   const variants = {
-    primary: 'bg-white text-black font-semibold hover:bg-white/90 shadow-sm rounded-xl',
+    primary: 'border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white font-semibold hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] shadow-sm rounded-xl',
     outline: 'border border-[var(--strong-border)] text-white/80 hover:text-white font-semibold hover:border-white/40 bg-[var(--surface-hover)] rounded-xl',
     ghost: active 
       ? 'bg-[var(--foreground)] text-[var(--background)] dark:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:text-white dark:border dark:border-[var(--heading-color)] font-semibold rounded-lg' 

@@ -386,6 +386,20 @@ class KanjiWindowRequest(BaseModel):
     item_ids: list[str] = Field(min_length=1, max_length=5)
 
 
+class KanjiBatchItem(BaseModel):
+    item_id: str
+    action: str = "grade"
+    reading_input: str = ""
+    meaning_input: str = ""
+    skip_english: bool = False
+
+
+class KanjiBatchRequest(BaseModel):
+    session_id: str
+    mode_key: str
+    items: list[KanjiBatchItem] = Field(min_length=1, max_length=5)
+
+
 _OWNERSHIP_CACHE_TTL_SECONDS = 60.0
 _OWNERSHIP_CACHE_MAX_ENTRIES = 2048
 _OWNERSHIP_CACHE: OrderedDict[tuple[str, str], tuple[float, frozenset[str]]] = OrderedDict()
@@ -684,7 +698,7 @@ async def grade_practice_answer(
     )
 
     is_correct = outcome == "correct"
-    raw_xp = calculate_card_xp(card, is_partial=(outcome == "partial")) if outcome in ("correct", "partial") else 0
+    raw_xp = 1 if is_correct else 0
 
     rcpt_res = await store.record_graded_item(
         user_id=user_id,
@@ -729,6 +743,9 @@ async def grade_practice_answer(
         "is_meaning_correct": is_meaning_ok,
         "passed_srs": passed_srs,
         "earned_xp": earned_xp,
+        "new_xp": rcpt_res.get("new_xp"),
+        "new_level": rcpt_res.get("new_level"),
+        "new_streak": rcpt_res.get("new_streak"),
         "reveal": reveal,
     }
 
@@ -820,14 +837,6 @@ async def complete_practice_session(
     new_level = None
     new_xp = None
     if verified_score > 0:
-        xp_rows = await store.award_verified_quiz_xp(
-            user_id=user_id,
-            session_id=payload.session_id,
-            xp_to_add=verified_score,
-        )
-        if xp_rows:
-            new_level = xp_rows[0].get("new_level")
-            new_xp = xp_rows[0].get("new_xp")
         await store.record_verified_quest_progress(
             user_id=user_id,
             assigned_date=payload.assigned_date,
@@ -838,11 +847,10 @@ async def complete_practice_session(
             session_id=payload.session_id,
             had_failure=had_failure,
         )
-    else:
-        await store.mark_quiz_session_completed(
-            user_id=user_id,
-            session_id=payload.session_id,
-        )
+    await store.mark_quiz_session_completed(
+        user_id=user_id,
+        session_id=payload.session_id,
+    )
 
     if receipt is not None:
         await store.delete_batch(user_id, receipt_key)
@@ -852,6 +860,102 @@ async def complete_practice_session(
         "verified_score": verified_score,
         "new_xp": new_xp,
         "new_level": new_level,
+    }
+
+
+@router.post("/kanji-batch")
+async def submit_kanji_batch(
+    response: Response,
+    payload: KanjiBatchRequest,
+    background_tasks: BackgroundTasks,
+    user_id: str = Depends(verify_supabase_user),
+    store: BaseBatchStore = Depends(get_batch_store),
+):
+    """Grade and record up to 5 Kanji answers in a single batched request (1 XP/correct + 5q streak)."""
+    _apply_cache_headers(response, is_public=False)
+    clean_mk = (payload.mode_key or "").strip()
+    cat, _lvl, _sub_type = _parse_mode_key(clean_mk)
+    if cat != "kanji":
+        raise HTTPException(status_code=400, detail="kanji-batch is only supported for kanji practice.")
+
+    total_xp = 0
+    latest_xp = None
+    latest_level = None
+    latest_streak = None
+
+    for item in payload.items[:5]:
+        card, eff_cat, base_id, sub_key = _find_card_for_grading("kanji", item.item_id)
+        await _assert_caller_owns_practice_item(store, user_id, clean_mk, base_id, False)
+
+        if item.action == "reveal":
+            rcpt_res = await store.record_graded_item(
+                user_id=user_id,
+                session_id=payload.session_id,
+                mode_key=clean_mk,
+                item_key=str(item.item_id),
+                action="reveal",
+                earned_xp=0,
+                is_correct=False,
+                effective_cat=eff_cat,
+                is_srs_mode=False,
+            )
+            background_tasks.add_task(
+                store.submit_verified_srs_review,
+                user_id=user_id,
+                category=eff_cat,
+                item_id=base_id,
+                is_correct=False,
+            )
+        else:
+            outcome, _is_r, _is_m, _reveal = grade_practice_card(
+                card,
+                eff_cat,
+                reading_input=item.reading_input,
+                meaning_input=item.meaning_input,
+                selected_option=None,
+                skip_english=item.skip_english,
+                sub_key=sub_key,
+            )
+            is_correct = outcome == "correct"
+            raw_xp = 1 if is_correct else 0
+            rcpt_res = await store.record_graded_item(
+                user_id=user_id,
+                session_id=payload.session_id,
+                mode_key=clean_mk,
+                item_key=str(item.item_id),
+                action="grade",
+                earned_xp=raw_xp,
+                is_correct=is_correct,
+                effective_cat=eff_cat,
+                is_srs_mode=False,
+            )
+            tainted = bool(rcpt_res.get("tainted"))
+            total_xp += int(rcpt_res.get("xp_awarded") or 0)
+            if tainted:
+                is_correct = False
+            if not tainted and not rcpt_res.get("already_graded"):
+                background_tasks.add_task(
+                    store.submit_verified_srs_review,
+                    user_id=user_id,
+                    category=eff_cat,
+                    item_id=base_id,
+                    is_correct=is_correct,
+                )
+
+        if isinstance(rcpt_res, dict):
+            if rcpt_res.get("new_xp") is not None:
+                latest_xp = rcpt_res.get("new_xp")
+            if rcpt_res.get("new_level") is not None:
+                latest_level = rcpt_res.get("new_level")
+            if rcpt_res.get("new_streak") is not None:
+                latest_streak = rcpt_res.get("new_streak")
+
+    return {
+        "processed": len(payload.items[:5]),
+        "xp_awarded": total_xp,
+        "new_xp": latest_xp,
+        "new_level": latest_level,
+        "new_streak": latest_streak,
     }
 
 
