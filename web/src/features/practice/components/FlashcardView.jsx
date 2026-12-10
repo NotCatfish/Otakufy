@@ -207,8 +207,16 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
     ? currentCard.example || (currentCard.examples?.length > 0 ? currentCard.examples[0] : null)
     : null;
 
+  const handleSkipRef = useRef(handleSkip);
+  const handleNextRef = useRef(handleNextAndKeepKeyboard);
+  useEffect(() => {
+    handleSkipRef.current = handleSkip;
+    handleNextRef.current = handleNextAndKeepKeyboard;
+  });
+
   useEffect(() => {
     const handleKeyDown = (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
       if (showSaveModal) {
         if (e.key === 'Escape') {
           e.preventDefault();
@@ -232,14 +240,26 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
       if (document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'TEXTAREA') {
         if (e.key === 'Enter' && status !== 'idle') {
           e.preventDefault();
-          handleNextAndKeepKeyboard();
+          handleNextRef.current?.();
+        } else if (e.key === 'ArrowRight' && status === 'idle') {
+          const el = document.activeElement;
+          const valueLen = typeof el.value === 'string' ? el.value.length : 0;
+          const atEnd =
+            typeof el.selectionStart === 'number' &&
+            typeof el.selectionEnd === 'number' &&
+            el.selectionStart === valueLen &&
+            el.selectionEnd === valueLen;
+          if (valueLen === 0 || atEnd) {
+            e.preventDefault();
+            handleSkipRef.current?.();
+          }
         }
         return;
       }
 
       if (e.key === 'Enter' && status !== 'idle') {
         e.preventDefault();
-        handleNextAndKeepKeyboard();
+        handleNextRef.current?.();
       } else if (e.key === 'Enter' && status === 'idle' && displayCategory === 'listening' && selectedOption !== null) {
         e.preventDefault();
         handleVocabAnswer(selectedOption);
@@ -249,7 +269,7 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
         else showToast('Audio can only be played after the question is answered.');
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
-        if (status === 'idle') handleSkip();
+        if (status === 'idle') handleSkipRef.current?.();
       } else if (['1', '2', '3', '4'].includes(e.key)) {
         e.preventDefault();
         if (status === 'idle' && displayOptions.length >= parseInt(e.key, 10)) {
