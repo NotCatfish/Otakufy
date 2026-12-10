@@ -362,19 +362,24 @@ class SupabaseBatchStore:
         if not items:
             return
         url = f"{self.base_url}/rest/v1/srs_reviews"
-        params = {"on_conflict": "user_id,item_id"}
-        payload = [
-            {
+        params = {"on_conflict": "user_id,item_id,category"}
+        seen: set[tuple[str, str]] = set()
+        payload = []
+        for item in items[:100]:
+            iid = str(item["item_id"])
+            cat = str(item.get("category") or "kanji")
+            if (iid, cat) in seen:
+                continue
+            seen.add((iid, cat))
+            payload.append({
                 "user_id": user_id,
-                "item_id": str(item["item_id"]),
-                "category": str(item.get("category") or "kanji"),
+                "item_id": iid,
+                "category": cat,
                 "level": str(item.get("level") or "N5-N1"),
                 "attempts_count": 0,
                 "correct_attempts": 0,
                 "is_completed": False,
-            }
-            for item in items[:100]
-        ]
+            })
         client = self._get_client()
         resp = await client.post(
             url,
@@ -751,12 +756,13 @@ class InMemoryBatchStore:
 
     async def add_srs_items(self, user_id: str, items: list[dict]) -> None:
         existing = self.srs_reviews.setdefault(user_id, [])
-        seen = {str(x.get("item_id")) for x in existing}
+        seen = {(str(x.get("item_id")), str(x.get("category") or "kanji")) for x in existing}
         for item in items[:100]:
             iid = str(item["item_id"])
-            if iid not in seen:
-                existing.append({"item_id": iid, "category": item.get("category") or "kanji", "is_completed": False})
-                seen.add(iid)
+            cat = str(item.get("category") or "kanji")
+            if (iid, cat) not in seen:
+                existing.append({"item_id": iid, "category": cat, "is_completed": False})
+                seen.add((iid, cat))
 
     async def award_verified_quiz_xp(
         self,
