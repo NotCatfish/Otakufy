@@ -24,7 +24,7 @@ export default function SettingsPage() {
   const [disableUiAnim, setDisableUiAnim] = useState(false);
   const [disableParticles, setDisableParticles] = useState(false);
   const [skipEnglishMeaning, setSkipEnglishMeaning] = useState(false);
-  const [analyticsConsent, setAnalyticsConsent] = useState(false);
+  const [analyticsConsent, setAnalyticsConsent] = useState(true);
 
   useEffect(() => {
     // Load saved settings via centralized utility
@@ -37,10 +37,11 @@ export default function SettingsPage() {
       setDisableParticles(getSetting(SETTINGS_KEYS.DISABLE_PARTICLES, false));
       setSkipEnglishMeaning(getSetting(SETTINGS_KEYS.SKIP_ENGLISH_MEANING, false));
       try {
-        const consented = localStorage.getItem(ANALYTICS_CONSENT_KEY) === 'granted';
-        setAnalyticsConsent(consented);
+        const consent = localStorage.getItem(ANALYTICS_CONSENT_KEY);
+        const optOut = localStorage.getItem(ANALYTICS_OPT_OUT_KEY);
+        setAnalyticsConsent(consent !== 'denied' && optOut !== '1');
       } catch {
-        setAnalyticsConsent(false);
+        setAnalyticsConsent(true);
       }
     });
 

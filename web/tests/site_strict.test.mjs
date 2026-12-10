@@ -328,8 +328,9 @@ test('Phase 2-4 [HIGH-01..05, MED-01..03]: Server grading, Turnstile fail-closed
   assert.match(secEmail, /check_email_in_use/);
 
   const settingsSrc = readRel(WEB_DIR, 'src/app/settings/page.js');
-  assert.match(settingsSrc, /useState\(false\)/);
-  assert.match(settingsSrc, /ANALYTICS_CONSENT_KEY\)\s*===\s*'granted'/);
+  assert.match(settingsSrc, /useState\(true\)/);
+  assert.match(settingsSrc, /ANALYTICS_CONSENT_KEY/);
+  assert.match(settingsSrc, /!==\s*'denied'/);
 
   const exportSrc = readRel(WEB_DIR, 'src/app/api/account/export/route.js');
   assert.match(exportSrc, /secondary_email/);
