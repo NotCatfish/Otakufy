@@ -130,6 +130,18 @@ export const useQuizEngine = (category) => {
   const kanjiWindowInFlightRef = useRef(new Set());
   const kanjiBatchBufferRef = useRef([]);
   const pendingSyncPromisesRef = useRef(new Set());
+  const targetQueueLengthRef = useRef(0);
+  const batchStartIndexRef = useRef(0);
+  const rollingAdvancePromiseRef = useRef(null);
+  const queueRef = useRef(queue);
+  useEffect(() => {
+    queueRef.current = queue;
+  }, [queue]);
+  useEffect(() => {
+    if (appState === 'playing' && initialQueueLength > 0 && targetQueueLengthRef.current === 0) {
+      targetQueueLengthRef.current = initialQueueLength;
+    }
+  }, [appState, initialQueueLength]);
 
   const trackBackgroundSync = (promise) => {
     pendingSyncPromisesRef.current.add(promise);
@@ -423,10 +435,20 @@ export const useQuizEngine = (category) => {
       return;
     }
 
-    const effectiveAmount = isGuest ? Math.min(amount, 30, deckData.length) : Math.min(amount, deckData.length);
-    const { sessionDeck, finalAmount } = buildNormalizedSessionDeck(deckData, category, effectiveAmount);
+    const maxPossible = (!isGuest && level !== 'SRS')
+      ? Math.max(deckData.length, Number(totalDbCount) || 0)
+      : deckData.length;
+    const effectiveAmount = isGuest
+      ? Math.min(amount, 30, deckData.length)
+      : Math.min(amount, maxPossible);
+    const initialBatchAmount = Math.min(effectiveAmount, deckData.length);
+    const { sessionDeck, finalAmount } = buildNormalizedSessionDeck(deckData, category, initialBatchAmount);
+    const targetSessionLength = effectiveAmount > deckData.length ? effectiveAmount : sessionDeck.length;
+    targetQueueLengthRef.current = targetSessionLength;
+    batchStartIndexRef.current = 0;
+    rollingAdvancePromiseRef.current = null;
     setQueue(sessionDeck);
-    setInitialQueueLength(sessionDeck.length);
+    setInitialQueueLength(targetSessionLength);
     sessionAttemptsRef.current = new Set();
     srsSessionStats.current = {};
     setCurrentIndex(0);
@@ -698,6 +720,83 @@ export const useQuizEngine = (category) => {
     }
   };
 
+  const getCompletedIdsUpTo = (q, uptoIdx) => {
+    const startIdx = Math.min(batchStartIndexRef.current, q.length);
+    const endIdx = Math.min(uptoIdx, q.length - 1);
+    if (endIdx < startIdx) return [];
+    const remainingIds = new Set(
+      q.slice(endIdx + 1).map((item) => String(item.parent_id || item.id)).filter(Boolean)
+    );
+    const seen = new Set();
+    const completed = [];
+    for (let i = startIdx; i <= endIdx; i += 1) {
+      const id = String(q[i]?.parent_id || q[i]?.id || '');
+      if (id && !remainingIds.has(id) && !seen.has(id)) {
+        seen.add(id);
+        completed.push(id);
+      }
+    }
+    return completed;
+  };
+
+  const refillNextRollingBatch = async (uptoIdx, { throwOnError = false } = {}) => {
+    if (isGuest || !practiceModeKey || level === 'SRS') return 0;
+    if (rollingAdvancePromiseRef.current) return rollingAdvancePromiseRef.current;
+
+    const currentQueue = queueRef.current;
+    const remainingNeeded = Math.max(0, targetQueueLengthRef.current - currentQueue.length);
+    if (remainingNeeded <= 0) return 0;
+
+    const completedIds = getCompletedIdsUpTo(currentQueue, uptoIdx);
+    if (completedIds.length === 0) return 0;
+
+    const run = (async () => {
+      try {
+        const res = await advancePracticeBatch({ modeKey: practiceModeKey, completedIds });
+        const returnedCards = Array.isArray(res?.cards) ? res.cards : [];
+        if (returnedCards.length === 0) return 0;
+
+        setDeckData(returnedCards);
+        const existingInTail = new Set(
+          queueRef.current
+            .slice(batchStartIndexRef.current)
+            .map((item) => String(item.parent_id || item.id))
+            .filter(Boolean)
+        );
+        const freshCards = returnedCards.filter((c) => !existingInTail.has(String(c.id)));
+        const stillNeeded = Math.max(0, targetQueueLengthRef.current - queueRef.current.length);
+        const { sessionDeck: extraNormalized } = buildNormalizedSessionDeck(
+          freshCards,
+          category,
+          Math.min(stillNeeded, freshCards.length || stillNeeded)
+        );
+        batchStartIndexRef.current = uptoIdx + 1;
+        if (extraNormalized.length > 0) {
+          setQueue((prev) => [...prev, ...extraNormalized]);
+        }
+        return extraNormalized.length;
+      } catch (err) {
+        if (throwOnError) throw err;
+        console.warn('Background rolling batch refill deferred:', err?.message || err);
+        return 0;
+      } finally {
+        rollingAdvancePromiseRef.current = null;
+      }
+    })();
+
+    rollingAdvancePromiseRef.current = run;
+    return run;
+  };
+
+  useEffect(() => {
+    if (appState !== 'playing' || isGuest || !practiceModeKey || level === 'SRS') return;
+    if (!Array.isArray(queue) || queue.length === 0) return;
+    if (queue.length >= targetQueueLengthRef.current) return;
+    if (currentIndex >= queue.length - 15) {
+      refillNextRollingBatch(currentIndex, { throwOnError: false });
+    }
+  }, [appState, isGuest, practiceModeKey, level, queue, currentIndex]);
+
   const handleNext = async () => {
     if (isTransitioning.current) return;
     isTransitioning.current = true;
@@ -706,19 +805,37 @@ export const useQuizEngine = (category) => {
     }, 300);
 
     if (currentIndex + 1 >= queue.length) {
+      if (!isGuest && practiceModeKey && level !== 'SRS' && queue.length < targetQueueLengthRef.current) {
+        try {
+          const added = await refillNextRollingBatch(currentIndex, { throwOnError: true });
+          if (added > 0) {
+            setCurrentIndex((prev) => prev + 1);
+            setReadingInput('');
+            setMeaningInput('');
+            setStatus('idle');
+            return;
+          }
+        } catch (err) {
+          setValidationError(err?.message || 'Please slow down slightly before loading the next batch.');
+          return;
+        }
+      }
+
       setAppState('finished');
       setIsSavingXP(true);
       if (!isGuest && practiceModeKey && level !== 'SRS') {
-        const completedIds = queue.map((q) => q.parent_id || q.id).filter(Boolean);
-        advancePracticeBatch({ modeKey: practiceModeKey, completedIds })
-          .then((res) => {
-            if (Array.isArray(res?.cards) && res.cards.length > 0) {
-              setDeckData(res.cards);
-            }
-          })
-          .catch((err) => {
-            console.warn('Rolling batch advance skipped/deferred:', err?.message || err);
-          });
+        const completedIds = getCompletedIdsUpTo(queue, queue.length - 1);
+        if (completedIds.length > 0) {
+          advancePracticeBatch({ modeKey: practiceModeKey, completedIds })
+            .then((res) => {
+              if (Array.isArray(res?.cards) && res.cards.length > 0) {
+                setDeckData(res.cards);
+              }
+            })
+            .catch((err) => {
+              console.warn('Rolling batch advance skipped/deferred:', err?.message || err);
+            });
+        }
       }
       try {
         flushKanjiBatch();
