@@ -299,7 +299,7 @@ export default function QuizSetup({ category, currentTheme, engineState }) {
                     <div className="text-right flex flex-col gap-1">
                       <span className="text-sm text-[var(--foreground)]/80 uppercase tracking-wider">{tLocal("Progress")}</span>
                       <span className="text-[var(--foreground)] text-xl font-medium">
-                        {toKanji(Math.max(0, Math.min(save.initialQueueLength || save.queue.length, (save.initialQueueLength || save.queue.length) - (save.queue.length - save.currentIndex))))} / {toKanji(save.initialQueueLength || save.queue.length)}
+                        {toKanji(Math.max(0, Math.min(save.initialQueueLength || save.queue.length, save.currentIndex || 0)))} / {toKanji(save.initialQueueLength || save.queue.length)}
                       </span>
                     </div>
                     <div className="flex items-center gap-3">

@@ -383,7 +383,7 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
       <div className="w-full max-w-xl mx-auto flex flex-col justify-center items-center mb-1 sm:mb-2">
         <div className="text-sakura-dark dark:text-white/50 font-medium text-xs sm:text-sm uppercase tracking-[0.2em] mb-1 mt-1 sm:mt-2">
           <span className="font-bold text-sakura-dark dark:text-white">
-            {Math.max(0, Math.min(initialQueueLength, initialQueueLength - (queue.length - currentIndex)))}
+            {Math.max(0, Math.min(initialQueueLength, currentIndex))}
           </span>{' '}
           / {initialQueueLength} {tLocal('CLEARED')}
         </div>

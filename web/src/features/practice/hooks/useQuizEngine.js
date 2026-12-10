@@ -460,6 +460,13 @@ export const useQuizEngine = (category) => {
     setStatus('idle');
     setReadingInput('');
     setMeaningInput('');
+    setValidationError('');
+    setXpSaved(false);
+    setLeveledUpTo(null);
+    isTransitioning.current = false;
+    quizSessionIdRef.current = null;
+    quizSessionPromiseRef.current = null;
+    setQuizSessionId(null);
     setAppState('playing');
 
     if (!isGuest) {
@@ -473,9 +480,6 @@ export const useQuizEngine = (category) => {
         pendingSyncPromisesRef.current.clear();
         prefetchKanjiWindow(sessionDeck.slice(0, 5));
       }
-    } else {
-      quizSessionIdRef.current = null;
-      setQuizSessionId(null);
     }
   };
 
@@ -907,12 +911,27 @@ export const useQuizEngine = (category) => {
 
   const retryMistakes = () => {
     if (failedItems.length === 0) return;
+    targetQueueLengthRef.current = failedItems.length;
+    batchStartIndexRef.current = 0;
+    rollingAdvancePromiseRef.current = null;
     setQueue(failedItems);
     setInitialQueueLength(failedItems.length);
     setFailedItems([]);
     setCurrentIndex(0);
     setScore(0);
     setCorrectCount(0);
+    setCurrentStreak(0);
+    setMaxStreak(0);
+    setStatus('idle');
+    setReadingInput('');
+    setMeaningInput('');
+    setValidationError('');
+    setXpSaved(false);
+    setLeveledUpTo(null);
+    isTransitioning.current = false;
+    quizSessionIdRef.current = null;
+    quizSessionPromiseRef.current = null;
+    setQuizSessionId(null);
     setAppState('playing');
     sessionAttemptsRef.current = new Set();
     if (!isGuest) {
