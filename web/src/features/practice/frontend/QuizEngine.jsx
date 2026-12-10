@@ -39,7 +39,12 @@ export default function QuizEngine({ category }) {
       'Select Different Level': '別のレベルを選択する',
       'Connection Issue': '接続エラー',
       'We encountered an issue connecting to the practice database. Please verify your connection and try again.': 'データベースへの接続に問題が発生しました。接続を確認して再試行してください。',
-      'Return to Level Selection': 'レベル選択に戻る'
+      'Return to Level Selection': 'レベル選択に戻る',
+      'Are you sure you want to quit?': '本当に終了しますか？',
+      'Your current session is not saved.': '現在のセッションは保存されていません。',
+      'Quit': '終了',
+      'Continue': '続ける',
+      'Do not show again today': '今日は今後表示しない',
     };
     return map[str] || str;
   };
@@ -64,12 +69,49 @@ export default function QuizEngine({ category }) {
   }, [appState, mounted, resetTransition]);
 
   useEffect(() => {
+    const getTodayKey = () => new Date().toLocaleDateString('en-CA');
     const handleEsc = async (e) => {
+        if (e.isComposing || e.keyCode === 229) return;
         if (document.querySelector('[data-modal="true"]') || document.querySelector('[role="dialog"]') || document.querySelector('[data-dropdown="true"]')) {
             return;
         }
         const tag = document.activeElement?.tagName;
-        if (e.key === 'Escape' && tag !== 'INPUT' && tag !== 'TEXTAREA') {
+        if (e.key !== 'Escape') return;
+        if (appState === 'playing') {
+            e.preventDefault();
+            if (isExiting) return;
+            let skipConfirm = false;
+            try {
+                skipConfirm = localStorage.getItem('otakufy_skip_quit_confirm_date') === getTodayKey();
+            } catch {}
+            if (skipConfirm) {
+                await triggerExitTransition();
+                engineState.navigateBack();
+                return;
+            }
+            engineState.setConfirmModal({
+                isOpen: true,
+                message: tLocal('Are you sure you want to quit?'),
+                description: tLocal('Your current session is not saved.'),
+                confirmLabel: tLocal('Quit'),
+                cancelLabel: tLocal('Continue'),
+                showDontShowToday: true,
+                dontShowTodayLabel: tLocal('Do not show again today'),
+                onConfirm: async (dontShowToday) => {
+                    if (dontShowToday) {
+                        try {
+                            localStorage.setItem('otakufy_skip_quit_confirm_date', getTodayKey());
+                        } catch {}
+                    }
+                    engineState.setConfirmModal({ isOpen: false, message: '', onConfirm: null });
+                    if (isExiting) return;
+                    await triggerExitTransition();
+                    engineState.navigateBack();
+                },
+            });
+            return;
+        }
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA') {
             e.preventDefault();
             if (isExiting) return;
             await triggerExitTransition();
@@ -78,7 +120,7 @@ export default function QuizEngine({ category }) {
     };
     window.addEventListener('keydown', handleEsc);
     return () => window.removeEventListener('keydown', handleEsc);
-  }, [engineState.navigateBack, triggerExitTransition, isExiting]);
+  }, [appState, engineState.navigateBack, engineState.setConfirmModal, triggerExitTransition, isExiting, tLocal]);
 
   const handleSelectLevel = async (level) => {
     if (isExiting) return;
@@ -183,6 +225,11 @@ export default function QuizEngine({ category }) {
       <ConfirmModal 
         isOpen={engineState.confirmModal?.isOpen}
         message={engineState.confirmModal?.message}
+        description={engineState.confirmModal?.description}
+        confirmLabel={engineState.confirmModal?.confirmLabel}
+        cancelLabel={engineState.confirmModal?.cancelLabel}
+        showDontShowToday={engineState.confirmModal?.showDontShowToday}
+        dontShowTodayLabel={engineState.confirmModal?.dontShowTodayLabel}
         onConfirm={engineState.confirmModal?.onConfirm}
         onCancel={() => engineState.setConfirmModal({ isOpen: false, message: '', onConfirm: null })}
       />
