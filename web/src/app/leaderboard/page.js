@@ -21,6 +21,7 @@ export default function LeaderboardPage() {
   const [session, setSession] = useState(null);
   
   const [leaderboardMode, setLeaderboardMode] = useState('global');
+  const [rankBy, setRankBy] = useState('xp');
   const [friendsLeaderboard, setFriendsLeaderboard] = useState([]);
   const [friendsCallerData, setFriendsCallerData] = useState(null);
   const [friendsLoading, setFriendsLoading] = useState(false);
@@ -202,7 +203,7 @@ export default function LeaderboardPage() {
   }, [leaderboardMode, session]);
 
   useEffect(() => {
-    if (leaderboardMode !== 'badges') return;
+    if (rankBy !== 'badge') return;
     let active = true;
     const loadBadges = async () => {
       await Promise.resolve();
@@ -223,17 +224,25 @@ export default function LeaderboardPage() {
     return () => {
       active = false;
     };
-  }, [leaderboardMode, badgeLevel]);
+  }, [rankBy, badgeLevel]);
 
+  const friendIdSet = new Set((friendsLeaderboard || []).map((u) => u.id));
   const currentLeaderboard =
-    leaderboardMode === 'friends'
-      ? friendsLeaderboard
-      : leaderboardMode === 'badges'
-        ? badgeLeaderboard
+    rankBy === 'badge'
+      ? leaderboardMode === 'friends'
+        ? badgeLeaderboard.filter((u) => friendIdSet.has(u.id))
+        : badgeLeaderboard
+      : leaderboardMode === 'friends'
+        ? friendsLeaderboard
         : leaderboard;
-  const currentCaller = leaderboardMode === 'friends' ? friendsCallerData : leaderboardMode === 'global' ? callerData : null;
+  const currentCaller =
+    rankBy === 'badge'
+      ? null
+      : leaderboardMode === 'friends'
+        ? friendsCallerData
+        : callerData;
   const isListLoading =
-    leaderboardMode === 'friends' ? friendsLoading : leaderboardMode === 'badges' ? badgeLoading : loading;
+    rankBy === 'badge' ? badgeLoading : leaderboardMode === 'friends' ? friendsLoading : loading;
 
   if (isListLoading) return (
     <PageContainer maxWidth="max-w-[1440px]" className="font-medium text-white">
@@ -267,78 +276,84 @@ export default function LeaderboardPage() {
       <SmoothFade as="header" delay={0.1} className="mb-8 md:mb-12 pb-8 md:pb-12 border-b border-[var(--strong-border)] text-center flex flex-col items-center">
         <h1 className="text-3xl md:text-4xl font-semibold tracking-tight text-white mb-6">
           <RevealText
-            text={
-              leaderboardMode === 'global'
-                ? t("Global Leaderboard")
-                : leaderboardMode === 'badges'
-                  ? (lang === 'ja' ? 'JLPT 認定バッジランキング' : 'JLPT Badge Holders')
-                  : t("Friends Leaderboard")
-            }
+            text={leaderboardMode === 'global' ? t("Global Leaderboard") : t("Friends Leaderboard")}
             baseDelay={0.2}
           />
         </h1>
         
-        <div className="flex flex-wrap justify-center bg-[var(--card-bg)] border border-[var(--strong-border)] p-1 rounded-xl w-fit min-h-[46px] items-center gap-1">
-          <Button 
-            variant="ghost"
-            active={leaderboardMode === 'global'}
-            onClick={() => setLeaderboardMode('global')}
-            className="px-5"
-          >
-            {t("Global")}
-          </Button>
-          {session && (
+        {session && (
+          <div className="flex flex-wrap justify-center bg-[var(--card-bg)] border border-[var(--strong-border)] p-1 rounded-xl w-fit min-h-[46px] items-center gap-1">
+            <Button 
+              variant="ghost"
+              active={leaderboardMode === 'global'}
+              onClick={() => setLeaderboardMode('global')}
+              className="px-6"
+            >
+              {t("Global")}
+            </Button>
             <Button 
               variant="ghost"
               active={leaderboardMode === 'friends'}
               onClick={() => setLeaderboardMode('friends')}
-              className="px-5"
+              className="px-6"
             >
               {t("Friends")}
             </Button>
-          )}
-          <Button 
-            variant="ghost"
-            active={leaderboardMode === 'badges'}
-            onClick={() => setLeaderboardMode('badges')}
-            className="px-5"
-          >
-            {lang === 'ja' ? 'バッジ保持者' : 'Badges'}
-          </Button>
-        </div>
-
-        {leaderboardMode === 'badges' && (
-          <div className="flex flex-wrap justify-center gap-2 mt-4">
-            {['N1', 'N2', 'N3', 'N4', 'N5'].map((lvl) => (
-              <button
-                key={lvl}
-                type="button"
-                onClick={() => setBadgeLevel(lvl)}
-                className={`px-3.5 py-1.5 rounded-full border text-xs font-bold uppercase tracking-wider transition-all cursor-pointer ${
-                  badgeLevel === lvl
-                    ? 'bg-[var(--heading-color)] text-[var(--background)] border-[var(--heading-color)]'
-                    : 'bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white border-[var(--strong-border)] hover:border-[var(--heading-color)]'
-                }`}
-              >
-                {lvl}
-              </button>
-            ))}
           </div>
         )}
 
         <p className="text-[14px] text-white/50 mt-6">
-          {leaderboardMode === 'global' 
-            ? t("Top 50 learners ranked by XP. (Public profiles only)")
-            : leaderboardMode === 'badges'
-              ? (lang === 'ja' ? `JLPT ${badgeLevel} バッジ獲得者（公開プロフィールのみ・取得順）` : `Verified JLPT ${badgeLevel} badge earners ordered 1st to latest. (Public profiles only)`)
+          {rankBy === 'badge'
+            ? (lang === 'ja' ? `JLPT ${badgeLevel} バッジ獲得者（公開プロフィールのみ・取得順）` : `Verified JLPT ${badgeLevel} badge earners ordered 1st to latest. (Public profiles only)`)
+            : leaderboardMode === 'global' 
+              ? t("Top 50 learners ranked by XP. (Public profiles only)")
               : t("Ranked amongst your friends network.")}
         </p>
       </SmoothFade>
 
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <div className="flex bg-[var(--card-bg)] border border-[var(--strong-border)] p-1 rounded-xl items-center gap-1">
+          <Button
+            variant="ghost"
+            active={rankBy === 'xp'}
+            onClick={() => setRankBy('xp')}
+            className="px-4 py-1.5 text-xs"
+          >
+            {lang === 'ja' ? '経験値' : 'XP'}
+          </Button>
+          <Button
+            variant="ghost"
+            active={rankBy === 'badge'}
+            onClick={() => setRankBy('badge')}
+            className="px-4 py-1.5 text-xs"
+          >
+            {lang === 'ja' ? 'バッジ' : 'Badge'}
+          </Button>
+        </div>
+
+        {rankBy === 'badge' && (
+          <div className="flex flex-wrap bg-[var(--card-bg)] border border-[var(--strong-border)] p-1 rounded-xl items-center gap-1">
+            {['N5', 'N4', 'N3', 'N2', 'N1'].map((lvl) => (
+              <Button
+                key={lvl}
+                variant="ghost"
+                active={badgeLevel === lvl}
+                onClick={() => setBadgeLevel(lvl)}
+                className="px-3.5 py-1.5 text-xs font-bold"
+              >
+                {lvl}
+              </Button>
+            ))}
+          </div>
+        )}
+      </div>
+
       <div className="flex flex-col gap-4">
         {currentLeaderboard.length === 0 ? (
           <div className="text-center py-20 text-white/30 uppercase tracking-widest text-[12px]">
-            {leaderboardMode === 'global' ? t("No public profiles found.") : t("No friends added yet.")}
+            {rankBy === 'badge'
+              ? (lang === 'ja' ? `JLPT ${badgeLevel} バッジ獲得者はまだいません。` : `No public JLPT ${badgeLevel} badge earners yet.`)
+              : leaderboardMode === 'global' ? t("No public profiles found.") : t("No friends added yet.")}
           </div>
         ) : (
           currentLeaderboard.map((user, index) => (
@@ -365,7 +380,7 @@ export default function LeaderboardPage() {
                 </div>
 
                 <div className="flex flex-col items-end justify-center shrink-0">
-                  {leaderboardMode === 'badges' ? (
+                  {rankBy === 'badge' ? (
                     <>
                       <span className="text-[14px] md:text-[16px] mb-mono text-white font-semibold">
                         #{user.rank} / {user.total_earners || user.rank}
