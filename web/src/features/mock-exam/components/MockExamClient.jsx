@@ -36,10 +36,69 @@ export default function MockExamClient() {
   const [generatingMode, setGeneratingMode] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [isSignedIn, setIsSignedIn] = useState(false);
+  const [badgeStatus, setBadgeStatus] = useState(null);
+  const [nowTick, setNowTick] = useState(() => Date.now());
+
+  const refreshBadgeStatus = useCallback(async () => {
+    try {
+      const authHeaders = await getAuthHeaders();
+      if (!authHeaders?.Authorization) {
+        setBadgeStatus(null);
+        return;
+      }
+      const res = await fetch('/api/mock-exam/badge/status', {
+        headers: { ...authHeaders },
+        cache: 'no-store',
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setBadgeStatus(data);
+      }
+    } catch {}
+  }, []);
 
   useEffect(() => {
-    getAuthHeaders().then((h) => setIsSignedIn(Boolean(h?.Authorization))).catch(() => {});
-  }, []);
+    getAuthHeaders()
+      .then((h) => {
+        const signed = Boolean(h?.Authorization);
+        setIsSignedIn(signed);
+        if (signed) refreshBadgeStatus();
+      })
+      .catch(() => {});
+  }, [refreshBadgeStatus]);
+
+  useEffect(() => {
+    if (!badgeStatus?.global_cooldown_until) return;
+    const id = setInterval(() => setNowTick(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [badgeStatus?.global_cooldown_until]);
+
+  useEffect(() => {
+    if (strictSession?.mode !== 'badge' || !strictSession?.attemptId || strictSession?.stage === 'finished') return;
+    const payload = {
+      attempt_id: strictSession.attemptId,
+      current_stage: strictSession.stage || 'part1',
+      draft_answers: strictSession.answers || {},
+    };
+    const syncDraft = (keepalive = false) => {
+      getAuthHeaders().then((h) => {
+        if (!h?.Authorization) return;
+        fetch('/api/mock-exam/badge/save-draft', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...h },
+          body: JSON.stringify(payload),
+          keepalive,
+        }).catch(() => {});
+      });
+    };
+    const timer = setTimeout(() => syncDraft(false), 1200);
+    const onHide = () => syncDraft(true);
+    window.addEventListener('pagehide', onHide);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('pagehide', onHide);
+    };
+  }, [strictSession?.mode, strictSession?.attemptId, strictSession?.stage, strictSession?.answers]);
 
   const selectLevel = useCallback((lvl) => {
     setSelectedLevel(lvl);
@@ -209,25 +268,69 @@ export default function MockExamClient() {
   const handleStrictAdvanceStage = useCallback(async (targetStage, timestamp = Date.now()) => {
     if (targetStage === 'finished') {
       const part2QuestionsForReview = strictSession?.exam?.part2?.questions || [];
-      const result = await syncMockPartSubmit(
-        strictSession?.level || selectedLevel,
-        'strict',
-        'both',
-        strictSession?.answers || {}
-      );
-      if (!result.ok) return;
+      if (strictSession?.mode === 'badge' && strictSession?.attemptId) {
+        try {
+          const authHeaders = await getAuthHeaders();
+          const res = await fetch('/api/mock-exam/badge/submit', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...authHeaders },
+            body: JSON.stringify({
+              attempt_id: strictSession.attemptId,
+              answers: strictSession?.answers || {},
+            }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            setErrorMsg(typeof data?.detail === 'string' ? data.detail : data?.detail?.message || 'Could not submit Badge Exam.');
+            return;
+          }
+          setStrictSession((prev) => {
+            if (!prev) return prev;
+            const next = {
+              ...prev,
+              stage: 'finished',
+              exam: mergeCorrectAnswersIntoExam(prev.exam, data.correct_answers),
+              scorecard: data.scorecard || prev.scorecard || null,
+              badgeResult: {
+                level: data.level,
+                passed: data.passed,
+                answered_ratio: data.answered_ratio,
+                consecutive_passes: data.consecutive_passes,
+                required_passes: data.required_passes,
+                badge_earned: data.badge_earned,
+                new_jlpt_rank: data.new_jlpt_rank,
+                cooldown_until: data.cooldown_until,
+              },
+            };
+            saveStrictSession(next);
+            return next;
+          });
+          refreshBadgeStatus();
+        } catch (err) {
+          setErrorMsg(err?.message || 'Could not submit Badge Exam.');
+          return;
+        }
+      } else {
+        const result = await syncMockPartSubmit(
+          strictSession?.level || selectedLevel,
+          'strict',
+          'both',
+          strictSession?.answers || {}
+        );
+        if (!result.ok) return;
 
-      setStrictSession((prev) => {
-        if (!prev) return prev;
-        const next = {
-          ...prev,
-          stage: 'finished',
-          exam: mergeCorrectAnswersIntoExam(prev.exam, result.data?.correct_answers),
-          scorecard: result.data?.scorecard || prev.scorecard || null,
-        };
-        saveStrictSession(next);
-        return next;
-      });
+        setStrictSession((prev) => {
+          if (!prev) return prev;
+          const next = {
+            ...prev,
+            stage: 'finished',
+            exam: mergeCorrectAnswersIntoExam(prev.exam, result.data?.correct_answers),
+            scorecard: result.data?.scorecard || prev.scorecard || null,
+          };
+          saveStrictSession(next);
+          return next;
+        });
+      }
 
       if (part2QuestionsForReview.length > 0) {
         enrichPart2Review(part2QuestionsForReview, (details) => {
@@ -269,7 +372,68 @@ export default function MockExamClient() {
       saveStrictSession(next);
       return next;
     });
-  }, [enrichPart2Review, selectedLevel, strictSession, syncMockPartSubmit]);
+  }, [enrichPart2Review, refreshBadgeStatus, selectedLevel, strictSession, syncMockPartSubmit]);
+
+  const handleStartBadgeExam = async (lvl) => {
+    setGeneratingMode('badge');
+    setErrorMsg('');
+    try {
+      const authHeaders = await getAuthHeaders();
+      if (!authHeaders?.Authorization) {
+        setErrorMsg('Please sign in to take a JLPT Badge Exam.');
+        return;
+      }
+      const res = await fetch('/api/mock-exam/badge/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({ level: lvl }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = data?.detail?.message || (typeof data?.detail === 'string' ? data.detail : 'Could not start Badge Exam.');
+        setErrorMsg(msg);
+        refreshBadgeStatus();
+        return;
+      }
+      const nextStrict = {
+        mode: 'badge',
+        attemptId: data.attempt_id,
+        level: data.level,
+        exam: data.exam,
+        answers: data.draft_answers || {},
+        stage: data.current_stage || 'part1',
+        part1Deadline: Date.parse(data.part1_deadline),
+        breakDeadline: null,
+        part2Deadline: null,
+        listeningStartedAt: null,
+      };
+      saveStrictSession(nextStrict);
+      setStrictSession(nextStrict);
+    } catch (err) {
+      setErrorMsg(err?.message || 'Could not start Badge Exam.');
+    } finally {
+      setGeneratingMode(null);
+    }
+  };
+
+  const handleResumeActiveBadgeExam = () => {
+    const act = badgeStatus?.active_attempt;
+    if (!act?.exam) return;
+    const nextStrict = {
+      mode: 'badge',
+      attemptId: act.attempt_id,
+      level: act.level,
+      exam: act.exam,
+      answers: act.draft_answers || {},
+      stage: act.current_stage || 'part1',
+      part1Deadline: Date.parse(act.part1_deadline),
+      breakDeadline: null,
+      part2Deadline: null,
+      listeningStartedAt: null,
+    };
+    saveStrictSession(nextStrict);
+    setStrictSession(nextStrict);
+  };
 
   const handleStrictStartListening = useCallback((timestamp = Date.now()) => {
     setStrictSession((prev) => {
@@ -445,6 +609,7 @@ export default function MockExamClient() {
       <StrictMockExam
         strictSession={strictSession}
         submitError={errorMsg}
+        isAdmin={Boolean(badgeStatus?.is_admin)}
         onSelectAnswer={handleStrictSelectAnswer}
         onAdvanceStage={handleStrictAdvanceStage}
         onStartListening={handleStrictStartListening}
@@ -545,7 +710,7 @@ export default function MockExamClient() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-12">
+      <div className={`grid grid-cols-1 ${selectedLevel !== 'Random' ? 'md:grid-cols-3' : 'md:grid-cols-2'} gap-6 mb-12`}>
         <div className="mb-card mb-card-static rounded-2xl p-6 flex flex-col justify-between gap-5">
           <div className="space-y-1.5">
             <h2 className="text-lg font-semibold text-[var(--foreground)]">Flexible Mode</h2>
@@ -579,6 +744,85 @@ export default function MockExamClient() {
             {generatingMode === 'strict' ? 'Starting...' : 'Start Exam'}
           </button>
         </div>
+
+        {selectedLevel !== 'Random' && (() => {
+          const lvlProg = badgeStatus?.progress?.[selectedLevel] || {};
+          const reqPasses = lvlProg.required_passes || (selectedLevel === 'N1' ? 3 : 2);
+          const curPasses = lvlProg.consecutive_passes || 0;
+          const isEarned = Boolean(lvlProg.badge_earned);
+          const activeAtt = badgeStatus?.active_attempt;
+          const cdMs = badgeStatus?.global_cooldown_until ? Math.max(0, Date.parse(badgeStatus.global_cooldown_until) - nowTick) : 0;
+          const cdMin = Math.floor(cdMs / 60000);
+          const cdSec = Math.floor((cdMs % 60000) / 1000);
+
+          return (
+            <div className="mb-card mb-card-static rounded-2xl p-6 flex flex-col justify-between gap-5 border border-[var(--heading-color)]/40">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-lg font-semibold text-[var(--heading-color)]">Badge Exam</h2>
+                  <span className="px-2.5 py-0.5 rounded-full border border-[var(--strong-border)] bg-[var(--surface)] text-[11px] font-bold font-mono text-[var(--foreground)]">
+                    {isEarned ? 'EARNED' : `${curPasses} / ${reqPasses}`}
+                  </span>
+                </div>
+                <p className="text-xs text-[var(--muted-text)] leading-relaxed">
+                  Pass <strong>{reqPasses} consecutive</strong> strict exams to earn the <strong>JLPT {selectedLevel}</strong> Rank Badge. Failing resets your streak to 0; submitting below 90% triggers a 1-hour wait.
+                </p>
+              </div>
+
+              {!isSignedIn ? (
+                <Link
+                  href="/login"
+                  className="w-full py-3.5 rounded-full border border-[var(--strong-border)] bg-[var(--card-bg)] text-[var(--muted-text)] text-center text-xs font-bold uppercase tracking-[0.18em]"
+                >
+                  Sign In for Badge Exam
+                </Link>
+              ) : isEarned ? (
+                <div className="space-y-2.5">
+                  <p className="text-[11px] text-[var(--heading-color)] leading-snug font-medium">
+                    You already hold the JLPT {selectedLevel} Badge, so you cannot take this Badge Exam again. Try Strict Exam Mode or Flexible Practice instead.
+                  </p>
+                  <button
+                    type="button"
+                    disabled
+                    className="w-full py-3.5 rounded-full border border-[var(--strong-border)] bg-[var(--surface)] text-[var(--muted-text)] text-xs font-bold uppercase tracking-[0.18em] cursor-not-allowed opacity-70"
+                  >
+                    Badge Completed
+                  </button>
+                </div>
+              ) : activeAtt ? (
+                <button
+                  type="button"
+                  onClick={handleResumeActiveBadgeExam}
+                  className="w-full py-3.5 rounded-full border border-[var(--heading-color)] bg-[var(--heading-color)] text-[var(--background)] text-xs font-bold uppercase tracking-[0.18em] transition-all cursor-pointer"
+                >
+                  Resume {activeAtt.level} Badge Exam
+                </button>
+              ) : cdMs > 0 ? (
+                <div className="space-y-2">
+                  <p className="text-[11px] text-red-500 dark:text-red-400 leading-snug font-medium">
+                    Due to early exit in previous exam you started, you have been placed in a rate limit. Please wait {Math.max(1, Math.ceil(cdMs / 60000))} minutes before starting next.
+                  </p>
+                  <button
+                    type="button"
+                    disabled
+                    className="w-full py-3.5 rounded-full border border-[var(--strong-border)] bg-[var(--surface)] text-[var(--muted-text)] text-xs font-bold uppercase tracking-[0.18em] cursor-not-allowed opacity-70"
+                  >
+                    Rate Limit {String(cdMin).padStart(2, '0')}:{String(cdSec).padStart(2, '0')}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={Boolean(generatingMode)}
+                  onClick={() => handleStartBadgeExam(selectedLevel)}
+                  className="w-full py-3.5 rounded-full border border-[var(--strong-border)] bg-[var(--card-bg)] text-[var(--foreground)] hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] text-xs font-bold uppercase tracking-[0.18em] transition-all cursor-pointer disabled:opacity-50"
+                >
+                  {generatingMode === 'badge' ? 'Starting...' : 'Start Badge Exam'}
+                </button>
+              )}
+            </div>
+          );
+        })()}
       </div>
 
       {/* Saved Sessions Section (Flexible Mode only) */}

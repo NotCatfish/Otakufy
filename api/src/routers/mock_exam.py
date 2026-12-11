@@ -737,3 +737,351 @@ async def get_mock_review_details(
                 "explanation": row.get("explanation"),
             }
     return details
+
+
+BADGE_LEVELS = ("N5", "N4", "N3", "N2", "N1")
+REQUIRED_BADGE_STREAK = {"N5": 2, "N4": 2, "N3": 2, "N2": 2, "N1": 3}
+EARLY_SUBMIT_MIN_RATIO = 0.90
+EARLY_SUBMIT_COOLDOWN_SECONDS = 3600
+
+
+class BadgeStartRequest(BaseModel):
+    level: str = Field(min_length=2, max_length=8)
+
+
+class BadgeSaveDraftRequest(BaseModel):
+    attempt_id: str = Field(min_length=1, max_length=128)
+    current_stage: str = Field(default="part1")
+    draft_answers: dict[str, str] = Field(default_factory=dict)
+
+
+class BadgeSubmitRequest(BaseModel):
+    attempt_id: str = Field(min_length=1, max_length=128)
+    answers: dict[str, str] = Field(default_factory=dict)
+
+
+def _parse_iso_dt(raw: Optional[str]) -> Optional[datetime]:
+    if not raw or not isinstance(raw, str):
+        return None
+    try:
+        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt
+    except Exception:
+        return None
+
+
+def _extract_answer_key(exam_payload: dict) -> dict[str, str]:
+    key: dict[str, str] = {}
+    for part_name in ("part1", "part2"):
+        for q in (exam_payload.get(part_name) or {}).get("questions") or []:
+            qid = q.get("id")
+            if qid is not None and q.get("correct_answer") is not None:
+                key[str(qid)] = str(q["correct_answer"])
+    return key
+
+
+def _hydrate_exam_with_key(stripped_payload: dict, answer_key: dict) -> dict:
+    hydrated = {**stripped_payload}
+    for part_name in ("part1", "part2"):
+        part = stripped_payload.get(part_name)
+        if isinstance(part, dict):
+            hydrated[part_name] = {
+                **part,
+                "questions": [
+                    {**q, "correct_answer": answer_key.get(str(q.get("id")), q.get("correct_answer"))}
+                    for q in (part.get("questions") or [])
+                ],
+            }
+    return hydrated
+
+
+def _compute_answered_ratio(stripped_payload: dict, answers_map: dict) -> float:
+    q_ids = []
+    for part_name in ("part1", "part2"):
+        for q in (stripped_payload.get(part_name) or {}).get("questions") or []:
+            if q.get("id") is not None:
+                q_ids.append(str(q["id"]))
+    if not q_ids:
+        return 0.0
+    answered = sum(1 for qid in q_ids if str((answers_map or {}).get(qid) or "").strip() != "")
+    return answered / len(q_ids)
+
+
+async def _reconcile_badge_state(store: BaseBatchStore, user_id: str) -> dict:
+    from datetime import timedelta
+
+    state = await store.get_badge_state(user_id)
+    active = state.get("active_attempt")
+    if not active:
+        return state
+
+    now_dt = datetime.now(timezone.utc)
+    exp_dt = _parse_iso_dt(active.get("expires_at"))
+    if exp_dt is not None and now_dt >= exp_dt:
+        lvl = active["jlpt_level"]
+        stripped = active.get("exam_payload_stripped") or {}
+        ans_key = active.get("answer_key") or {}
+        draft = active.get("draft_answers") or {}
+        hydrated = _hydrate_exam_with_key(stripped, ans_key)
+        _correct, scorecard = _grade_exam_answers(hydrated, draft, include_p1=True, include_p2=True, partial_answered_only=False)
+        ratio = _compute_answered_ratio(stripped, draft)
+        passed = bool(scorecard.get("passed"))
+        cooldown_until = None
+        if ratio < EARLY_SUBMIT_MIN_RATIO:
+            cd_dt = exp_dt + timedelta(seconds=EARLY_SUBMIT_COOLDOWN_SECONDS)
+            if cd_dt > now_dt:
+                cooldown_until = cd_dt.isoformat()
+        await store.finalize_badge_attempt(
+            user_id,
+            active["id"],
+            status="expired",
+            passed=passed,
+            total_score=int(scorecard.get("totalScore") or 0),
+            section_scores=scorecard,
+            answered_ratio=ratio,
+            completed_at=exp_dt.isoformat(),
+            required_streak=REQUIRED_BADGE_STREAK.get(lvl, 2),
+            cooldown_until=cooldown_until,
+        )
+        state = await store.get_badge_state(user_id)
+    return state
+
+
+def _format_badge_status_response(state: dict) -> dict:
+    now_dt = datetime.now(timezone.utc)
+    by_level = {p["jlpt_level"]: p for p in state.get("progress", []) if p.get("jlpt_level") in BADGE_LEVELS}
+    progress_map = {}
+    global_cd_dt = None
+    totals = state.get("totals") or {}
+    for lvl in BADGE_LEVELS:
+        row = by_level.get(lvl) or {}
+        cd_dt = _parse_iso_dt(row.get("cooldown_until"))
+        if cd_dt and cd_dt > now_dt:
+            if global_cd_dt is None or cd_dt > global_cd_dt:
+                global_cd_dt = cd_dt
+        progress_map[lvl] = {
+            "consecutive_passes": int(row.get("consecutive_passes") or 0),
+            "required_passes": REQUIRED_BADGE_STREAK[lvl],
+            "badge_earned": bool(row.get("badge_earned")),
+            "badge_serial": row.get("badge_serial"),
+            "total_earners": int(totals.get(lvl) or 0),
+            "best_score": row.get("best_score"),
+        }
+
+    active = state.get("active_attempt")
+    active_out = None
+    if active:
+        active_out = {
+            "attempt_id": active["id"],
+            "level": active["jlpt_level"],
+            "started_at": active["started_at"],
+            "part1_deadline": active["part1_deadline"],
+            "expires_at": active["expires_at"],
+            "current_stage": active.get("current_stage") or "part1",
+            "exam": active.get("exam_payload_stripped"),
+            "draft_answers": active.get("draft_answers") or {},
+        }
+
+    return {
+        "jlpt_rank": state.get("jlpt_rank"),
+        "progress": progress_map,
+        "global_cooldown_until": global_cd_dt.isoformat() if global_cd_dt else None,
+        "active_attempt": active_out,
+    }
+
+
+@router.get("/badge/status")
+async def get_badge_exam_status(
+    response: Response,
+    user_id: str = Depends(verify_supabase_user),
+    store: BaseBatchStore = Depends(get_batch_store),
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    state, is_admin = await asyncio.gather(
+        _reconcile_badge_state(store, user_id),
+        store.is_admin_user(user_id),
+    )
+    out = _format_badge_status_response(state)
+    if is_admin:
+        out["global_cooldown_until"] = None
+    out["is_admin"] = is_admin
+    return out
+
+
+@router.post("/badge/start")
+async def start_badge_exam(
+    response: Response,
+    payload: BadgeStartRequest,
+    user_id: str = Depends(verify_supabase_user),
+    store: BaseBatchStore = Depends(get_batch_store),
+):
+    from datetime import timedelta
+    import math
+    import uuid as _uuid
+
+    response.headers["Cache-Control"] = "private, no-store"
+    lvl = (payload.level or "").strip().upper()
+    if lvl not in BADGE_LEVELS:
+        raise HTTPException(status_code=400, detail="Badge exams are only supported for N5 through N1.")
+
+    state, is_admin = await asyncio.gather(
+        _reconcile_badge_state(store, user_id),
+        store.is_admin_user(user_id),
+    )
+    if state.get("active_attempt"):
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "BADGE_EXAM_ACTIVE",
+                "message": "A Badge Exam is already in progress. Please resume or finish it first.",
+            },
+        )
+
+    formatted = _format_badge_status_response(state)
+    if (formatted["progress"].get(lvl) or {}).get("badge_earned"):
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "code": "BADGE_ALREADY_EARNED",
+                "message": f"You already have the JLPT {lvl} Badge and cannot take this Badge Exam again. Try Strict Exam Mode or Flexible Practice instead.",
+            },
+        )
+    if not is_admin and formatted["global_cooldown_until"]:
+        cd_dt = _parse_iso_dt(formatted["global_cooldown_until"])
+        wait_min = max(1, math.ceil((cd_dt - datetime.now(timezone.utc)).total_seconds() / 60)) if cd_dt else 60
+        raise HTTPException(
+            status_code=429,
+            detail={
+                "code": "BADGE_COOLDOWN",
+                "cooldown_until": formatted["global_cooldown_until"],
+                "wait_minutes": wait_min,
+                "message": f"Due to early exit in previous exam you started, you have been placed in a rate limit. Please wait {wait_min} minutes before starting next.",
+            },
+        )
+
+    exam_payload = _build_exam_payload(lvl, exam_mode="strict")
+    exam_payload["exam_id"] = f"badge_{_uuid.uuid4()}"
+    stripped = _strip_exam_answers(exam_payload)
+    ans_key = _extract_answer_key(exam_payload)
+
+    cfg = EXAM_CONFIG[lvl]
+    now_dt = datetime.now(timezone.utc)
+    part1_dl = now_dt + timedelta(minutes=int(cfg["part1_min"]))
+    total_sec = (int(cfg["part1_min"]) + int(cfg["break_min"]) + int(cfg["part2_min"])) * 60
+    expires_dt = now_dt + timedelta(seconds=total_sec)
+
+    created = await store.create_badge_attempt(
+        user_id,
+        {
+            "jlpt_level": lvl,
+            "exam_id": exam_payload["exam_id"],
+            "status": "active",
+            "started_at": now_dt.isoformat(),
+            "part1_deadline": part1_dl.isoformat(),
+            "expires_at": expires_dt.isoformat(),
+            "current_stage": "part1",
+            "exam_payload_stripped": stripped,
+            "answer_key": ans_key,
+            "draft_answers": {},
+        },
+    )
+
+    return {
+        "attempt_id": created["id"],
+        "level": lvl,
+        "started_at": created["started_at"],
+        "part1_deadline": created["part1_deadline"],
+        "expires_at": created["expires_at"],
+        "current_stage": "part1",
+        "exam": stripped,
+        "draft_answers": {},
+    }
+
+
+@router.post("/badge/save-draft")
+async def save_badge_exam_draft(
+    response: Response,
+    payload: BadgeSaveDraftRequest,
+    user_id: str = Depends(verify_supabase_user),
+    store: BaseBatchStore = Depends(get_batch_store),
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    state = await _reconcile_badge_state(store, user_id)
+    active = state.get("active_attempt")
+    if not active or str(active.get("id")) != str(payload.attempt_id):
+        raise HTTPException(status_code=404, detail="No matching active Badge Exam found.")
+
+    stage = payload.current_stage if payload.current_stage in ("part1", "break", "part2", "finished") else "part1"
+    await store.save_badge_draft(user_id, active["id"], stage, payload.draft_answers)
+    return {"saved": True}
+
+
+@router.post("/badge/submit")
+async def submit_badge_exam(
+    response: Response,
+    payload: BadgeSubmitRequest,
+    user_id: str = Depends(verify_supabase_user),
+    store: BaseBatchStore = Depends(get_batch_store),
+):
+    from datetime import timedelta
+
+    response.headers["Cache-Control"] = "private, no-store"
+    state = await store.get_badge_state(user_id)
+    active = state.get("active_attempt")
+    if not active or str(active.get("id")) != str(payload.attempt_id):
+        raise HTTPException(status_code=404, detail="Active Badge Exam not found or already submitted.")
+
+    lvl = active["jlpt_level"]
+    stripped = active.get("exam_payload_stripped") or {}
+    ans_key = active.get("answer_key") or {}
+    merged = {**(active.get("draft_answers") or {}), **(payload.answers or {})}
+    hydrated = _hydrate_exam_with_key(stripped, ans_key)
+
+    correct_answers, scorecard = _grade_exam_answers(
+        hydrated,
+        merged,
+        include_p1=True,
+        include_p2=True,
+        partial_answered_only=False,
+    )
+    ratio = _compute_answered_ratio(stripped, merged)
+    passed = bool(scorecard.get("passed"))
+
+    now_dt = datetime.now(timezone.utc)
+    is_admin = await store.is_admin_user(user_id)
+    cooldown_until = None
+    if not is_admin and ratio < EARLY_SUBMIT_MIN_RATIO:
+        cooldown_until = (now_dt + timedelta(seconds=EARLY_SUBMIT_COOLDOWN_SECONDS)).isoformat()
+
+    fin = await store.finalize_badge_attempt(
+        user_id,
+        active["id"],
+        status="passed" if passed else "failed",
+        passed=passed,
+        total_score=int(scorecard.get("totalScore") or 0),
+        section_scores=scorecard,
+        answered_ratio=ratio,
+        completed_at=now_dt.isoformat(),
+        required_streak=REQUIRED_BADGE_STREAK.get(lvl, 2),
+        cooldown_until=cooldown_until,
+    )
+    if fin.get("already_finalized"):
+        raise HTTPException(status_code=409, detail="Badge Exam was already finalized.")
+
+    return {
+        "attempt_id": active["id"],
+        "level": lvl,
+        "passed": passed,
+        "answered_ratio": ratio,
+        "scorecard": scorecard,
+        "correct_answers": correct_answers,
+        "consecutive_passes": fin["consecutive_passes"],
+        "required_passes": REQUIRED_BADGE_STREAK[lvl],
+        "badge_earned": fin["badge_earned"],
+        "badge_serial": fin.get("badge_serial"),
+        "total_earners": fin.get("total_earners"),
+        "new_jlpt_rank": fin["new_jlpt_rank"],
+        "cooldown_until": cooldown_until,
+    }

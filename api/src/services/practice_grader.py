@@ -21,6 +21,16 @@ _STRIPPED_CARD_FIELDS = {
 }
 
 _LEVEL_XP_MAP = {"N4": 11, "N3": 13, "N2": 16, "N1": 20}
+_QUESTION_XP_MAP = {"N5": 1, "N4": 2, "N3": 3, "N2": 4, "N1": 5, "Hiragana": 1, "Katakana": 1, "Kana": 1}
+
+
+def calculate_question_xp(card: dict, category: str, fallback_level: Optional[str] = None) -> int:
+    """Return whole-integer XP per correct question (Kana/N5=1, N4=2, N3=3, N2=4, N1=5)."""
+    cat = (category or "").strip().lower()
+    if cat == "kana":
+        return 1
+    lvl = str((card or {}).get("jlpt_level") or fallback_level or "N5").strip()
+    return int(_QUESTION_XP_MAP.get(lvl, _QUESTION_XP_MAP.get(lvl.upper(), 1)))
 _IGNORED_ENGLISH_WORDS = {"to", "a", "an", "the", "some", "something", "someone"}
 _PUNCT_RE = re.compile(r"[.,;:!?/\\\-_()\[\]{}|~～]")
 _WS_RE = re.compile(r"\s+")
@@ -40,7 +50,13 @@ _ROMAJI_MAP = {
     "pya": "ぴゃ", "pyu": "ぴゅ", "pyo": "ぴょ",
     "tsu": "つ", "dzu": "づ",
     "ja": "じゃ", "ji": "じ", "ju": "じゅ", "jo": "じょ",
-    "fa": "ふぁ", "fi": "ふぃ", "fu": "ふ", "fe": "ふぇ", "fo": "ふぉ",
+    "fa": "ふぁ", "fi": "ふぃ", "fu": "ふ", "fe": "ふぇ", "fo": "ふぉ", "fyu": "ふゅ",
+    "wi": "うぃ", "we": "うぇ",
+    "va": "ゔぁ", "vi": "ゔぃ", "vu": "ゔ", "ve": "ゔぇ", "vo": "ゔぉ",
+    "she": "しぇ", "je": "じぇ", "che": "ちぇ",
+    "thi": "てぃ", "dhi": "でぃ", "twu": "とぅ", "dwu": "どぅ", "thu": "てゅ", "dhu": "でゅ",
+    "tsa": "つぁ", "tsi": "つぃ", "tse": "つぇ", "tso": "つぉ",
+    "kwa": "くぁ", "kwi": "くぃ", "kwe": "くぇ", "kwo": "くぉ", "gwa": "ぐぁ",
     "ka": "か", "ki": "き", "ku": "く", "ke": "け", "ko": "こ",
     "sa": "さ", "si": "し", "su": "す", "se": "せ", "so": "そ",
     "ta": "た", "ti": "ち", "tu": "つ", "te": "て", "to": "と",
@@ -290,10 +306,14 @@ def grade_practice_card(
         is_ok = selected_option is not None and expected is not None and str(selected_option) == str(expected)
         return ("correct" if is_ok else "incorrect"), False, False, reveal
 
-    # Kanji reading + meaning
+    # Kanji / Kana reading (+ optional meaning for kanji)
     readings = reveal.get("reading") or []
     meanings = reveal.get("meaning") or []
     is_reading_ok = validate_kanji_field(reading_input, readings, is_reading=True) if reading_input.strip() else False
+    if cat == "kana":
+        outcome = "correct" if is_reading_ok else "incorrect"
+        return outcome, is_reading_ok, False, reveal
+
     is_meaning_ok = validate_kanji_field(meaning_input, meanings, is_reading=False) if meaning_input.strip() else False
 
     if skip_english and not meaning_input.strip():

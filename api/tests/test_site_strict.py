@@ -604,7 +604,7 @@ class TestPhase2ServerVerifiedGrading:
             assert r_grade_k.status_code == 200
             gk = r_grade_k.json()
             assert gk["outcome"] == "correct"
-            assert gk["earned_xp"] == 1
+            assert gk["earned_xp"] == 3
             assert gk["reveal"]["reading"] == ["けいざい"]
 
             # Reveal marks item ineligible for XP
@@ -627,7 +627,7 @@ class TestPhase2ServerVerifiedGrading:
                 json={"session_id": "sess-1", "category": "kanji", "assigned_date": "2026-12-07", "queue_length": 2},
             )
             assert r_comp.status_code == 200
-            assert r_comp.json()["verified_score"] == 1
+            assert r_comp.json()["verified_score"] == 3
             assert store.quiz_sessions[(uid, "sess-1")]["status"] == "completed"
             assert store.quest_records[-1]["correct_count"] == 1
 
@@ -1609,6 +1609,205 @@ class TestWholeSiteCoreSecurityAndInfra:
             patch("src.config.security._get_http_client", return_value=FakeClient()),
         ):
             assert asyncio.run(listening_mod._get_clip_bytes_from_url("/api/listening/audio/q1")) == b"ID3mock-cdn"
+
+
+class TestKanaLettersPractice:
+    def test_kana_decks_window_and_5q_batch(self, signed_in_user):
+        import src.routers.practice as practice_mod
+        from src.services.practice_grader import grade_practice_card
+
+        uid, store = signed_in_user
+        rate_limit_records.clear()
+        client = TestClient(app)
+
+        hira = practice_mod._load_practice_pool("kana", "Hiragana")
+        kata = practice_mod._load_practice_pool("kana", "Katakana")
+        mixed = practice_mod._load_practice_pool("kana", "Random")
+        assert len(hira) == 107
+        assert len(kata) == 138
+        assert len(mixed) == 245
+
+        fa_card = next(c for c in kata if c["kanji"] == "ファ")
+        outcome, r_ok, m_ok, _ = grade_practice_card(fa_card, "kana", reading_input="fa", skip_english=True)
+        assert outcome == "correct" and r_ok is True and m_ok is False
+
+        r_sess = client.post("/api/v1/practice/session", json={"category": "kana", "level": "Random", "amount": 5})
+        assert r_sess.status_code == 200
+        data = r_sess.json()
+        assert len(data["cards"]) == 5
+        assert "readings" not in data["cards"][0]
+
+        ids = [str(c["id"]) for c in data["cards"]]
+        r_win = client.post("/api/v1/practice/kanji-window", json={"mode_key": data["mode_key"], "item_ids": ids})
+        assert r_win.status_code == 200
+        assert len(r_win.json()["answers"]) == 5
+
+        store.seed_quiz_session(uid, "kana-sess-1", category="kana", queue_length=5)
+        batch_items = [
+            {"item_id": cid, "action": "grade", "reading_input": "a", "meaning_input": "", "skip_english": True}
+            for cid in ids
+        ]
+        r_batch = client.post(
+            "/api/v1/practice/kanji-batch",
+            json={"session_id": "kana-sess-1", "mode_key": data["mode_key"], "items": batch_items},
+        )
+        assert r_batch.status_code == 200
+        assert r_batch.json()["processed"] == 5
+
+
+class TestBadgeExamsAndXpScaling:
+    def test_integer_xp_scaling(self):
+        from src.services.practice_grader import calculate_question_xp
+
+        assert calculate_question_xp({"jlpt_level": "Hiragana"}, "kana") == 1
+        assert calculate_question_xp({"jlpt_level": "N5"}, "vocabulary") == 1
+        assert calculate_question_xp({"jlpt_level": "N4"}, "kanji") == 2
+        assert calculate_question_xp({"jlpt_level": "N3"}, "grammar") == 3
+        assert calculate_question_xp({"jlpt_level": "N2"}, "comprehension") == 4
+        assert calculate_question_xp({"jlpt_level": "N1"}, "listening") == 5
+        assert isinstance(calculate_question_xp({"jlpt_level": "N1"}, "kanji"), int)
+
+    def test_badge_exam_lifecycle_cooldown_and_promotion(self, signed_in_user):
+        from datetime import datetime, timedelta, timezone
+        from unittest.mock import patch
+        import src.routers.mock_exam as mock_mod
+
+        uid, store = signed_in_user
+        client = TestClient(app)
+
+        # T1: Guest rejection
+        anon_client = TestClient(app)
+        app_overrides_backup = dict(app.dependency_overrides)
+        app.dependency_overrides.clear()
+        try:
+            assert anon_client.get("/api/v1/mock-exam/badge/status").status_code in (401, 403, 422)
+            assert anon_client.post("/api/v1/mock-exam/badge/start", json={"level": "N5"}).status_code in (401, 403, 422)
+        finally:
+            app.dependency_overrides.update(app_overrides_backup)
+
+        def _fake_exam(lvl, exam_mode="strict"):
+            cfg = mock_mod.EXAM_CONFIG[lvl]
+            return {
+                "exam_id": f"mock_{lvl}",
+                "level": lvl,
+                "mode": exam_mode,
+                "config": cfg,
+                "part1": {
+                    "title": f"{lvl} Part 1",
+                    "time_limit_seconds": cfg["part1_min"] * 60,
+                    "questions": [
+                        {
+                            "id": f"p1_{i}",
+                            "section": "reading" if i > 5 else "vocabulary",
+                            "options": ["1", "2"],
+                            "correct_answer": "1",
+                        }
+                        for i in range(1, 11)
+                    ],
+                },
+                "part2": {
+                    "title": f"{lvl} Part 2",
+                    "time_limit_seconds": cfg["part2_min"] * 60,
+                    "questions": [
+                        {"id": f"p2_{i}", "section": "listening", "options": ["1", "2"], "correct_answer": "1"}
+                        for i in range(1, 11)
+                    ],
+                },
+            }
+
+        with patch.object(mock_mod, "_build_exam_payload", side_effect=_fake_exam):
+            # T2 & T3: Level-wise expiry (N1 = 185 min) & Single active lock
+            r_n1 = client.post("/api/v1/mock-exam/badge/start", json={"level": "N1"})
+            assert r_n1.status_code == 200
+            d_n1 = r_n1.json()
+            assert "correct_answer" not in d_n1["exam"]["part1"]["questions"][0]
+            dur_n1 = (
+                datetime.fromisoformat(d_n1["expires_at"]) - datetime.fromisoformat(d_n1["started_at"])
+            ).total_seconds()
+            assert dur_n1 == 185 * 60
+
+            r_dup = client.post("/api/v1/mock-exam/badge/start", json={"level": "N5"})
+            assert r_dup.status_code == 409
+
+            # Save draft & T5: < 90% submit triggers 1h cooldown
+            r_draft = client.post(
+                "/api/v1/mock-exam/badge/save-draft",
+                json={"attempt_id": d_n1["attempt_id"], "current_stage": "part2", "draft_answers": {"p1_1": "1"}},
+            )
+            assert r_draft.status_code == 200
+
+            r_early = client.post(
+                "/api/v1/mock-exam/badge/submit",
+                json={"attempt_id": d_n1["attempt_id"], "answers": {"p1_1": "1"}},
+            )
+            assert r_early.status_code == 200
+            assert r_early.json()["cooldown_until"] is not None
+            assert r_early.json()["consecutive_passes"] == 0
+
+            # Double submit rejected
+            assert (
+                client.post(
+                    "/api/v1/mock-exam/badge/submit",
+                    json={"attempt_id": d_n1["attempt_id"], "answers": {"p1_1": "1"}},
+                ).status_code
+                == 404
+            )
+
+            # Cooldown blocks immediate restart
+            assert client.post("/api/v1/mock-exam/badge/start", json={"level": "N3"}).status_code == 429
+
+            # Clear cooldown for next test: T6 & T7 (>=90% immediate retry, skip N5/N4 -> N3 2x promotion)
+            store.badge_progress[(uid, "N1")]["cooldown_until"] = (
+                datetime.now(timezone.utc) - timedelta(seconds=5)
+            ).isoformat()
+
+            full_pass_answers = {f"p1_{i}": "1" for i in range(1, 11)} | {f"p2_{i}": "1" for i in range(1, 11)}
+            for expected_streak, expected_earned in [(1, False), (2, True)]:
+                rs = client.post("/api/v1/mock-exam/badge/start", json={"level": "N3"})
+                assert rs.status_code == 200
+                aid = rs.json()["attempt_id"]
+                rsub = client.post("/api/v1/mock-exam/badge/submit", json={"attempt_id": aid, "answers": full_pass_answers})
+                assert rsub.status_code == 200
+                body = rsub.json()
+                assert body["passed"] is True
+                assert body["cooldown_until"] is None
+                assert body["consecutive_passes"] == expected_streak
+                assert body["badge_earned"] is expected_earned
+                if expected_earned:
+                    assert body["badge_serial"] == 1
+                    assert body["total_earners"] == 1
+
+            assert store.profile_ranks[uid] == "N3"
+            assert client.post("/api/v1/mock-exam/badge/start", json={"level": "N3"}).status_code == 403
+
+            # T8: N1 requires 3 consecutive passes & resets on fail
+            for _ in range(2):
+                rs = client.post("/api/v1/mock-exam/badge/start", json={"level": "N1"})
+                assert rs.status_code == 200
+                rsub = client.post("/api/v1/mock-exam/badge/submit", json={"attempt_id": rs.json()["attempt_id"], "answers": full_pass_answers})
+                assert rsub.json()["badge_earned"] is False
+            assert store.badge_progress[(uid, "N1")]["consecutive_passes"] == 2
+
+            # Fail 3rd attempt -> resets to 0
+            rs_fail = client.post("/api/v1/mock-exam/badge/start", json={"level": "N1"})
+            fail_answers = {f"p1_{i}": "2" for i in range(1, 11)} | {f"p2_{i}": "2" for i in range(1, 11)}
+            r_fail = client.post("/api/v1/mock-exam/badge/submit", json={"attempt_id": rs_fail.json()["attempt_id"], "answers": fail_answers})
+            assert r_fail.json()["passed"] is False
+            assert r_fail.json()["consecutive_passes"] == 0
+            assert store.profile_ranks[uid] == "N3"
+            assert client.post("/api/v1/mock-exam/badge/start", json={"level": "N3"}).status_code == 403
+
+            # T4: Expired active exam auto-reconciles on /badge/status
+            rs_exp = client.post("/api/v1/mock-exam/badge/start", json={"level": "N5"})
+            assert rs_exp.status_code == 200
+            exp_id = rs_exp.json()["attempt_id"]
+            store.badge_attempts[exp_id]["expires_at"] = (datetime.now(timezone.utc) - timedelta(seconds=10)).isoformat()
+            r_stat = client.get("/api/v1/mock-exam/badge/status")
+            assert r_stat.status_code == 200
+            assert r_stat.json()["active_attempt"] is None
+            assert r_stat.json()["global_cooldown_until"] is not None
+
+
 
 
 

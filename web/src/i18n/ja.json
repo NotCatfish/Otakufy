@@ -35,6 +35,7 @@
   "Total XP": "総経験値",
   "LEVEL": "レベル",
   "study_modules": "学習モジュール",
+  "Kana": "文字",
   "Kanji": "漢字",
   "Vocabulary": "単語",
   "Grammar": "文法",
@@ -496,5 +497,9 @@
   "Log in or create an account to unlock daily quests and earn XP.": "ログインまたは新規登録するとデイリークエストとXPが解放されます。",
   "Log In": "ログイン",
   "Community Suggestions": "コミュニティからの提案",
-  "Vote on existing features or share your own ideas for Otakufy.": "既存の機能に投票したり、Otakufyへの新しいアイデアを投稿できます。"
+  "Vote on existing features or share your own ideas for Otakufy.": "既存の機能に投票したり、Otakufyへの新しいアイデアを投稿できます。",
+  "Where should beginners start? (Hiragana & Katakana vs. JLPT N5)": "初心者は何から始めるべきですか？（ひらがな・カタカナ vs JLPT N5）",
+  "Always learn Hiragana and Katakana first in the Kana module, then move on to JLPT N5 through N1.": "まず「文字」モジュールでひらがな・カタカナを習得してから、JLPT N5〜N1へ進むのがおすすめです。",
+  "Step 1 — Kana (Hiragana & Katakana): Master all basic gojuon, dakuten, yoon combinations, and extended katakana before starting Kanji or grammar.": "ステップ1 — 文字（ひらがな・カタカナ）：漢字や文法を始める前に、五十音・濁音・拗音・外来語カタカナをマスターしましょう。",
+  "Step 2 — JLPT N5 to N1: Once you can read Kana smoothly, begin JLPT N5 and progress upward through N4, N3, N2, and N1.": "ステップ2 — JLPT N5〜N1：かなをスムーズに読めるようになったら、JLPT N5から始めてN4・N3・N2・N1へと段階的に進みましょう。"
 }

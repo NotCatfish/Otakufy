@@ -26,8 +26,6 @@ export default function LevelSelector({ category, currentTheme, engineState }) {
     } else if (category === 'vocabulary' || category === 'grammar') {
       setLevel(lvl);
       setAppState('select_vocab_type');
-    } else if (category === 'kana') {
-      engineState.loadVocabData(lvl, 'random');
     } else {
       loadLevelData(lvl);
     }
@@ -47,7 +45,7 @@ export default function LevelSelector({ category, currentTheme, engineState }) {
 
       <SmoothFade delay={0.1} className="flex flex-col items-center">
         <SmoothFade as="h1" delay={0.1} className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-bold mb-6 tracking-tight capitalize text-white">
-          {lang === 'ja' ? (category === 'vocabulary' ? '単語' : category === 'grammar' ? '文法' : category === 'kanji' ? '漢字' : category === 'comprehension' ? '読解' : category === 'listening' ? '聴解' : category === 'random' ? 'ランダム' : category) : category}
+          {lang === 'ja' ? (category === 'kana' ? '文字' : category === 'vocabulary' ? '単語' : category === 'grammar' ? '文法' : category === 'kanji' ? '漢字' : category === 'comprehension' ? '読解' : category === 'listening' ? '聴解' : category === 'random' ? 'ランダム' : category) : (category === 'kana' ? 'Kana' : category)}
         </SmoothFade>
         <p className="text-xl md:text-2xl font-medium opacity-60 mb-6 text-white">
           <RevealText text={lang === 'ja' ? '開始するレベルを選択してください' : 'Select a proficiency level to begin'} baseDelay={0.1} charDelay={0.02} />
@@ -62,11 +60,14 @@ export default function LevelSelector({ category, currentTheme, engineState }) {
       </SmoothFade>
 
       <SmoothFade delay={0.1} className="flex flex-wrap justify-center gap-5 w-full max-w-[1040px] mt-4">
-        {['N1', 'N2', 'N3', 'N4', 'N5', 'SRS', category === 'random' ? 'Global' : 'Random'].map((lvl, index) => {
+        {(category === 'kana'
+          ? ['Hiragana', 'Katakana', 'Random', 'SRS']
+          : ['N1', 'N2', 'N3', 'N4', 'N5', 'SRS', category === 'random' ? 'Global' : 'Random']
+        ).map((lvl, index) => {
           const kanjiMap = { '1': '一', '2': '二', '3': '三', '4': '四', '5': '五' };
           const displayLvl = lang === 'ja'
-            ? lvl.replace('N', 'Ｎ').replace('SRS', 'ＳＲＳ').replace(/[1-5]/g, s => kanjiMap[s] || s)
-            : lvl;
+            ? (lvl === 'Hiragana' ? 'ひらがな' : lvl === 'Katakana' ? 'カタカナ' : lvl.replace('N', 'Ｎ').replace('SRS', 'ＳＲＳ').replace(/[1-5]/g, s => kanjiMap[s] || s))
+            : (category === 'kana' && lvl === 'Random' ? 'Mixed' : lvl);
           return (
             <button
               key={lvl}
@@ -74,13 +75,19 @@ export default function LevelSelector({ category, currentTheme, engineState }) {
               className="mb-module mb-module-themed w-full sm:w-[236px] h-36 flex flex-col items-center justify-center group cursor-pointer transition-all px-4"
             >
               <span className={`text-3xl font-bold ${currentTheme.color} transition-colors tracking-tight whitespace-nowrap`}>
-                <RevealText text={lvl === 'Global' && lang === 'ja' ? '全レベル' : lvl === 'Random' && lang === 'ja' ? 'ランダム' : displayLvl} baseDelay={0.1 + (index * 0.02)} />
+                <RevealText text={lvl === 'Global' && lang === 'ja' ? '全レベル' : lvl === 'Random' && lang === 'ja' ? (category === 'kana' ? 'ミックス' : 'ランダム') : displayLvl} baseDelay={0.1 + (index * 0.02)} />
               </span>
               <span className={`text-[11px] font-medium uppercase tracking-[0.16em] mt-2.5 ${currentTheme.color} opacity-80 group-hover:opacity-100 transition-colors text-center leading-snug`}>
                 <RevealText
                   text={
                     lvl === 'SRS'
                       ? (lang === 'ja' ? '間隔反復' : 'Spaced Rep')
+                      : lvl === 'Hiragana'
+                      ? (lang === 'ja' ? '基本・濁音・拗音' : 'Basic, Dakuten & Yoon')
+                      : lvl === 'Katakana'
+                      ? (lang === 'ja' ? '基本・外来語表記' : 'Basic, Yoon & Extended')
+                      : lvl === 'Random' && category === 'kana'
+                      ? (lang === 'ja' ? 'ひらがな＋カタカナ' : 'Hiragana & Katakana')
                       : lvl === 'N1'
                       ? (lang === 'ja' ? '上級マスター' : 'Advanced Mastery')
                       : lvl === 'N2'

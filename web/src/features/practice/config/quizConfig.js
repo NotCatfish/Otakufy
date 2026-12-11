@@ -89,6 +89,7 @@ export const LISTENING_TYPES_CONFIG = {
 };
 
 export const THEME_MAP = {
+  kana: { color: "text-[var(--muted-text)] group-hover:text-[var(--foreground)]", border: "", bgHover: "", shadow: "" },
   kanji: { color: "text-[var(--muted-text)] group-hover:text-[var(--foreground)]", border: "", bgHover: "", shadow: "" },
   vocabulary: { color: "text-[var(--muted-text)] group-hover:text-[var(--foreground)]", border: "", bgHover: "", shadow: "" },
   grammar: { color: "text-[var(--muted-text)] group-hover:text-[var(--foreground)]", border: "", bgHover: "", shadow: "" },

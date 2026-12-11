@@ -13,6 +13,7 @@ import { calculateLevelStats, getAutoJlptLevel } from '@/features/profile/utils/
 import PageContainer from './PageContainer';
 import RevealText from './RevealText';
 import SmoothFade from './SmoothFade';
+import JlptRankBadge from './JlptRankBadge';
 
 import { supabase } from '@/features/auth/frontend/supabaseClient';
 import { useLanguage } from '@/context/LanguageContext';
@@ -198,7 +199,7 @@ export default function DashboardClient({ initialProfile }) {
                 )} ${t("Day Login Streak")}`}</span>
               </SmoothFade>
               <SmoothFade 
-                delay={4.2}
+                delay={0.85}
                 className={`inline-flex items-center px-3.5 py-1.5 rounded-full bg-[var(--badge-xp-bg)] border border-[var(--badge-xp-border)] text-[var(--badge-xp-text)] font-medium text-[14px] mb-mono`}
               >
                 <span>{`${toKanji(totalXp.toLocaleString())} ${t("Total XP")}`}</span>
@@ -208,13 +209,18 @@ export default function DashboardClient({ initialProfile }) {
                 const isGoalReached = dailyXp >= xpGoal;
                 return (
                   <SmoothFade 
-                    delay={4.4}
+                    delay={0.9}
                     className={`inline-flex items-center px-3.5 py-1.5 rounded-full bg-[var(--badge-xp-bg)] border border-[var(--badge-xp-border)] text-[var(--badge-xp-text)] font-medium text-[14px] mb-mono transition-all duration-500 ${isGoalReached ? 'shadow-[0_0_15px_rgba(var(--theme-rgb),0.4)]' : ''}`}
                   >
                     <span>{`${toKanji(dailyXp.toLocaleString())} ${t("Daily XP Gained")}`}</span>
                   </SmoothFade>
                 );
               })()}
+              {authResolved && profile?.id && (
+                <SmoothFade delay={0.95}>
+                  <JlptRankBadge rank={profile?.jlpt_rank} />
+                </SmoothFade>
+              )}
             </div>
           </div>
           
@@ -312,6 +318,7 @@ export default function DashboardClient({ initialProfile }) {
           </div>
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4 md:gap-6">
             {[
+              { text: "Kana", path: "kana", glyph: "あ" },
               { text: "Kanji", path: "kanji", glyph: "漢" },
               { text: "Vocabulary", path: "vocabulary", Icon: BookA },
               { text: "Grammar", path: "grammar", glyph: "文" },

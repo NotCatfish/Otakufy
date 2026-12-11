@@ -6,6 +6,7 @@ import ProfileRepository from '../repositories/ProfileRepository';
 import DefaultAvatar from './DefaultAvatar';
 import { calculateLevelStats } from '../utils/levelUtils';
 import { useLanguage } from '@/context/LanguageContext';
+import JlptRankBadge from '@/components/JlptRankBadge';
 import PasswordResetBanner from './PasswordResetBanner';
 import ConnectedAuthSection from './ConnectedAuthSection';
 import PrivacyVisibilityCard from './PrivacyVisibilityCard';
@@ -18,6 +19,8 @@ export default function ProfileSettings() {
   const [session, setSession] = useState(null);
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [badgeStatus, setBadgeStatus] = useState(null);
+  const [studyStats, setStudyStats] = useState({});
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [username, setUsername] = useState('');
@@ -57,6 +60,35 @@ export default function ProfileSettings() {
         if (!pwdErr && typeof pwdCheck === 'boolean') {
           setHasActualPassword(pwdCheck);
         }
+        fetch('/api/mock-exam/badge/status', {
+          headers: { Authorization: `Bearer ${currentSession.access_token}` },
+          cache: 'no-store',
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => {
+            if (d) setBadgeStatus(d);
+          })
+          .catch(() => {});
+
+        supabase
+          .from('user_study_stats')
+          .select('category, jlpt_level, attempts, correct')
+          .eq('user_id', currentSession.user.id)
+          .then(({ data: statRows }) => {
+            if (!Array.isArray(statRows)) return;
+            const grouped = {};
+            statRows.forEach((row) => {
+              const cat = row.category;
+              const lvl = row.jlpt_level;
+              const attempts = Number(row.attempts || 0);
+              const correct = Number(row.correct || 0);
+              const accuracy = attempts > 0 ? Math.round((correct * 1000) / attempts) / 10 : 0;
+              if (!grouped[cat]) grouped[cat] = {};
+              grouped[cat][lvl] = { attempts, correct, accuracy };
+            });
+            setStudyStats(grouped);
+          })
+          .catch(() => {});
       }
 
       if (typeof window !== 'undefined') {
@@ -469,9 +501,12 @@ export default function ProfileSettings() {
         </div>
 
         <div className="lg:col-span-5 bg-[var(--surface)] border border-[var(--strong-border)] rounded-2xl p-6 sm:p-8 shadow-xl flex flex-col justify-between space-y-6">
-          <div>
-            <h2 className="text-[22px] font-bold text-white mb-1">{t('Current Progression')}</h2>
-            <p className="text-[16px] text-white/50">{t('Your active XP milestones and level target.')}</p>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-[22px] font-bold text-white mb-1">{t('Current Progression')}</h2>
+              <p className="text-[16px] text-white/50">{t('Your active XP milestones and level target.')}</p>
+            </div>
+            <JlptRankBadge rank={profile?.jlpt_rank} />
           </div>
 
           <div className="space-y-5">
@@ -497,7 +532,107 @@ export default function ProfileSettings() {
                 {xpForNext - currentLevelXp} XP {t('to Level')} {calculatedLevel + 1}
               </span>
             </div>
+
+            {badgeStatus?.progress && (
+              <div className="pt-4 border-t border-[var(--strong-border)] space-y-2">
+                <div className="text-[11px] uppercase tracking-widest text-white/50 font-semibold">
+                  JLPT Badge Progress
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {['N5', 'N4', 'N3', 'N2', 'N1'].map((lvl) => {
+                    const p = badgeStatus.progress[lvl] || {};
+                    return (
+                      <span
+                        key={lvl}
+                        className="px-2.5 py-1 rounded-lg border border-[var(--strong-border)] bg-[var(--card-bg)] dark:bg-[#262626] text-[11px] font-mono text-[var(--foreground)] dark:text-white"
+                      >
+                        {lvl}:{' '}
+                        {p.badge_earned
+                          ? p.badge_serial
+                            ? `#${p.badge_serial}/${p.total_earners || p.badge_serial}`
+                            : 'EARNED'
+                          : `${p.consecutive_passes || 0}/${p.required_passes || (lvl === 'N1' ? 3 : 2)}`}
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
+        </div>
+      </div>
+
+      {/* Private Owner-Only Study Breakdown */}
+      <div className="mb-8 bg-[var(--surface)] border border-[var(--strong-border)] rounded-2xl p-6 sm:p-8 shadow-xl space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-xl font-bold text-[var(--foreground)] dark:text-white">
+              Study Breakdown
+            </h2>
+            <p className="text-xs text-[var(--muted-text)]">
+              Private — only visible to you. Shows cards attempted, correct, and accuracy by section and level.
+            </p>
+          </div>
+          {(() => {
+            let totA = 0;
+            let totC = 0;
+            Object.values(studyStats).forEach((lvls) =>
+              Object.values(lvls || {}).forEach((v) => {
+                totA += v.attempts || 0;
+                totC += v.correct || 0;
+              })
+            );
+            const overall = totA > 0 ? Math.round((totC * 1000) / totA) / 10 : null;
+            return (
+              <span className="px-3 py-1 rounded-full border border-[var(--strong-border)] bg-[var(--card-bg)] dark:bg-[#262626] text-xs font-mono font-semibold text-[var(--foreground)] dark:text-white">
+                {overall !== null ? `Overall: ${overall}% (${totC}/${totA})` : 'No cards logged yet'}
+              </span>
+            );
+          })()}
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {[
+            { key: 'kana', label: 'Kana', levels: ['Hiragana', 'Katakana'] },
+            { key: 'kanji', label: 'Kanji', levels: ['N5', 'N4', 'N3', 'N2', 'N1'] },
+            { key: 'vocabulary', label: 'Vocabulary', levels: ['N5', 'N4', 'N3', 'N2', 'N1'] },
+            { key: 'grammar', label: 'Grammar', levels: ['N5', 'N4', 'N3', 'N2', 'N1'] },
+            { key: 'comprehension', label: 'Reading', levels: ['N5', 'N4', 'N3', 'N2', 'N1'] },
+            { key: 'listening', label: 'Listening', levels: ['N5', 'N4', 'N3', 'N2', 'N1'] },
+          ].map((sec) => {
+            const catMap = studyStats[sec.key] || {};
+            const secTotal = sec.levels.reduce((acc, l) => acc + (catMap[l]?.attempts || 0), 0);
+            return (
+              <div
+                key={sec.key}
+                className="rounded-xl border border-[var(--strong-border)] bg-[var(--card-bg)] dark:bg-[#262626] p-4 space-y-2.5"
+              >
+                <div className="flex items-center justify-between border-b border-[var(--strong-border)]/60 pb-2">
+                  <span className="text-sm font-bold text-[var(--foreground)] dark:text-white">{sec.label}</span>
+                  <span className="text-[11px] font-mono text-[var(--muted-text)]">
+                    {secTotal} {secTotal === 1 ? 'card' : 'cards'}
+                  </span>
+                </div>
+                <div className="space-y-1">
+                  {sec.levels.map((lvl) => {
+                    const row = catMap[lvl];
+                    return (
+                      <div key={lvl} className="flex items-center justify-between text-xs font-mono">
+                        <span className="text-[var(--muted-text)]">{lvl}</span>
+                        {row && row.attempts > 0 ? (
+                          <span className="text-[var(--foreground)] dark:text-white">
+                            {row.correct}/{row.attempts} ({row.accuracy}%)
+                          </span>
+                        ) : (
+                          <span className="text-[var(--muted-text)] opacity-60">0/0 (—)</span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
 

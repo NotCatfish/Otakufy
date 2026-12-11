@@ -21,6 +21,10 @@ export const metadata = {
 
 const PLATFORM_SECTIONS = [
   {
+    name: 'Kana (Hiragana & Katakana)',
+    desc: 'Start here: master all 107 Hiragana and 138 Katakana characters (gojuon, dakuten, yoon, and extended loanwords) before JLPT.',
+  },
+  {
     name: 'Kanji',
     desc: 'Drill kanji meanings, onyomi/kunyomi readings, and compounds with spaced repetition.',
   },
@@ -88,6 +92,28 @@ export default function GuidePage() {
               <p className="text-xs text-[var(--muted-text)] leading-relaxed">{sec.desc}</p>
             </div>
           ))}
+        </div>
+      </section>
+
+      <section aria-label="Recommended Learning Order" className="mb-8 sm:mb-12">
+        <div className="mb-card mb-card-static rounded-xl p-5 border border-[var(--card-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <div className="text-xs uppercase tracking-[0.18em] text-[var(--heading-color)] font-semibold mb-1">
+              Recommended Learning Order
+            </div>
+            <h2 className="text-lg font-bold text-[var(--foreground)]">
+              1. Learn Hiragana &amp; Katakana First → 2. Progress Through JLPT N5–N1
+            </h2>
+            <p className="text-xs sm:text-sm text-[var(--muted-text)] leading-relaxed mt-1 max-w-2xl">
+              If you are new to Japanese, start in the Kana module to lock in all Hiragana and Katakana combinations first, then move on to JLPT N5 Vocabulary, Grammar, and Kanji.
+            </p>
+          </div>
+          <Link
+            href="/practice/kana"
+            className="shrink-0 px-4 py-2.5 rounded-lg border border-[var(--strong-border)] bg-[var(--card-bg)] text-xs font-bold uppercase tracking-wider text-[var(--foreground)] hover:bg-[var(--foreground)] hover:text-[var(--background)] transition-colors text-center"
+          >
+            Start Kana Practice →
+          </Link>
         </div>
       </section>
 

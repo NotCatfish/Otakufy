@@ -31,6 +31,8 @@ ALL_DATA_FILES = [
         for cat in ("kanji", "vocabulary", "grammar", "comprehension")
         for lvl in ("N5", "N4", "N3", "N2", "N1")
     ],
+    "decks/kana_Hiragana.json",
+    "decks/kana_Katakana.json",
 ]
 
 _HTTP_CLIENT: httpx.Client | None = None

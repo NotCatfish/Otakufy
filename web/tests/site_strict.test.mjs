@@ -605,6 +605,9 @@ test('Round 7 Phase 3 & 4: Dead RPC cleanup, consolidated migration order, workf
   const xpIdx = migFiles.indexOf('20261214_xp_per_question_and_5q_streak.sql');
   const questIdx = migFiles.indexOf('20261215_atomic_daily_xp_and_quests.sql');
   const autoClaimIdx = migFiles.indexOf('20261216_auto_claim_completed_quests.sql');
+  const lbRankIdx = migFiles.indexOf('20261217_02_leaderboard_jlpt_rank.sql');
+  const statsRankIdx = migFiles.indexOf('20261217_03_badge_ranks_and_study_stats.sql');
+  const badgeIdx = migFiles.indexOf('20261217_jlpt_badge_exams.sql');
   assert.ok(
     r7Idx1 !== -1 &&
       r7Idx2 > r7Idx1 &&
@@ -613,8 +616,11 @@ test('Round 7 Phase 3 & 4: Dead RPC cleanup, consolidated migration order, workf
       quizIdx > mockIdx &&
       xpIdx > quizIdx &&
       questIdx > xpIdx &&
-      autoClaimIdx === migFiles.length - 1 &&
-      autoClaimIdx > questIdx
+      autoClaimIdx > questIdx &&
+      lbRankIdx > autoClaimIdx &&
+      statsRankIdx > lbRankIdx &&
+      badgeIdx === migFiles.length - 1 &&
+      badgeIdx > statsRankIdx
   );
 
   const consolSql = readRel(ROOT_DIR, 'supabase/migrations/20261211_02_round7_security_consolidation.sql');

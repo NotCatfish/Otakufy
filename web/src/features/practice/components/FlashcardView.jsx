@@ -81,6 +81,7 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
     displayCategory === 'grammar' ||
     displayCategory === 'comprehension' ||
     displayCategory === 'listening';
+  const effectiveSkipEnglish = displayCategory === 'kana' ? true : skipEnglish;
   const cardFlipKey = `${currentCard?.id ?? ''}:${currentIndex}`;
   const isMobileCardFlipped =
     flipState.key === cardFlipKey && flipState.value !== null
@@ -265,7 +266,7 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
         handleVocabAnswer(selectedOption);
       } else if (e.key === 'Spacebar' || e.key === ' ') {
         e.preventDefault();
-        if (status !== 'idle' || displayCategory !== 'kanji') playAudio();
+        if (status !== 'idle' || (displayCategory !== 'kanji' && displayCategory !== 'kana')) playAudio();
         else showToast('Audio can only be played after the question is answered.');
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
@@ -345,7 +346,7 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
             type="button"
             onClick={playAudio}
             className={`min-h-[36px] sm:min-h-[42px] min-w-[36px] sm:min-w-[42px] px-3 sm:px-4 py-1.5 text-[11px] sm:text-xs font-bold rounded-full border transition-all flex items-center justify-center whitespace-nowrap ${
-              status === 'idle' && displayCategory === 'kanji'
+              status === 'idle' && (displayCategory === 'kanji' || displayCategory === 'kana')
                 ? 'bg-[var(--card-bg)] dark:bg-[#262626] border-[var(--strong-border)]/50 dark:border-white/10 text-[var(--muted-text)] dark:text-white/25 cursor-not-allowed opacity-60'
                 : 'bg-[var(--card-bg)] dark:bg-[#262626] border-[var(--strong-border)] dark:border-white/20 text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] cursor-pointer'
             }`}
@@ -550,7 +551,7 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
             const viaSubmitButton = submitButtonClickedRef.current;
             submitButtonClickedRef.current = false;
 
-            if (!viaSubmitButton && !skipEnglish && document.activeElement?.id === 'reading-input') {
+            if (!viaSubmitButton && !effectiveSkipEnglish && document.activeElement?.id === 'reading-input') {
               e.preventDefault();
               document.getElementById('meaning-input')?.focus({ preventScroll: true });
               return;
@@ -575,7 +576,7 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
               id="reading-input"
               type="text"
               inputMode="text"
-              enterKeyHint={status === 'idle' ? (skipEnglish ? 'send' : 'next') : 'next'}
+              enterKeyHint={status === 'idle' ? (effectiveSkipEnglish ? 'send' : 'next') : 'next'}
               placeholder={tLocal('Reading (Romaji / Kana)')}
               value={readingInput}
               onChange={(e) => {
@@ -583,7 +584,7 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
                 setReadingInput(wanakana.toKana(e.target.value.toLowerCase(), { IMEMode: true }));
               }}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && status === 'idle' && !skipEnglish) {
+                if (e.key === 'Enter' && status === 'idle' && !effectiveSkipEnglish) {
                   e.preventDefault();
                   document.getElementById('meaning-input')?.focus({ preventScroll: true });
                 }
@@ -599,7 +600,7 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
             />
           </div>
 
-          {!skipEnglish && (
+          {!effectiveSkipEnglish && (
             <div className="flex flex-col mb-4 sm:mb-10">
               <input
                 id="meaning-input"

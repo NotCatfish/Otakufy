@@ -127,7 +127,7 @@ export function useFlashcardAudio({
   };
 
   const playAudio = async () => {
-    if (status === 'idle' && displayCategory === 'kanji') {
+    if (status === 'idle' && (displayCategory === 'kanji' || displayCategory === 'kana')) {
       onKanjiLockedToast?.('Audio can only be played after the question is answered.');
       return;
     }

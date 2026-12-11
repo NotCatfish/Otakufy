@@ -5,6 +5,18 @@ import Link from 'next/link';
 export const revalidate = 86400;
 
 const CATEGORY_SEO = {
+  kana: {
+    title: 'Hiragana & Katakana Practice & Flashcards | Otakufy',
+    description:
+      'Master all Japanese Hiragana and Katakana characters—including basic gojuon, dakuten, yoon combinations, and extended katakana—with instant local checking and SRS.',
+    heading: 'Japanese Kana Practice Guide (Hiragana & Katakana)',
+    intro:
+      'Build instant recognition and typing fluency across all Hiragana and Katakana combinations, including dakuten, yoon digraphs, and extended loanword katakana.',
+    samples: [
+      { prompt: 'あ 〜 ん (Hiragana)', detail: 'Basic 46 Gojuon, 25 Dakuten/Handakuten, and 36 Yoon combinations.' },
+      { prompt: 'ア 〜 ン (Katakana)', detail: 'All standard Katakana plus extended loanword combinations (ファ, ティ, ヴァ).' },
+    ],
+  },
   kanji: {
     title: 'JLPT Kanji Practice & SRS Flashcards (N5–N1)',
     description:

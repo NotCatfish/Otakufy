@@ -8,6 +8,7 @@ import DefaultAvatar from '@/features/profile/frontend/DefaultAvatar';
 import { calculateLevelStats } from '@/features/profile/utils/levelUtils';
 import PageContainer from '../../../components/PageContainer';
 import { useLanguage } from '@/context/LanguageContext';
+import JlptRankBadge from '../../../components/JlptRankBadge';
 
 export default function PublicProfilePage() {
   const { id } = useParams();
@@ -113,11 +114,21 @@ export default function PublicProfilePage() {
             {profile.xp === null ? (lang === 'ja' ? '非公開プロフィール' : 'Private Profile') : (lang === 'ja' ? '公開プロフィール' : 'Public Profile')}
           </p>
 
-          <div className="flex justify-center md:justify-start gap-12">
+          <div className="flex justify-center md:justify-start items-center flex-wrap gap-8 md:gap-12">
             <div className="flex flex-col">
               <span className="mb-label mb-1">{t('LEVEL')}</span>
               <span className="text-3xl text-white font-semibold">{toKanji(calculatedLevel)}</span>
             </div>
+            <div className="flex flex-col items-center md:items-start">
+              <span className="mb-label mb-1.5">{lang === 'ja' ? 'JLPT 認定ランク' : 'JLPT Rank'}</span>
+              <JlptRankBadge rank={profile.jlpt_rank} />
+            </div>
+            {profile.overall_accuracy !== null && profile.overall_accuracy !== undefined && (
+              <div className="flex flex-col items-center md:items-start">
+                <span className="mb-label mb-1">{lang === 'ja' ? '総合正答率' : 'Overall Accuracy'}</span>
+                <span className="text-2xl text-white font-semibold mb-mono">{profile.overall_accuracy}%</span>
+              </div>
+            )}
             <div className="flex flex-col">
               <span className="mb-label mb-1">{lang === 'ja' ? '総経験値' : 'Total XP'}</span>
               <span className="text-3xl mb-mono font-semibold text-white">{profile.xp !== null ? toKanji(profile.xp.toLocaleString()) : (lang === 'ja' ? '非公開' : 'Hidden')}</span>

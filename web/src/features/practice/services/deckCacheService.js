@@ -34,7 +34,7 @@ export function buildDeckCacheKey(category, selectedLevel, typeId = null) {
   if (category === 'listening' && typeId && typeId !== 'random') {
     return `otakufy_cache_listening_${DECK_CACHE_VERSION}_${selectedLevel}_${typeId}`;
   }
-  if (category === 'kanji' || category === 'comprehension' || category === 'listening') {
+  if (category === 'kanji' || category === 'kana' || category === 'comprehension' || category === 'listening') {
     return `otakufy_cache_${category}_${DECK_CACHE_VERSION}_${selectedLevel}`;
   }
   return `otakufy_cache_${category}_${DECK_CACHE_VERSION}_${selectedLevel}_${typeId}`;
@@ -44,7 +44,7 @@ export function buildSaveKey(category, selectedLevel, typeId = null) {
   if (category === 'listening' && typeId && typeId !== 'random') {
     return `listening_${selectedLevel}_${typeId}`;
   }
-  if (category === 'random' || category === 'kanji' || category === 'comprehension' || category === 'listening') {
+  if (category === 'random' || category === 'kanji' || category === 'kana' || category === 'comprehension' || category === 'listening') {
     return `${category}_${selectedLevel}`;
   }
   return `${category}_${selectedLevel}_${typeId}`;

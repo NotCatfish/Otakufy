@@ -150,8 +150,10 @@ export const useQuizEngine = (category) => {
     });
   };
 
+  const isWindowBatchedCategory = category === 'kanji' || category === 'kana';
+
   const flushKanjiBatch = ({ keepalive = false } = {}) => {
-    if (isGuest || category !== 'kanji' || level === 'SRS') return;
+    if (isGuest || !isWindowBatchedCategory || level === 'SRS') return;
     if (kanjiBatchBufferRef.current.length === 0) return;
     const activeMk = practiceModeKey || buildPracticeModeKey(category, level, vocabType);
     if (!activeMk) return;
@@ -178,7 +180,7 @@ export const useQuizEngine = (category) => {
 
   const prefetchKanjiWindow = (cardsSlice, modeKeyOverride = null) => {
     const activeMk = modeKeyOverride || practiceModeKey || buildPracticeModeKey(category, level, vocabType);
-    if (!activeMk || category !== 'kanji' || level === 'SRS' || isGuest) return;
+    if (!activeMk || !isWindowBatchedCategory || level === 'SRS' || isGuest) return;
     const neededIds = (cardsSlice || [])
       .map((c) => (c?.id != null ? String(c.id) : ''))
       .filter((id) => id && !kanjiWindowCacheRef.current.has(id) && !kanjiWindowInFlightRef.current.has(id))
@@ -473,7 +475,7 @@ export const useQuizEngine = (category) => {
       ensureQuizSessionId(finalAmount, { forceNew: true }).catch((e) => {
         console.error('Failed to generate secure session token', e);
       });
-      if (category === 'kanji' && level !== 'SRS') {
+      if (isWindowBatchedCategory && level !== 'SRS') {
         kanjiWindowCacheRef.current.clear();
         kanjiWindowInFlightRef.current.clear();
         kanjiBatchBufferRef.current = [];
@@ -575,7 +577,7 @@ export const useQuizEngine = (category) => {
     if (status !== 'idle' || gradingInFlightRef.current) return false;
     setValidationError('');
 
-    const skipEnglish = getSetting(SETTINGS_KEYS.SKIP_ENGLISH_MEANING, false);
+    const skipEnglish = category === 'kana' ? true : getSetting(SETTINGS_KEYS.SKIP_ENGLISH_MEANING, false);
     const isReadingFilled = readingInput.trim().length > 0;
     const isMeaningFilled = meaningInput.trim().length > 0;
 
@@ -603,7 +605,7 @@ export const useQuizEngine = (category) => {
       return true;
     }
 
-    if (category === 'kanji' && level !== 'SRS') {
+    if (isWindowBatchedCategory && level !== 'SRS') {
       const cachedBlob = kanjiWindowCacheRef.current.get(String(currentCard.id));
       const decoded = cachedBlob ? decodeKanjiAnswerBlob(String(currentCard.id), cachedBlob) : null;
       if (decoded) {
@@ -680,7 +682,7 @@ export const useQuizEngine = (category) => {
       return;
     }
 
-    if (category === 'kanji' && level !== 'SRS') {
+    if (isWindowBatchedCategory && level !== 'SRS') {
       const cachedBlob = kanjiWindowCacheRef.current.get(String(currentCard.id));
       const decoded = cachedBlob ? decodeKanjiAnswerBlob(String(currentCard.id), cachedBlob) : null;
       if (decoded) {
@@ -693,7 +695,7 @@ export const useQuizEngine = (category) => {
           action: 'reveal',
           reading_input: '',
           meaning_input: '',
-          skip_english: false,
+          skip_english: category === 'kana',
         });
         if (kanjiBatchBufferRef.current.length >= 5) {
           flushKanjiBatch();
@@ -871,7 +873,7 @@ export const useQuizEngine = (category) => {
   };
 
   useEffect(() => {
-    if (appState !== 'playing' || category !== 'kanji' || isGuest || level === 'SRS') return;
+    if (appState !== 'playing' || !isWindowBatchedCategory || isGuest || level === 'SRS') return;
     if (!Array.isArray(queue) || queue.length === 0) return;
     const windowStart = Math.floor(currentIndex / 5) * 5;
     prefetchKanjiWindow(queue.slice(windowStart, windowStart + 5));

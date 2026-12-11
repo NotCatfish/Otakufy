@@ -34,6 +34,7 @@
   "Total XP": "Total XP",
   "LEVEL": "LEVEL",
   "study_modules": "Study Modules",
+  "Kana": "Kana",
   "Kanji": "Kanji",
   "Vocabulary": "Vocabulary",
   "Grammar": "Grammar",
@@ -495,5 +496,9 @@
   "Log in or create an account to unlock daily quests and earn XP.": "Log in or create an account to unlock daily quests and earn XP.",
   "Log In": "Log In",
   "Community Suggestions": "Community Suggestions",
-  "Vote on existing features or share your own ideas for Otakufy.": "Vote on existing features or share your own ideas for Otakufy."
+  "Vote on existing features or share your own ideas for Otakufy.": "Vote on existing features or share your own ideas for Otakufy.",
+  "Where should beginners start? (Hiragana & Katakana vs. JLPT N5)": "Where should beginners start? (Hiragana & Katakana vs. JLPT N5)",
+  "Always learn Hiragana and Katakana first in the Kana module, then move on to JLPT N5 through N1.": "Always learn Hiragana and Katakana first in the Kana module, then move on to JLPT N5 through N1.",
+  "Step 1 — Kana (Hiragana & Katakana): Master all basic gojuon, dakuten, yoon combinations, and extended katakana before starting Kanji or grammar.": "Step 1 — Kana (Hiragana & Katakana): Master all basic gojuon, dakuten, yoon combinations, and extended katakana before starting Kanji or grammar.",
+  "Step 2 — JLPT N5 to N1: Once you can read Kana smoothly, begin JLPT N5 and progress upward through N4, N3, N2, and N1.": "Step 2 — JLPT N5 to N1: Once you can read Kana smoothly, begin JLPT N5 and progress upward through N4, N3, N2, and N1."
 }

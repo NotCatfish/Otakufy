@@ -10,6 +10,7 @@ import { buildNumberedMondaiGroups } from '../utils/mockExamFormatters';
 export default function StrictMockExam({
   strictSession,
   submitError = '',
+  isAdmin = false,
   onSelectAnswer,
   onAdvanceStage,
   onStartListening,
@@ -18,10 +19,15 @@ export default function StrictMockExam({
   const [now, setNow] = useState(() => Date.now());
   const [reviewPart, setReviewPart] = useState('part1');
   const [confirmAbandon, setConfirmAbandon] = useState(false);
+  const [showEarlySubmitModal, setShowEarlySubmitModal] = useState(false);
   const [activeQuestionId, setActiveQuestionId] = useState(null);
 
-  const { exam, answers, stage, part1Deadline, breakDeadline, part2Deadline, listeningStartedAt } = strictSession;
+  const { exam, answers, stage, part1Deadline, breakDeadline, part2Deadline, listeningStartedAt, mode, badgeResult } = strictSession;
+  const isBadgeMode = mode === 'badge';
   const p2Questions = exam?.part2?.questions || [];
+  const allExamQuestions = [...(exam?.part1?.questions || []), ...p2Questions];
+  const totalAnsweredAll = allExamQuestions.filter((q) => Boolean(answers[q.id])).length;
+  const totalAnsweredPct = allExamQuestions.length > 0 ? Math.round((totalAnsweredAll / allExamQuestions.length) * 100) : 0;
 
   // Wall-clock tick every 1s
   useEffect(() => {
@@ -99,8 +105,12 @@ export default function StrictMockExam({
       {/* Fixed Top Control Bar (NO Save, NO Pause, anchored below navbar across Part 1 & Part 2) */}
       <div className="fixed top-20 left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] max-w-4xl z-40 rounded-2xl border border-[var(--strong-border)] bg-[var(--background)]/92 backdrop-blur-md px-5 py-3.5 shadow-lg flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <span className="px-3 py-1 rounded-full border border-red-500/40 bg-red-500/10 text-red-400 text-[11px] font-bold uppercase tracking-[0.15em]">
-            Strict Exam
+          <span className={`px-3 py-1 rounded-full border text-[11px] font-bold uppercase tracking-[0.15em] ${
+            isBadgeMode
+              ? 'border-[var(--heading-color)] bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--heading-color)]'
+              : 'border-red-500/40 bg-red-500/10 text-red-400'
+          }`}>
+            {isBadgeMode ? 'Badge Exam' : 'Strict Exam'}
           </span>
           <span className="text-xs font-mono text-[var(--muted-text)]">
             <span className="text-[var(--foreground)] font-bold">{answeredCount}</span> / {questions.length} Answered
@@ -123,7 +133,21 @@ export default function StrictMockExam({
         <div className="flex items-center gap-3">
           {!isFinished ? (
             <>
-              {!confirmAbandon ? (
+              {isBadgeMode ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (totalAnsweredPct < 90) {
+                      setShowEarlySubmitModal(true);
+                    } else {
+                      onAdvanceStage('finished', Date.now());
+                    }
+                  }}
+                  className="px-4 py-2 rounded-full border border-[var(--strong-border)] text-xs uppercase tracking-[0.15em] text-[var(--muted-text)] hover:text-red-400 hover:border-red-400/50 transition-colors cursor-pointer"
+                >
+                  Quit
+                </button>
+              ) : !confirmAbandon ? (
                 <button
                   type="button"
                   onClick={() => setConfirmAbandon(true)}
@@ -144,7 +168,15 @@ export default function StrictMockExam({
 
               <button
                 type="button"
-                onClick={() => onAdvanceStage(stage === 'part1' ? 'break' : 'finished', Date.now())}
+                onClick={() => {
+                  if (stage === 'part1') {
+                    onAdvanceStage('break', Date.now());
+                  } else if (isBadgeMode && totalAnsweredPct < 90) {
+                    setShowEarlySubmitModal(true);
+                  } else {
+                    onAdvanceStage('finished', Date.now());
+                  }
+                }}
                 className="px-5 py-2 rounded-full border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] text-xs font-bold uppercase tracking-[0.15em] transition-all cursor-pointer"
               >
                 {stage === 'part1' ? 'Submit Part 1' : 'Submit Exam'}
@@ -163,9 +195,64 @@ export default function StrictMockExam({
       </div>
       <div className="h-24" />
 
+      {showEarlySubmitModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-fade-in">
+          <div className="bg-[var(--card-bg)] dark:bg-[#161618] border border-[var(--strong-border)] dark:border-white/20 rounded-2xl p-6 max-w-md w-full shadow-2xl space-y-4">
+            <h3 className="text-lg font-bold text-[var(--foreground)] dark:text-white">
+              Submit / Quit Early? ({totalAnsweredPct}% Answered)
+            </h3>
+            <p className="text-sm text-[var(--muted-text)] dark:text-white/75 leading-relaxed">
+              {isAdmin
+                ? `You have answered ${totalAnsweredPct}% (below 90%). As an admin, you bypass the 1-hour rate limit, but this attempt will still be graded and recorded.`
+                : `You have answered ${totalAnsweredPct}% (below 90%). Quitting or submitting now will count as an early exit and you will have to wait 1 hour (60 minutes) before starting your next Badge Exam.`}
+            </p>
+            <div className="flex flex-col sm:flex-row gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowEarlySubmitModal(false)}
+                className="flex-1 py-2.5 px-4 rounded-xl border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] text-xs font-bold uppercase tracking-wider transition-all cursor-pointer"
+              >
+                Continue Exam
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowEarlySubmitModal(false);
+                  onAdvanceStage('finished', Date.now());
+                }}
+                className="flex-1 py-2.5 px-4 rounded-xl border border-red-500 bg-red-600 text-white hover:bg-red-700 text-xs font-bold uppercase tracking-wider transition-all cursor-pointer"
+              >
+                {isAdmin ? 'Submit & Exit' : 'Quit & Wait 1h'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {submitError && (
         <div className="mb-6 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-400">
           {submitError}
+        </div>
+      )}
+
+      {isFinished && isBadgeMode && badgeResult && (
+        <div className={`mb-6 rounded-2xl border p-5 ${
+          badgeResult.passed
+            ? 'border-green-500/50 bg-green-600 text-white'
+            : 'border-red-500/50 bg-red-600 text-white'
+        }`}>
+          <div className="text-sm font-bold uppercase tracking-wider">
+            {badgeResult.badge_earned
+              ? `Badge Earned: JLPT ${badgeResult.level}!`
+              : badgeResult.passed
+                ? `Badge Exam Passed! Streak: ${badgeResult.consecutive_passes} / ${badgeResult.required_passes}`
+                : `Badge Exam Not Passed — Consecutive streak reset to 0 / ${badgeResult.required_passes}`}
+          </div>
+          {badgeResult.cooldown_until && (
+            <p className="text-xs mt-1 opacity-90">
+              Answered {Math.round((badgeResult.answered_ratio || 0) * 100)}% (below 90%): 1-hour Badge Exam cooldown active.
+            </p>
+          )}
         </div>
       )}
 

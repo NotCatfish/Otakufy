@@ -11,6 +11,7 @@ import SmoothFade from '../../components/SmoothFade';
 import RevealText from '../../components/RevealText';
 import { PageAnimationGate } from '@/context/PageAnimationContext';
 import { PAGE_KEYS } from '@/config/pageKeys';
+import JlptRankBadge from '../../components/JlptRankBadge';
 
 export default function LeaderboardPage() {
   const { lang, t } = useLanguage();
@@ -23,6 +24,9 @@ export default function LeaderboardPage() {
   const [friendsLeaderboard, setFriendsLeaderboard] = useState([]);
   const [friendsCallerData, setFriendsCallerData] = useState(null);
   const [friendsLoading, setFriendsLoading] = useState(false);
+  const [badgeLevel, setBadgeLevel] = useState('N1');
+  const [badgeLeaderboard, setBadgeLeaderboard] = useState([]);
+  const [badgeLoading, setBadgeLoading] = useState(false);
 
   const toKanji = (str) => {
     if (lang !== 'ja') return str;
@@ -139,12 +143,12 @@ export default function LeaderboardPage() {
           const friendIds = friendsData.map(f => f.id);
           const { data: friendProfiles } = await supabase
             .from('profiles')
-            .select('id, username, avatar_url, xp, level, streak, privacy_setting')
+            .select('id, username, avatar_url, xp, level, streak, privacy_setting, jlpt_rank')
             .in('id', friendIds);
             
           const { data: profile } = await supabase
             .from('profiles')
-            .select('id, username, avatar_url, xp, level, streak, privacy_setting')
+            .select('id, username, avatar_url, xp, level, streak, privacy_setting, jlpt_rank')
             .eq('id', session.user.id)
             .single();
           
@@ -173,7 +177,7 @@ export default function LeaderboardPage() {
         } else if (friendsData && friendsData.length === 0) {
           const { data: profile } = await supabase
             .from('profiles')
-            .select('id, username, avatar_url, xp, level, streak, privacy_setting')
+            .select('id, username, avatar_url, xp, level, streak, privacy_setting, jlpt_rank')
             .eq('id', session.user.id)
             .single();
             
@@ -197,9 +201,39 @@ export default function LeaderboardPage() {
     }
   }, [leaderboardMode, session]);
 
-  const currentLeaderboard = leaderboardMode === 'friends' ? friendsLeaderboard : leaderboard;
-  const currentCaller = leaderboardMode === 'friends' ? friendsCallerData : callerData;
-  const isListLoading = leaderboardMode === 'friends' ? friendsLoading : loading;
+  useEffect(() => {
+    if (leaderboardMode !== 'badges') return;
+    let active = true;
+    const loadBadges = async () => {
+      await Promise.resolve();
+      if (!active) return;
+      setBadgeLoading(true);
+      try {
+        const { data } = await supabase.rpc('get_badge_leaderboard', { target_level: badgeLevel });
+        if (!active) return;
+        const rows = Array.isArray(data)
+          ? data.map((u, idx) => ({ ...u, rank: u.badge_serial || idx + 1 }))
+          : [];
+        setBadgeLeaderboard(rows);
+      } finally {
+        if (active) setBadgeLoading(false);
+      }
+    };
+    loadBadges();
+    return () => {
+      active = false;
+    };
+  }, [leaderboardMode, badgeLevel]);
+
+  const currentLeaderboard =
+    leaderboardMode === 'friends'
+      ? friendsLeaderboard
+      : leaderboardMode === 'badges'
+        ? badgeLeaderboard
+        : leaderboard;
+  const currentCaller = leaderboardMode === 'friends' ? friendsCallerData : leaderboardMode === 'global' ? callerData : null;
+  const isListLoading =
+    leaderboardMode === 'friends' ? friendsLoading : leaderboardMode === 'badges' ? badgeLoading : loading;
 
   if (isListLoading) return (
     <PageContainer maxWidth="max-w-[1440px]" className="font-medium text-white">
@@ -232,34 +266,72 @@ export default function LeaderboardPage() {
     <PageContainer maxWidth="max-w-[1440px]" className="font-medium text-white">
       <SmoothFade as="header" delay={0.1} className="mb-8 md:mb-12 pb-8 md:pb-12 border-b border-[var(--strong-border)] text-center flex flex-col items-center">
         <h1 className="text-3xl md:text-4xl font-semibold tracking-tight text-white mb-6">
-          <RevealText text={leaderboardMode === 'global' ? t("Global Leaderboard") : t("Friends Leaderboard")} baseDelay={0.2} />
+          <RevealText
+            text={
+              leaderboardMode === 'global'
+                ? t("Global Leaderboard")
+                : leaderboardMode === 'badges'
+                  ? (lang === 'ja' ? 'JLPT 認定バッジランキング' : 'JLPT Badge Holders')
+                  : t("Friends Leaderboard")
+            }
+            baseDelay={0.2}
+          />
         </h1>
         
-        {session && (
-          <div className="flex bg-[var(--card-bg)] border border-[var(--strong-border)] p-1 rounded-xl w-fit min-h-[46px] items-center gap-1">
-            <Button 
-              variant="ghost"
-              active={leaderboardMode === 'global'}
-              onClick={() => setLeaderboardMode('global')}
-              className="px-6"
-            >
-              {t("Global")}
-            </Button>
+        <div className="flex flex-wrap justify-center bg-[var(--card-bg)] border border-[var(--strong-border)] p-1 rounded-xl w-fit min-h-[46px] items-center gap-1">
+          <Button 
+            variant="ghost"
+            active={leaderboardMode === 'global'}
+            onClick={() => setLeaderboardMode('global')}
+            className="px-5"
+          >
+            {t("Global")}
+          </Button>
+          {session && (
             <Button 
               variant="ghost"
               active={leaderboardMode === 'friends'}
               onClick={() => setLeaderboardMode('friends')}
-              className="px-6"
+              className="px-5"
             >
               {t("Friends")}
             </Button>
+          )}
+          <Button 
+            variant="ghost"
+            active={leaderboardMode === 'badges'}
+            onClick={() => setLeaderboardMode('badges')}
+            className="px-5"
+          >
+            {lang === 'ja' ? 'バッジ保持者' : 'Badges'}
+          </Button>
+        </div>
+
+        {leaderboardMode === 'badges' && (
+          <div className="flex flex-wrap justify-center gap-2 mt-4">
+            {['N1', 'N2', 'N3', 'N4', 'N5'].map((lvl) => (
+              <button
+                key={lvl}
+                type="button"
+                onClick={() => setBadgeLevel(lvl)}
+                className={`px-3.5 py-1.5 rounded-full border text-xs font-bold uppercase tracking-wider transition-all cursor-pointer ${
+                  badgeLevel === lvl
+                    ? 'bg-[var(--heading-color)] text-[var(--background)] border-[var(--heading-color)]'
+                    : 'bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white border-[var(--strong-border)] hover:border-[var(--heading-color)]'
+                }`}
+              >
+                {lvl}
+              </button>
+            ))}
           </div>
         )}
 
         <p className="text-[14px] text-white/50 mt-6">
           {leaderboardMode === 'global' 
             ? t("Top 50 learners ranked by XP. (Public profiles only)")
-            : t("Ranked amongst your friends network.")}
+            : leaderboardMode === 'badges'
+              ? (lang === 'ja' ? `JLPT ${badgeLevel} バッジ獲得者（公開プロフィールのみ・取得順）` : `Verified JLPT ${badgeLevel} badge earners ordered 1st to latest. (Public profiles only)`)
+              : t("Ranked amongst your friends network.")}
         </p>
       </SmoothFade>
 
@@ -286,12 +358,28 @@ export default function LeaderboardPage() {
                     <span className="truncate block">{user.username || (lang === 'ja' ? '匿名' : t("Anonymous"))}</span>
                     {session?.user?.id === user.id && <span className="no-hover-invert text-[10px] uppercase tracking-widest bg-white text-black px-2 py-0.5 rounded font-semibold shrink-0">{t("You")}</span>}
                   </h3>
-                  <p className="mb-label mt-1 text-[11px] md:text-[12px]">{t("LEVEL")} {toKanji(user.level)}</p>
+                  <div className="flex items-center flex-wrap gap-2 mt-1">
+                    <p className="mb-label text-[11px] md:text-[12px]">{t("LEVEL")} {toKanji(user.level)}</p>
+                    <JlptRankBadge rank={user.jlpt_rank} size="sm" />
+                  </div>
                 </div>
 
                 <div className="flex flex-col items-end justify-center shrink-0">
-                  <span className={`text-[14px] md:text-[16px] mb-mono transition-colors ${session?.user?.id === user.id ? 'text-white font-semibold' : 'text-white/50 group-hover:text-white'}`}>{toKanji(user.xp?.toLocaleString() || 0)} {lang === 'ja' ? '経験値' : 'XP'}</span>
-                  {user.streak > 0 && <span className="text-[10px] md:text-[11px] text-white/30 mt-1">{toKanji(user.streak)} {t("Day Login Streak")}</span>}
+                  {leaderboardMode === 'badges' ? (
+                    <>
+                      <span className="text-[14px] md:text-[16px] mb-mono text-white font-semibold">
+                        #{user.rank} / {user.total_earners || user.rank}
+                      </span>
+                      <span className="text-[10px] md:text-[11px] text-white/40 mt-1">
+                        {toKanji(user.xp?.toLocaleString() || 0)} {lang === 'ja' ? '経験値' : 'XP'}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className={`text-[14px] md:text-[16px] mb-mono transition-colors ${session?.user?.id === user.id ? 'text-white font-semibold' : 'text-white/50 group-hover:text-white'}`}>{toKanji(user.xp?.toLocaleString() || 0)} {lang === 'ja' ? '経験値' : 'XP'}</span>
+                      {user.streak > 0 && <span className="text-[10px] md:text-[11px] text-white/30 mt-1">{toKanji(user.streak)} {t("Day Login Streak")}</span>}
+                    </>
+                  )}
                 </div>
               </div>
             </Link>
@@ -317,7 +405,10 @@ export default function LeaderboardPage() {
 
                 <div className="flex-1 flex flex-col justify-center">
                   <h3 className="text-[16px] font-medium text-white">{currentCaller.username || (lang === 'ja' ? '匿名' : t("Anonymous"))} <span className="text-[10px] uppercase tracking-widest bg-white text-black px-2 py-0.5 rounded ml-2 font-semibold">{t("You")}</span></h3>
-                  <p className="mb-label mt-1">{t("LEVEL")} {toKanji(currentCaller.level)}</p>
+                  <div className="flex items-center flex-wrap gap-2 mt-1">
+                    <p className="mb-label">{t("LEVEL")} {toKanji(currentCaller.level)}</p>
+                    <JlptRankBadge rank={currentCaller.jlpt_rank} size="sm" />
+                  </div>
                 </div>
 
                 <div className="flex flex-col items-end justify-center pr-4">

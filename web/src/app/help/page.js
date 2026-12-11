@@ -58,6 +58,14 @@ export default function HelpPage() {
       category: t("JLPT Levels & Mock Exams"),
       items: [
         {
+          question: t("Where should beginners start? (Hiragana & Katakana vs. JLPT N5)"),
+          summary: t("Always learn Hiragana and Katakana first in the Kana module, then move on to JLPT N5 through N1."),
+          points: [
+            t("Step 1 — Kana (Hiragana & Katakana): Master all basic gojuon, dakuten, yoon combinations, and extended katakana before starting Kanji or grammar."),
+            t("Step 2 — JLPT N5 to N1: Once you can read Kana smoothly, begin JLPT N5 and progress upward through N4, N3, N2, and N1.")
+          ]
+        },
+        {
           question: t("What do the JLPT levels (N5 to N1) mean?"),
           summary: t("The JLPT (Japanese-Language Proficiency Test) measures Japanese ability across five tiers."),
           points: [
@@ -94,7 +102,7 @@ export default function HelpPage() {
           question: t("How is XP calculated?"),
           summary: t("XP scales with JLPT difficulty and quest completions."),
           points: [
-            t("Per correct answer: N5 = 10 XP, N4 = 11 XP, N3 = 13 XP, N2 = 16 XP, N1 = 20 XP."),
+            t("Per correct answer: Kana/N5 = 1 XP, N4 = 2 XP, N3 = 3 XP, N2 = 4 XP, N1 = 5 XP."),
             t("Partially correct flashcards award half XP."),
             t("Completing Daily Quests grants bonus XP toward your level and leaderboard rank.")
           ]

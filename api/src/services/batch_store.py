@@ -111,6 +111,25 @@ class BaseBatchStore(Protocol):
     async def get_user_issued_item_ids(self, user_id: str) -> set[str]: ...
     async def get_user_authorized_mock_listening_ids(self, user_id: str) -> set[str]: ...
     async def get_user_authorized_listening_ids(self, user_id: str) -> set[str]: ...
+    async def get_badge_state(self, user_id: str) -> dict: ...
+    async def create_badge_attempt(self, user_id: str, attempt: dict) -> dict: ...
+    async def save_badge_draft(self, user_id: str, attempt_id: str, current_stage: str, draft_answers: dict) -> Optional[dict]: ...
+    async def finalize_badge_attempt(
+        self,
+        user_id: str,
+        attempt_id: str,
+        *,
+        status: str,
+        passed: bool,
+        total_score: int,
+        section_scores: dict,
+        answered_ratio: float,
+        completed_at: str,
+        required_streak: int,
+        cooldown_until: Optional[str],
+    ) -> dict: ...
+    async def record_study_stats(self, user_id: str, items: list[tuple[str, str, bool]]) -> None: ...
+    async def is_admin_user(self, user_id: str) -> bool: ...
 
 
 class SupabaseBatchStore:
@@ -579,7 +598,249 @@ class SupabaseBatchStore:
                 for q in p2.get("questions") or []:
                     if isinstance(q, dict) and q.get("id") is not None:
                         allowed.add(str(q["id"]))
+        badge_state = await self.get_badge_state(user_id)
+        active_badge = badge_state.get("active_attempt")
+        if active_badge:
+            p2 = (active_badge.get("exam_payload_stripped") or {}).get("part2") or {}
+            for q in p2.get("questions") or []:
+                if isinstance(q, dict) and q.get("id") is not None:
+                    allowed.add(str(q["id"]))
         return allowed
+
+    async def get_badge_state(self, user_id: str) -> dict:
+        if not self.base_url or not self.service_role_key:
+            return {"jlpt_rank": None, "progress": [], "totals": {}, "active_attempt": None}
+        client = self._get_client()
+        prof_resp, prog_resp, act_resp, tot_resp = await asyncio.gather(
+            client.get(
+                f"{self.base_url}/rest/v1/profiles",
+                params={"id": f"eq.{user_id}", "select": "jlpt_rank", "limit": "1"},
+                headers=self._headers(),
+            ),
+            client.get(
+                f"{self.base_url}/rest/v1/user_jlpt_progress",
+                params={"user_id": f"eq.{user_id}", "select": "*"},
+                headers=self._headers(),
+            ),
+            client.get(
+                f"{self.base_url}/rest/v1/user_jlpt_attempts",
+                params={"user_id": f"eq.{user_id}", "status": "eq.active", "select": "*", "limit": "1"},
+                headers=self._headers(),
+            ),
+            client.get(
+                f"{self.base_url}/rest/v1/jlpt_badge_totals",
+                params={"select": "jlpt_level,total_earners"},
+                headers=self._headers(),
+            ),
+        )
+        jlpt_rank = None
+        if prof_resp.status_code < 400:
+            rows = prof_resp.json()
+            if rows:
+                jlpt_rank = rows[0].get("jlpt_rank")
+        progress = prog_resp.json() if prog_resp.status_code < 400 else []
+        active_rows = act_resp.json() if act_resp.status_code < 400 else []
+        totals_rows = tot_resp.json() if tot_resp.status_code < 400 else []
+        totals = {
+            r["jlpt_level"]: int(r.get("total_earners") or 0)
+            for r in (totals_rows if isinstance(totals_rows, list) else [])
+            if r.get("jlpt_level")
+        }
+        return {
+            "jlpt_rank": jlpt_rank,
+            "progress": progress if isinstance(progress, list) else [],
+            "totals": totals,
+            "active_attempt": active_rows[0] if isinstance(active_rows, list) and active_rows else None,
+        }
+
+    async def is_admin_user(self, user_id: str) -> bool:
+        if not self.base_url or not self.service_role_key or not user_id:
+            return False
+        client = self._get_client()
+        try:
+            resp = await client.get(
+                f"{self.base_url}/auth/v1/admin/users/{user_id}",
+                headers=self._headers(),
+            )
+            if resp.status_code == 200:
+                data = resp.json() or {}
+                app_meta = data.get("app_metadata") or {}
+                return str(app_meta.get("role") or "").lower() == "admin"
+        except Exception:
+            pass
+        return False
+
+    async def create_badge_attempt(self, user_id: str, attempt: dict) -> dict:
+        client = self._get_client()
+        row = {**attempt, "user_id": user_id}
+        resp = await client.post(
+            f"{self.base_url}/rest/v1/user_jlpt_attempts",
+            json=row,
+            headers=self._headers("return=representation"),
+        )
+        if resp.status_code >= 400:
+            raise RuntimeError(f"Failed to create badge attempt: {resp.status_code} {resp.text}")
+        rows = resp.json()
+        return rows[0] if isinstance(rows, list) and rows else row
+
+    async def save_badge_draft(
+        self,
+        user_id: str,
+        attempt_id: str,
+        current_stage: str,
+        draft_answers: dict,
+    ) -> Optional[dict]:
+        client = self._get_client()
+        resp = await client.patch(
+            f"{self.base_url}/rest/v1/user_jlpt_attempts",
+            params={"id": f"eq.{attempt_id}", "user_id": f"eq.{user_id}", "status": "eq.active"},
+            json={"current_stage": current_stage, "draft_answers": draft_answers},
+            headers=self._headers("return=representation"),
+        )
+        if resp.status_code >= 400:
+            return None
+        rows = resp.json()
+        return rows[0] if isinstance(rows, list) and rows else None
+
+    async def finalize_badge_attempt(
+        self,
+        user_id: str,
+        attempt_id: str,
+        *,
+        status: str,
+        passed: bool,
+        total_score: int,
+        section_scores: dict,
+        answered_ratio: float,
+        completed_at: str,
+        required_streak: int,
+        cooldown_until: Optional[str],
+    ) -> dict:
+        client = self._get_client()
+        patch_resp = await client.patch(
+            f"{self.base_url}/rest/v1/user_jlpt_attempts",
+            params={"id": f"eq.{attempt_id}", "user_id": f"eq.{user_id}", "status": "eq.active"},
+            json={
+                "status": status,
+                "passed": passed,
+                "total_score": total_score,
+                "section_scores": section_scores,
+                "answered_ratio": answered_ratio,
+                "completed_at": completed_at,
+                "current_stage": "finished",
+            },
+            headers=self._headers("return=representation"),
+        )
+        if patch_resp.status_code >= 400:
+            raise RuntimeError(f"Failed to finalize badge attempt: {patch_resp.status_code}")
+        updated_rows = patch_resp.json()
+        if not isinstance(updated_rows, list) or not updated_rows:
+            return {"already_finalized": True}
+
+        attempt_row = updated_rows[0]
+        lvl = attempt_row["jlpt_level"]
+        state = await self.get_badge_state(user_id)
+        existing = next((p for p in state.get("progress", []) if p.get("jlpt_level") == lvl), None)
+
+        prev_streak = int((existing or {}).get("consecutive_passes") or 0)
+        prev_earned = bool((existing or {}).get("badge_earned"))
+        prev_best = (existing or {}).get("best_score")
+        prev_serial = (existing or {}).get("badge_serial")
+        prev_earned_at = (existing or {}).get("badge_earned_at")
+
+        new_streak = (prev_streak + 1) if passed else 0
+        badge_earned = prev_earned or (new_streak >= required_streak)
+        best_score = max(prev_best, total_score) if prev_best is not None else total_score
+
+        total_earners = int((state.get("totals") or {}).get(lvl) or 0)
+        badge_serial = prev_serial
+        badge_earned_at = prev_earned_at
+        if badge_earned and not prev_earned:
+            badge_earned_at = completed_at
+            badge_serial = total_earners + 1
+            total_earners = badge_serial
+            await client.patch(
+                f"{self.base_url}/rest/v1/jlpt_badge_totals",
+                params={"jlpt_level": f"eq.{lvl}"},
+                json={"total_earners": total_earners, "updated_at": completed_at},
+                headers=self._headers("return=minimal"),
+            )
+
+        await client.post(
+            f"{self.base_url}/rest/v1/user_jlpt_progress",
+            params={"on_conflict": "user_id,jlpt_level"},
+            json={
+                "user_id": user_id,
+                "jlpt_level": lvl,
+                "consecutive_passes": new_streak,
+                "badge_earned": badge_earned,
+                "badge_serial": badge_serial,
+                "badge_earned_at": badge_earned_at,
+                "best_score": best_score,
+                "cooldown_until": cooldown_until,
+                "updated_at": completed_at,
+            },
+            headers=self._headers("resolution=merge-duplicates,return=minimal"),
+        )
+
+        rank_order = {"N5": 1, "N4": 2, "N3": 3, "N2": 4, "N1": 5}
+        current_rank = state.get("jlpt_rank")
+        new_rank = current_rank
+        if badge_earned and rank_order.get(lvl, 0) > rank_order.get(current_rank or "", 0):
+            new_rank = lvl
+            await client.patch(
+                f"{self.base_url}/rest/v1/profiles",
+                params={"id": f"eq.{user_id}"},
+                json={"jlpt_rank": new_rank},
+                headers=self._headers("return=minimal"),
+            )
+
+        return {
+            "already_finalized": False,
+            "jlpt_level": lvl,
+            "consecutive_passes": new_streak,
+            "badge_earned": badge_earned,
+            "badge_serial": badge_serial,
+            "total_earners": total_earners,
+            "new_jlpt_rank": new_rank,
+            "cooldown_until": cooldown_until,
+        }
+
+    async def record_study_stats(self, user_id: str, items: list[tuple[str, str, bool]]) -> None:
+        if not self.base_url or not self.service_role_key or not items:
+            return
+        agg: dict[tuple[str, str], list[int]] = {}
+        for cat, lvl, is_ok in items:
+            c = str(cat or "").strip().lower()
+            l = str(lvl or "").strip()
+            if c not in ("kana", "kanji", "vocabulary", "grammar", "comprehension", "listening"):
+                continue
+            if l not in ("Hiragana", "Katakana", "N5", "N4", "N3", "N2", "N1"):
+                continue
+            bucket = agg.setdefault((c, l), [0, 0])
+            bucket[0] += 1
+            if is_ok:
+                bucket[1] += 1
+        if not agg:
+            return
+        client = self._get_client()
+        await asyncio.gather(
+            *[
+                client.post(
+                    f"{self.base_url}/rest/v1/rpc/increment_study_stats",
+                    json={
+                        "p_user_id": user_id,
+                        "p_category": c,
+                        "p_level": l,
+                        "p_attempts": counts[0],
+                        "p_correct": counts[1],
+                    },
+                    headers=self._headers("return=minimal"),
+                )
+                for (c, l), counts in agg.items()
+            ],
+            return_exceptions=True,
+        )
 
 
 class InMemoryBatchStore:
@@ -593,6 +854,12 @@ class InMemoryBatchStore:
         self.quiz_sessions: dict[tuple[str, str], dict] = {}
         self.awarded_xp: list[dict] = []
         self.quest_records: list[dict] = []
+        self.badge_attempts: dict[str, dict] = {}
+        self.badge_progress: dict[tuple[str, str], dict] = {}
+        self.badge_totals: dict[str, int] = {"N5": 0, "N4": 0, "N3": 0, "N2": 0, "N1": 0}
+        self.study_stats: dict[tuple[str, str, str], dict] = {}
+        self.profile_ranks: dict[str, Optional[str]] = {}
+        self.admin_users: set[str] = set()
         self._batch_locks: dict[tuple[str, str], asyncio.Lock] = {}
         self._switch_locks: dict[str, asyncio.Lock] = {}
         self._session_locks: dict[tuple[str, str], asyncio.Lock] = {}
@@ -1112,7 +1379,144 @@ class InMemoryBatchStore:
             if mk.startswith("listening:") or mk.startswith("practice:listening:") or mk.startswith("practice:all:") or mk.startswith("practice:random:"):
                 for qid in row.get("active_ids") or []:
                     allowed.add(str(qid))
+        for att in self.badge_attempts.values():
+            if att.get("user_id") == user_id and att.get("status") == "active":
+                p2 = (att.get("exam_payload_stripped") or {}).get("part2") or {}
+                for q in p2.get("questions") or []:
+                    if isinstance(q, dict) and q.get("id") is not None:
+                        allowed.add(str(q["id"]))
         return allowed
+
+    async def get_badge_state(self, user_id: str) -> dict:
+        active = next(
+            (dict(a) for a in self.badge_attempts.values() if a.get("user_id") == user_id and a.get("status") == "active"),
+            None,
+        )
+        progress = [dict(v) for (uid, _lvl), v in self.badge_progress.items() if uid == user_id]
+        return {
+            "jlpt_rank": self.profile_ranks.get(user_id),
+            "progress": progress,
+            "totals": dict(self.badge_totals),
+            "active_attempt": active,
+        }
+
+    async def is_admin_user(self, user_id: str) -> bool:
+        return user_id in self.admin_users
+
+    async def create_badge_attempt(self, user_id: str, attempt: dict) -> dict:
+        import uuid as _uuid
+
+        for a in self.badge_attempts.values():
+            if a.get("user_id") == user_id and a.get("status") == "active":
+                raise RuntimeError("Active badge exam already exists")
+        aid = attempt.get("id") or str(_uuid.uuid4())
+        row = {**attempt, "id": aid, "user_id": user_id}
+        self.badge_attempts[aid] = row
+        return dict(row)
+
+    async def save_badge_draft(
+        self,
+        user_id: str,
+        attempt_id: str,
+        current_stage: str,
+        draft_answers: dict,
+    ) -> Optional[dict]:
+        row = self.badge_attempts.get(attempt_id)
+        if not row or row.get("user_id") != user_id or row.get("status") != "active":
+            return None
+        row["current_stage"] = current_stage
+        row["draft_answers"] = dict(draft_answers or {})
+        return dict(row)
+
+    async def finalize_badge_attempt(
+        self,
+        user_id: str,
+        attempt_id: str,
+        *,
+        status: str,
+        passed: bool,
+        total_score: int,
+        section_scores: dict,
+        answered_ratio: float,
+        completed_at: str,
+        required_streak: int,
+        cooldown_until: Optional[str],
+    ) -> dict:
+        row = self.badge_attempts.get(attempt_id)
+        if not row or row.get("user_id") != user_id or row.get("status") != "active":
+            return {"already_finalized": True}
+
+        row.update({
+            "status": status,
+            "passed": passed,
+            "total_score": total_score,
+            "section_scores": section_scores,
+            "answered_ratio": answered_ratio,
+            "completed_at": completed_at,
+            "current_stage": "finished",
+        })
+
+        lvl = row["jlpt_level"]
+        existing = self.badge_progress.get((user_id, lvl)) or {}
+        prev_streak = int(existing.get("consecutive_passes") or 0)
+        prev_earned = bool(existing.get("badge_earned"))
+        prev_best = existing.get("best_score")
+        prev_serial = existing.get("badge_serial")
+        prev_earned_at = existing.get("badge_earned_at")
+
+        new_streak = (prev_streak + 1) if passed else 0
+        badge_earned = prev_earned or (new_streak >= required_streak)
+        best_score = max(prev_best, total_score) if prev_best is not None else total_score
+
+        badge_serial = prev_serial
+        badge_earned_at = prev_earned_at
+        if badge_earned and not prev_earned:
+            badge_earned_at = completed_at
+            badge_serial = int(self.badge_totals.get(lvl, 0)) + 1
+            self.badge_totals[lvl] = badge_serial
+
+        self.badge_progress[(user_id, lvl)] = {
+            "user_id": user_id,
+            "jlpt_level": lvl,
+            "consecutive_passes": new_streak,
+            "badge_earned": badge_earned,
+            "badge_serial": badge_serial,
+            "badge_earned_at": badge_earned_at,
+            "best_score": best_score,
+            "cooldown_until": cooldown_until,
+            "updated_at": completed_at,
+        }
+
+        rank_order = {"N5": 1, "N4": 2, "N3": 3, "N2": 4, "N1": 5}
+        current_rank = self.profile_ranks.get(user_id)
+        new_rank = current_rank
+        if badge_earned and rank_order.get(lvl, 0) > rank_order.get(current_rank or "", 0):
+            new_rank = lvl
+            self.profile_ranks[user_id] = new_rank
+
+        return {
+            "already_finalized": False,
+            "jlpt_level": lvl,
+            "consecutive_passes": new_streak,
+            "badge_earned": badge_earned,
+            "badge_serial": badge_serial,
+            "total_earners": int(self.badge_totals.get(lvl, 0)),
+            "new_jlpt_rank": new_rank,
+            "cooldown_until": cooldown_until,
+        }
+
+    async def record_study_stats(self, user_id: str, items: list[tuple[str, str, bool]]) -> None:
+        for cat, lvl, is_ok in items:
+            c = str(cat or "").strip().lower()
+            l = str(lvl or "").strip()
+            if c not in ("kana", "kanji", "vocabulary", "grammar", "comprehension", "listening"):
+                continue
+            if l not in ("Hiragana", "Katakana", "N5", "N4", "N3", "N2", "N1"):
+                continue
+            row = self.study_stats.setdefault((user_id, c, l), {"attempts": 0, "correct": 0})
+            row["attempts"] += 1
+            if is_ok:
+                row["correct"] += 1
 
 
 _DEFAULT_STORE: Optional[SupabaseBatchStore] = None

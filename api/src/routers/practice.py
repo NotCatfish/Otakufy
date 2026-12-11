@@ -27,6 +27,7 @@ from src.services.data_loader import BoundedBytesCache, dumps_json_bytes, read_d
 from src.services.practice_grader import (
     build_card_reveal,
     calculate_card_xp,
+    calculate_question_xp,
     grade_practice_card,
     obfuscate_kanji_answer_blob,
     strip_practice_card_answers,
@@ -39,8 +40,8 @@ MAX_ACTIVE_BATCH = 100
 MIN_SECONDS_PER_CARD = 2.5
 SWITCH_COOLDOWN_SECONDS = 30 * 60
 
-VALID_CATEGORIES = ("kanji", "vocabulary", "grammar", "comprehension", "listening", "all")
-VALID_LEVELS = ("N5", "N4", "N3", "N2", "N1", "Random", "Global")
+VALID_CATEGORIES = ("kanji", "kana", "vocabulary", "grammar", "comprehension", "listening", "all")
+VALID_LEVELS = ("N5", "N4", "N3", "N2", "N1", "Hiragana", "Katakana", "Random", "Global")
 VALID_SUB_TYPES = {
     "comprehension",
     "fill_in_the_blank",
@@ -78,7 +79,8 @@ def _build_meta_summary() -> dict:
     category_totals: dict[str, int] = {}
 
     for cat in VALID_CATEGORIES:
-        for lvl in VALID_LEVELS:
+        cat_levels = ("Hiragana", "Katakana", "Random", "Global") if cat == "kana" else ("N5", "N4", "N3", "N2", "N1", "Random", "Global")
+        for lvl in cat_levels:
             key = f"{cat}_{lvl}"
             full_len = len(_load_practice_pool(cat, lvl))
             demo_len = len(_get_demo_practice_items(demo_bank, cat, lvl))
@@ -164,9 +166,14 @@ def _normalize_level(level: Optional[str]) -> str:
     upper = raw.upper()
     if upper in ("N1", "N2", "N3", "N4", "N5"):
         return upper
-    if raw.lower() == "random":
+    low = raw.lower()
+    if low == "hiragana":
+        return "Hiragana"
+    if low == "katakana":
+        return "Katakana"
+    if low in ("random", "mixed"):
         return "Random"
-    if raw.lower() == "global":
+    if low == "global":
         return "Global"
     return "N5"
 
@@ -187,7 +194,10 @@ def _load_json_cached(key: str, rel_path: str) -> list[dict]:
 def _load_practice_pool(category: str, level: str, sub_type: Optional[str] = None) -> list[dict]:
     cat = _normalize_category(category)
     lvl = _normalize_level(level)
-    levels_to_load = ("N5", "N4", "N3", "N2", "N1") if lvl in ("Random", "Global") else (lvl,)
+    if cat == "kana":
+        levels_to_load = ("Hiragana", "Katakana") if lvl in ("Random", "Global", "N5") else (lvl,)
+    else:
+        levels_to_load = ("N5", "N4", "N3", "N2", "N1") if lvl in ("Random", "Global") else (lvl,)
 
     if cat == "all":
         items: list[dict] = []
@@ -459,7 +469,7 @@ def _find_card_for_grading(category: str, item_id: str) -> tuple[dict, str, str,
     """
     raw_cat = (category or "kanji").strip().lower()
     if raw_cat in ("all", "random", ""):
-        search_cats = ("kanji", "vocabulary", "grammar", "comprehension", "listening")
+        search_cats = ("kanji", "kana", "vocabulary", "grammar", "comprehension", "listening")
     else:
         search_cats = (_normalize_category(raw_cat),)
 
@@ -657,7 +667,7 @@ async def get_due_srs_cards(
     grouped_ids: dict[str, list[str]] = {}
     for row in due_rows:
         row_cat = (row.get("category") or "").strip().lower()
-        if row_cat not in ("kanji", "vocabulary", "grammar", "comprehension", "listening"):
+        if row_cat not in ("kanji", "kana", "vocabulary", "grammar", "comprehension", "listening"):
             continue
         item_id = row.get("item_id")
         if item_id is not None:
@@ -698,7 +708,7 @@ async def grade_practice_answer(
     )
 
     is_correct = outcome == "correct"
-    raw_xp = 1 if is_correct else 0
+    raw_xp = calculate_question_xp(card, eff_cat) if is_correct else 0
 
     rcpt_res = await store.record_graded_item(
         user_id=user_id,
@@ -735,6 +745,12 @@ async def grade_practice_answer(
             category=eff_cat,
             item_id=base_id,
             is_correct=is_correct,
+        )
+    if not tainted and not rcpt_res.get("already_graded"):
+        background_tasks.add_task(
+            store.record_study_stats,
+            user_id,
+            [(eff_cat, str(card.get("jlpt_level") or "N5"), is_correct)],
         )
 
     return {
@@ -791,6 +807,11 @@ async def reveal_practice_card(
             item_id=base_id,
             is_correct=False,
         )
+    background_tasks.add_task(
+        store.record_study_stats,
+        user_id,
+        [(eff_cat, str(card.get("jlpt_level") or "N5"), False)],
+    )
 
     return {"outcome": "incorrect", "passed_srs": False, "earned_xp": 0, "reveal": reveal}
 
@@ -875,16 +896,17 @@ async def submit_kanji_batch(
     _apply_cache_headers(response, is_public=False)
     clean_mk = (payload.mode_key or "").strip()
     cat, _lvl, _sub_type = _parse_mode_key(clean_mk)
-    if cat != "kanji":
-        raise HTTPException(status_code=400, detail="kanji-batch is only supported for kanji practice.")
+    if cat not in ("kanji", "kana"):
+        raise HTTPException(status_code=400, detail="kanji-batch is only supported for kanji/kana practice.")
 
     total_xp = 0
     latest_xp = None
     latest_level = None
     latest_streak = None
+    stat_items: list[tuple[str, str, bool]] = []
 
     for item in payload.items[:5]:
-        card, eff_cat, base_id, sub_key = _find_card_for_grading("kanji", item.item_id)
+        card, eff_cat, base_id, sub_key = _find_card_for_grading(cat, item.item_id)
         await _assert_caller_owns_practice_item(store, user_id, clean_mk, base_id, False)
 
         if item.action == "reveal":
@@ -906,6 +928,8 @@ async def submit_kanji_batch(
                 item_id=base_id,
                 is_correct=False,
             )
+            if not rcpt_res.get("already_graded"):
+                stat_items.append((eff_cat, str(card.get("jlpt_level") or "N5"), False))
         else:
             outcome, _is_r, _is_m, _reveal = grade_practice_card(
                 card,
@@ -917,7 +941,7 @@ async def submit_kanji_batch(
                 sub_key=sub_key,
             )
             is_correct = outcome == "correct"
-            raw_xp = 1 if is_correct else 0
+            raw_xp = calculate_question_xp(card, eff_cat) if is_correct else 0
             rcpt_res = await store.record_graded_item(
                 user_id=user_id,
                 session_id=payload.session_id,
@@ -941,6 +965,7 @@ async def submit_kanji_batch(
                     item_id=base_id,
                     is_correct=is_correct,
                 )
+                stat_items.append((eff_cat, str(card.get("jlpt_level") or "N5"), is_correct))
 
         if isinstance(rcpt_res, dict):
             if rcpt_res.get("new_xp") is not None:
@@ -949,6 +974,9 @@ async def submit_kanji_batch(
                 latest_level = rcpt_res.get("new_level")
             if rcpt_res.get("new_streak") is not None:
                 latest_streak = rcpt_res.get("new_streak")
+
+    if stat_items:
+        background_tasks.add_task(store.record_study_stats, user_id, stat_items)
 
     return {
         "processed": len(payload.items[:5]),
@@ -970,10 +998,10 @@ async def fetch_kanji_answer_window(
     _apply_cache_headers(response, is_public=False)
     clean_mk = (payload.mode_key or "").strip()
     cat, lvl, _sub_type = _parse_mode_key(clean_mk)
-    if cat != "kanji":
-        raise HTTPException(status_code=400, detail="kanji-window is only supported for kanji practice.")
+    if cat not in ("kanji", "kana"):
+        raise HTTPException(status_code=400, detail="kanji-window is only supported for kanji/kana practice.")
 
-    pool = _load_practice_pool("kanji", lvl)
+    pool = _load_practice_pool(cat, lvl)
     by_id = _index_by_id(pool)
     answers: dict[str, str] = {}
     for raw_id in payload.item_ids[:5]:

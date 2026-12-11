@@ -44,6 +44,10 @@ class KeepAliveRoute extends BaseApiRoute {
 
     const start = Date.now();
     const dbPromise = supabaseAdmin.from('profiles').select('id').limit(1);
+    const rankPromise =
+      typeof supabaseAdmin.rpc === 'function'
+        ? Promise.resolve(supabaseAdmin.rpc('recalculate_badge_ranks')).catch(() => ({ error: null }))
+        : Promise.resolve({ error: null });
     const apiPromise = backendUrl
       ? fetch(`${backendUrl}/api/v1/health/`, {
           method: 'GET',
@@ -54,7 +58,7 @@ class KeepAliveRoute extends BaseApiRoute {
           .catch(() => ({ configured: true, ok: false, status: 0 }))
       : Promise.resolve({ configured: false, ok: true, status: null });
 
-    const [{ data, error }, apiResult] = await Promise.all([dbPromise, apiPromise]);
+    const [{ data, error }, apiResult] = await Promise.all([dbPromise, apiPromise, rankPromise]);
     const durationMs = Date.now() - start;
 
     if (error) {
