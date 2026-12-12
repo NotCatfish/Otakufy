@@ -13,6 +13,17 @@ import AnimatedLogo from "./AnimatedLogo";
 import { useTransitionContext } from '@/context/TransitionContext';
 import { useIsMounted } from '@/hooks/useIsMounted';
 import { shouldAnimate, incrementVisit } from '@/utils/sessionVisitCounter';
+import {
+  prefetchDictionaryIntent,
+  prefetchLeaderboardIntent,
+  prefetchSuggestionsIntent,
+} from '@/lib/routePreload';
+
+const NAV_INTENT_PREFETCH = {
+  '/dictionary': prefetchDictionaryIntent,
+  '/leaderboard': () => prefetchLeaderboardIntent(),
+  '/suggestions': prefetchSuggestionsIntent,
+};
 
 const NAV_LINKS = [
   { href: "/", label: "Dashboard" },
@@ -78,10 +89,13 @@ export default function Navigation() {
           <div className="hidden md:flex gap-6 lg:gap-8 text-[15px] font-serif items-center">
             {NAV_LINKS.map(link => {
               const isActive = pathname === link.href || (link.href !== "/" && pathname?.startsWith(link.href));
+              const onIntent = NAV_INTENT_PREFETCH[link.href];
               return (
                 <TransitionLink
                   key={link.href}
                   href={link.href}
+                  onMouseEnter={onIntent}
+                  onFocus={onIntent}
                   className={`transition-colors py-1 relative font-bold ${isActive ? "text-[var(--heading-color)]" : "text-[var(--foreground)] hover:text-[var(--theme-color)]"
                     }`}
                 >

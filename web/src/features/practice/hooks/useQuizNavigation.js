@@ -1,7 +1,21 @@
 import { useEffect, useRef } from 'react';
 
 function buildHash(state, level, vocabType) {
-  return `#state=${state}&level=${level || ''}&vocabType=${vocabType || ''}`;
+  const safeLevel = state === 'select_level' ? '' : (level || '');
+  const safeVocabType = state === 'select_level' || state === 'select_vocab_type' ? '' : (vocabType || '');
+  return `#state=${state}&level=${safeLevel}&vocabType=${safeVocabType}`;
+}
+
+function parseHash(hashStr) {
+  if (!hashStr || !hashStr.startsWith('#')) return null;
+  const params = new URLSearchParams(hashStr.slice(1));
+  const state = params.get('state');
+  if (!state) return null;
+  return {
+    state,
+    level: params.get('level') || null,
+    vocabType: params.get('vocabType') || null,
+  };
 }
 
 export function useQuizNavigation({
@@ -18,34 +32,26 @@ export function useQuizNavigation({
   initialEntryState = 'select_level',
   initialEntryLevel = null,
 }) {
-  const isHashChangeRef = useRef(false);
+  const isPopStateRef = useRef(false);
   const isMountedRef = useRef(false);
-  const historyIdxRef = useRef(
-    typeof window !== 'undefined' && window.history.state?.idx ? window.history.state.idx : 0
-  );
 
   useEffect(() => {
+    const newHash = buildHash(appState, level, vocabType);
     if (!isMountedRef.current) {
       isMountedRef.current = true;
-      if (!window.location.hash) {
-        window.history.replaceState(
-          { isOtakufy: true, idx: historyIdxRef.current },
-          '',
-          buildHash(appState, level, vocabType)
-        );
+      if (window.location.hash !== newHash) {
+        window.history.replaceState({ isOtakufyPractice: true }, '', newHash);
       }
       return;
     }
 
-    if (isHashChangeRef.current) {
-      isHashChangeRef.current = false;
+    if (isPopStateRef.current) {
+      isPopStateRef.current = false;
       return;
     }
 
-    const newHash = buildHash(appState, level, vocabType);
     if (window.location.hash !== newHash) {
-      historyIdxRef.current += 1;
-      window.history.pushState({ isOtakufy: true, idx: historyIdxRef.current }, '', newHash);
+      window.history.pushState({ isOtakufyPractice: true }, '', newHash);
     }
   }, [appState, level, vocabType]);
 
@@ -60,7 +66,7 @@ export function useQuizNavigation({
       if (category === 'vocabulary' || category === 'grammar') {
         return { state: 'select_vocab_type', level, vocabType: null };
       }
-      return { state: 'select_level', level: null, vocabType };
+      return { state: 'select_level', level: null, vocabType: null };
     }
     if (appState === 'select_vocab_type') {
       return { state: 'select_level', level: null, vocabType: null };
@@ -87,39 +93,36 @@ export function useQuizNavigation({
 
     if (appState === 'finished') setDeckData([]);
 
-    isHashChangeRef.current = true;
+    isPopStateRef.current = true;
     setAppState(target.state);
     setLevel(target.level);
     setVocabType(target.vocabType);
 
-    historyIdxRef.current += 1;
-    window.history.pushState(
-      { isOtakufy: true, idx: historyIdxRef.current },
+    window.history.replaceState(
+      { isOtakufyPractice: true },
       '',
       buildHash(target.state, target.level, target.vocabType)
     );
   };
 
   useEffect(() => {
-    const handlePopState = (e) => {
-      const newIdx = e.state?.idx || 0;
-      const currentIdx = historyIdxRef.current;
+    const handlePopState = () => {
+      const parsed = parseHash(window.location.hash);
+      if (!parsed) return;
 
-      if (newIdx < currentIdx) {
-        navigateBack();
-      } else {
-        historyIdxRef.current = newIdx;
-        window.history.replaceState(
-          { isOtakufy: true, idx: historyIdxRef.current },
-          '',
-          buildHash(appState, level, vocabType)
-        );
+      if (appState === 'finished' && parsed.state !== 'finished') {
+        setDeckData([]);
       }
+
+      isPopStateRef.current = true;
+      setAppState(parsed.state);
+      setLevel(parsed.level);
+      setVocabType(parsed.vocabType);
     };
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  });
+  }, [appState, setAppState, setDeckData, setLevel, setVocabType]);
 
   return { navigateBack };
 }

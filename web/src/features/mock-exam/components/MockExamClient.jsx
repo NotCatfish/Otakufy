@@ -11,6 +11,7 @@ import {
   reconcileStrictDeadlines,
   saveSlots,
   saveStrictSession,
+  saveStrictSessionDebounced,
 } from '../utils/mockExamStorage';
 import { getAuthHeaders } from '@/features/practice/services/deckCacheService';
 
@@ -243,7 +244,7 @@ export default function MockExamClient() {
         ...prev,
         answers: { ...(prev.answers || {}), [questionId]: option },
       };
-      saveStrictSession(next);
+      saveStrictSessionDebounced(next);
       return next;
     });
   }, []);

@@ -80,10 +80,10 @@ test('Auth [Unique Usernames & Masking]: isValidUsername matches 3-20 char DB co
   assert.equal(maskEmail('invalid-email'), '');
   assert.equal(maskEmail(null), '');
 
-  const checkUsernameRoute = readRel(WEB_DIR, 'src/app/api/auth/check-username/route.js');
-  assert.match(checkUsernameRoute, /isValidUsername/);
-  assert.match(checkUsernameRoute, /check_username_available/);
-  assert.match(checkUsernameRoute, /status:\s*409/);
+  const checkRegRoute = readRel(WEB_DIR, 'src/app/api/auth/check-register-email/route.js');
+  assert.match(checkRegRoute, /isValidUsername/);
+  assert.match(checkRegRoute, /check_username_available/);
+  assert.match(checkRegRoute, /status:\s*409/);
 
   for (const uiRel of [
     'src/features/auth/frontend/LoginForm.jsx',
@@ -115,13 +115,6 @@ test('Auth [Email-First & Exclusivity]: LoginForm, OAuth login, secondary Google
 
   const changePwd = readRel(WEB_DIR, 'src/app/api/change-password/route.js');
   assert.match(changePwd, /verifyRecentReauth/);
-  const removePwd = readRel(WEB_DIR, 'src/app/api/remove-password/route.js');
-  assert.match(removePwd, /verifyRecentReauth/);
-  assert.match(removePwd, /remove_user_password/);
-  const secondaryEmail = readRel(WEB_DIR, 'src/app/api/secondary-email/route.js');
-  assert.match(secondaryEmail, /verifyRecentReauth/);
-  assert.match(secondaryEmail, /mintDeletionToken/);
-  assert.match(secondaryEmail, /verifyDeletionToken/);
 
   const confirmRoute = readRel(WEB_DIR, 'src/app/auth/confirm/route.js');
   for (const otpType of ['email', 'signup', 'recovery', 'invite', 'magiclink', 'email_change']) {
@@ -322,10 +315,6 @@ test('Phase 2-4 [HIGH-01..05, MED-01..03]: Server grading, Turnstile fail-closed
   const webProxy = readRel(WEB_DIR, 'src/proxy.js');
   assert.match(webProxy, /challenges\.cloudflare\.com/);
   assert.match(webProxy, /frame-src/);
-
-  const secEmail = readRel(WEB_DIR, 'src/app/api/secondary-email/route.js');
-  assert.match(secEmail, /escapeHtml/);
-  assert.match(secEmail, /check_email_in_use/);
 
   const settingsSrc = readRel(WEB_DIR, 'src/app/settings/page.js');
   assert.match(settingsSrc, /useState\(true\)/);
@@ -571,11 +560,6 @@ test('Round 7 Phase 2 [MED-01, MED-03, LOW-02, LOW-05, Bug #1]: authClaims, reau
   const changePwdSrc = readRel(WEB_DIR, 'src/app/api/change-password/route.js');
   assert.match(changePwdSrc, /await recordTokenRevocation\(currentUser\.id,\s*token\)/);
 
-  const removePwdSrc = readRel(WEB_DIR, 'src/app/api/remove-password/route.js');
-  assert.match(removePwdSrc, /await recordTokenRevocation\(user\.id,\s*token\)/);
-  assert.match(removePwdSrc, /email_first_verified:\s*true/);
-  assert.match(removePwdSrc, /password_removed:\s*true/);
-
   const checkOauthSrc = readRel(WEB_DIR, 'src/app/api/auth/check-oauth-login/route.js');
   assert.match(checkOauthSrc, /user\?\.app_metadata\?\.email_first_verified/);
   assert.match(checkOauthSrc, /\(hasPwd === true && hasEmailIdentity\) \|\| \(isEmailFirstVerified && hasExistingProfile\)/);
@@ -608,6 +592,7 @@ test('Round 7 Phase 3 & 4: Dead RPC cleanup, consolidated migration order, workf
   const lbRankIdx = migFiles.indexOf('20261217_02_leaderboard_jlpt_rank.sql');
   const statsRankIdx = migFiles.indexOf('20261217_03_badge_ranks_and_study_stats.sql');
   const badgeIdx = migFiles.indexOf('20261217_jlpt_badge_exams.sql');
+  const apiCleanupIdx = migFiles.indexOf('20261218_api_cleanup_drop_dead_rpcs.sql');
   assert.ok(
     r7Idx1 !== -1 &&
       r7Idx2 > r7Idx1 &&
@@ -619,8 +604,9 @@ test('Round 7 Phase 3 & 4: Dead RPC cleanup, consolidated migration order, workf
       autoClaimIdx > questIdx &&
       lbRankIdx > autoClaimIdx &&
       statsRankIdx > lbRankIdx &&
-      badgeIdx === migFiles.length - 1 &&
-      badgeIdx > statsRankIdx
+      badgeIdx > statsRankIdx &&
+      apiCleanupIdx === migFiles.length - 1 &&
+      apiCleanupIdx > badgeIdx
   );
 
   const consolSql = readRel(ROOT_DIR, 'supabase/migrations/20261211_02_round7_security_consolidation.sql');
@@ -681,9 +667,6 @@ test('Round 8 Hardening: Furigana body/type guards, redacted export, remove-pass
   assert.match(exportSrc, /\.select\('mode_key,\s*active_ids,\s*seen_ids,\s*batch_issued_at,\s*updated_at'\)/);
   assert.doesNotMatch(exportSrc, /userClient\.from\('user_active_batches'\)/);
 
-  const removePwSrc = readRel(WEB_DIR, 'src/app/api/remove-password/route.js');
-  assert.match(removePwSrc, /admin\.auth\.admin\.getUserById\(user\.id\)/);
-
   const r8Sql = readRel(ROOT_DIR, 'supabase/migrations/20261211_03_round8_core_hardening.sql');
   assert.match(r8Sql, /ADD COLUMN IF NOT EXISTS xp_awarded boolean NOT NULL DEFAULT false/i);
   assert.match(r8Sql, /ELSIF p_action IN \('reveal', 'grade'\)/i);
@@ -706,7 +689,7 @@ test('Runtime Security: turnstile.js fails closed in prod, validates tokens, and
     // Prod with missing secret -> 503 fail-closed
     process.env.NODE_ENV = 'production';
     delete process.env.TURNSTILE_SECRET_KEY;
-    const req = new Request('https://otakufy.vercel.app/api/auth/check-username', {
+    const req = new Request('https://otakufy.vercel.app/api/auth/check-register-email', {
       headers: { 'x-vercel-forwarded-for': '203.0.113.9' },
     });
     const r503 = await verifyTurnstileToken('tok', req);
@@ -854,7 +837,7 @@ test('Runtime Security: serializeJsonLd, getClientIp prod trust, recordTokenRevo
 // ============================================================================
 test('Whole-Site Sweep: every API route is guarded and every App Router page is safe & pure JS', () => {
   const apiRoutes = walkFiles(path.join(WEB_DIR, 'src', 'app', 'api')).filter((f) => f.endsWith('route.js'));
-  assert.ok(apiRoutes.length >= 16, `Expected >= 16 API routes, found ${apiRoutes.length}`);
+  assert.ok(apiRoutes.length >= 14, `Expected >= 14 API routes, found ${apiRoutes.length}`);
 
   for (const routeFile of apiRoutes) {
     const rel = path.relative(WEB_DIR, routeFile).replace(/\\/g, '/');

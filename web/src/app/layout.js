@@ -1,4 +1,3 @@
-import { headers } from "next/headers";
 import Script from "next/script";
 import { Noto_Serif_JP, Noto_Sans_JP, Geist_Mono } from "next/font/google";
 
@@ -78,8 +77,7 @@ export const viewport = {
 import { TransitionProvider } from "@/context/TransitionContext";
 import Footer from "@/components/Footer";
 
-export default async function RootLayout({ children }) {
-  const nonce = (await headers()).get('x-nonce') || undefined;
+export default function RootLayout({ children }) {
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://otakufy.vercel.app';
   const structuredData = {
     "@context": "https://schema.org",
@@ -106,62 +104,12 @@ export default async function RootLayout({ children }) {
       <head>
         <script
           type="application/ld+json"
-          nonce={nonce}
           dangerouslySetInnerHTML={{ __html: serializeJsonLd(structuredData) }}
         />
         <Script
           id="otakufy-theme-init"
+          src="/theme-init.js"
           strategy="beforeInteractive"
-          nonce={nonce}
-          dangerouslySetInnerHTML={{
-            __html: `
-              (function() {
-                try {
-                  var root = document.documentElement;
-                  var month = new Date().getMonth() + 1;
-                  var seasonClass = "";
-                  if (month >= 3 && month <= 5) seasonClass = "theme-spring";
-                  else if (month === 6) seasonClass = "theme-early-summer";
-                  else if (month === 7 || month === 8) seasonClass = "theme-late-summer";
-                  else if (month >= 9 && month <= 11) seasonClass = "theme-autumn";
-                  else seasonClass = "theme-winter";
-                  
-                  if (seasonClass && seasonClass !== "theme-spring") {
-                    root.classList.add(seasonClass);
-                  }
-
-                  var theme = localStorage.getItem('theme');
-                  if (theme === 'light') {
-                    root.classList.remove('dark');
-                  } else {
-                    root.classList.add('dark');
-                  }
-
-                  var userId = localStorage.getItem('otakufy_active_uid') || 'guest';
-                  if (userId === 'guest') {
-                    for (var i = 0; i < localStorage.length; i++) {
-                      var k = localStorage.key(i);
-                      if (k && k.indexOf('sb-') === 0 && k.indexOf('-auth-token') > 0) {
-                        try {
-                          var session = JSON.parse(localStorage.getItem(k));
-                          if (session && session.user && session.user.id) {
-                            userId = session.user.id;
-                          }
-                        } catch(e) {}
-                      }
-                    }
-                  }
-                  var animKey = 'otakufy_disable_ui_anim_' + userId;
-                  var animVal = localStorage.getItem(animKey);
-                  if (animVal === null) animVal = localStorage.getItem('otakufy_disable_ui_anim');
-                  
-                  if (animVal === 'true') {
-                    root.classList.add('reduce-motion');
-                  }
-                } catch (e) {}
-              })();
-            `,
-          }}
         />
       </head>
       <body className="min-h-full flex flex-col mb-bg text-[var(--foreground)] transition-colors" suppressHydrationWarning>

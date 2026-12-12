@@ -47,15 +47,28 @@ export default function SmoothScroll() {
       document.documentElement.classList.contains("reduce-motion");
     if (prefersReduced) return;
 
+    // Keep native hardware scrolling on touch / coarse-pointer devices
+    if (window.matchMedia?.("(pointer: coarse)")?.matches) return;
+
     let currentY = 0;
     let targetY = 0;
     let rafId = null;
     let lastTime = 0;
+    let cachedMaxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
 
-    const getMaxScroll = () =>
-      Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    const updateMaxScroll = () => {
+      cachedMaxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    };
 
-    const clampTarget = (y) => Math.min(getMaxScroll(), Math.max(0, y));
+    const resizeObserver = typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(updateMaxScroll)
+      : null;
+    if (resizeObserver) {
+      resizeObserver.observe(document.documentElement);
+    }
+    window.addEventListener("resize", updateMaxScroll, { passive: true });
+
+    const clampTarget = (y) => Math.min(cachedMaxScroll, Math.max(0, y));
 
     const tick = (now) => {
       if (!lastTime) lastTime = now;
@@ -67,8 +80,7 @@ export default function SmoothScroll() {
         return;
       }
 
-      const maxScroll = getMaxScroll();
-      if (targetY > maxScroll) targetY = maxScroll;
+      if (targetY > cachedMaxScroll) targetY = cachedMaxScroll;
       if (targetY < 0) targetY = 0;
 
       // Ultra-silky exponential inertia decay (longer glide on 60Hz/120Hz/144Hz)
@@ -94,6 +106,10 @@ export default function SmoothScroll() {
       const delta = normalizeWheelDelta(e);
       if (!delta) return;
 
+      // Let high-precision trackpads use native hardware compositor scrolling
+      const isPrecisionTrackpad = e.deltaMode === 0 && Math.abs(e.deltaY) < 45 && !Number.isInteger(e.deltaY / 100);
+      if (isPrecisionTrackpad) return;
+
       if (findScrollableAncestor(e.target, delta)) return;
 
       if (document.querySelector('[data-modal="true"]')) {
@@ -103,6 +119,7 @@ export default function SmoothScroll() {
 
       e.preventDefault();
       if (rafId === null) {
+        updateMaxScroll();
         currentY = window.scrollY || 0;
         targetY = currentY;
       }
@@ -140,6 +157,8 @@ export default function SmoothScroll() {
       window.removeEventListener("wheel", handleWheel);
       window.removeEventListener("scroll", handleNativeScroll);
       window.removeEventListener("otakufy-scroll-reset", handleScrollReset);
+      window.removeEventListener("resize", updateMaxScroll);
+      if (resizeObserver) resizeObserver.disconnect();
       if (rafId !== null) window.cancelAnimationFrame(rafId);
     };
   }, [pathname]);

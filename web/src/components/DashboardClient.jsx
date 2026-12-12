@@ -124,15 +124,7 @@ export default function DashboardClient({ initialProfile }) {
       window.addEventListener('popstate', handlePopState);
       window.addEventListener('keydown', handleEsc);
       
-      // Aggressively prefetch all core decks & app routes/data so navigation feels instant
-      triggerAppPreload(router, profile?.id);
-      setTimeout(() => {
-          Promise.all([
-              prefetchCategory('kanji'),
-              prefetchCategory('vocabulary'),
-              prefetchCategory('grammar')
-          ]).catch(e => console.error("Background prefetch failed:", e));
-      }, 1000); // Small delay to prioritize initial render
+      // Study cards prefetch on hover/focus via onMouseEnter={() => prefetchCategory(item.path)}
 
       queueMicrotask(() => {
         try {

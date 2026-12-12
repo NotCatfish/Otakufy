@@ -124,78 +124,72 @@ export function setPreloadedDictionary(items) {
   }
 }
 
-export function triggerAppPreload(router, userId) {
-  if (typeof window === 'undefined' || preloadStarted) return;
-  preloadStarted = true;
-
-  // 1. Prefetch all primary Next.js route bundles immediately
-  if (router?.prefetch) {
-    PRELOAD_ROUTES.forEach((route) => {
-      try {
-        router.prefetch(route);
-      } catch {}
-    });
-  }
-
-  // 2. Preload Dictionary initial 2 chunks (page 0 + page 1 for instant Load More)
+export function prefetchDictionaryIntent() {
+  if (typeof window === 'undefined') return;
   preloadNextDictionaryChunk({ q: '', level: 'All', page: 0 });
-  preloadNextDictionaryChunk({ q: '', level: 'All', page: 1 });
+}
 
-  // 3. Preload Leaderboard cache if missing/stale
+export function prefetchLeaderboardIntent(userId = null) {
+  if (typeof window === 'undefined') return;
   try {
     const lbRaw = sessionStorage.getItem('otakufy_leaderboard_cache');
     const lbFresh = lbRaw && Date.now() - JSON.parse(lbRaw).timestamp < CACHE_TTL_MS;
-    if (!lbFresh) {
-      if (userId) {
-        supabase.rpc('get_leaderboard_state', { caller_id: userId }).then(({ data }) => {
+    if (lbFresh) return;
+    if (userId) {
+      supabase.rpc('get_leaderboard_state', { caller_id: userId }).then(({ data }) => {
+        if (data) {
+          try {
+            sessionStorage.setItem('otakufy_leaderboard_cache', JSON.stringify({
+              timestamp: Date.now(),
+              leaderboard: data.top_50 || [],
+              callerData: data.caller || null,
+            }));
+          } catch {}
+        }
+      }).catch(() => {});
+    } else {
+      supabase
+        .from('global_leaderboard')
+        .select('*')
+        .limit(50)
+        .order('xp', { ascending: false })
+        .then(({ data }) => {
           if (data) {
             try {
               sessionStorage.setItem('otakufy_leaderboard_cache', JSON.stringify({
                 timestamp: Date.now(),
-                leaderboard: data.top_50 || [],
-                callerData: data.caller || null,
+                leaderboard: data,
+                callerData: null,
               }));
             } catch {}
           }
         }).catch(() => {});
-      } else {
-        supabase
-          .from('global_leaderboard')
-          .select('*')
-          .limit(50)
-          .order('xp', { ascending: false })
-          .then(({ data }) => {
-            if (data) {
-              try {
-                sessionStorage.setItem('otakufy_leaderboard_cache', JSON.stringify({
-                  timestamp: Date.now(),
-                  leaderboard: data,
-                  callerData: null,
-                }));
-              } catch {}
-            }
-          }).catch(() => {});
-      }
     }
   } catch {}
+}
 
-  // 4. Preload Suggestions initial board cache if missing/stale
+export function prefetchSuggestionsIntent() {
+  if (typeof window === 'undefined') return;
   try {
     const sugRaw = sessionStorage.getItem('otakufy_suggestions_cache_board');
     const sugFresh = sugRaw && Date.now() - JSON.parse(sugRaw).timestamp < CACHE_TTL_MS;
-    if (!sugFresh) {
-      SuggestionRepository.getSuggestionsByTab('board')
-        .then(({ data, error }) => {
-          if (!error && data) {
-            try {
-              sessionStorage.setItem('otakufy_suggestions_cache_board', JSON.stringify({
-                timestamp: Date.now(),
-                suggestions: data,
-              }));
-            } catch {}
-          }
-        })
-        .catch(() => {});
-    }
+    if (sugFresh) return;
+    SuggestionRepository.getSuggestionsByTab('board')
+      .then(({ data, error }) => {
+        if (!error && data) {
+          try {
+            sessionStorage.setItem('otakufy_suggestions_cache_board', JSON.stringify({
+              timestamp: Date.now(),
+              suggestions: data,
+            }));
+          } catch {}
+        }
+      })
+      .catch(() => {});
   } catch {}
+}
+
+export function triggerAppPreload() {
+  // Eager mount-time prefetch storm removed (Phase 2.1):
+  // pages now prefetch on hover/focus intent via Navigation and Dashboard cards.
 }

@@ -32,17 +32,6 @@ class QuestRepository extends BaseRepository {
       p_assigned_date: dateString,
     });
   }
-
-  /**
-   * Claim the reward for a completed quest using the secure RPC.
-   * @param {string} activeQuestId 
-   * @returns {Promise<{data: any, error: any}>}
-   */
-  async claimReward(activeQuestId) {
-    return this.client.rpc('claim_quest_reward', {
-      p_active_quest_id: activeQuestId
-    });
-  }
 }
 
 export default new QuestRepository();

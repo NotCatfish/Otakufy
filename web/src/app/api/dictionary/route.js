@@ -39,7 +39,7 @@ export async function GET(req) {
 
     return NextResponse.json(
       { items: Array.isArray(data) ? data : [], page, pageSize: ITEMS_PER_PAGE },
-      { headers: { 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300' } }
+      { headers: { 'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400' } }
     );
   } catch (err) {
     console.error('Dictionary search route error:', err?.message || err);

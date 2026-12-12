@@ -2,15 +2,22 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse } from 'next/server'
 
 export async function proxy(request) {
-  const nonce = Buffer.from(crypto.randomUUID()).toString('base64')
+  const { pathname } = request.nextUrl
+  const isDynamicSsrRoute =
+    pathname.startsWith('/practice/') ||
+    pathname.startsWith('/dictionary/') ||
+    pathname.startsWith('/profile/')
+
+  const nonce = isDynamicSsrRoute ? Buffer.from(crypto.randomUUID()).toString('base64') : null
   const requestHeaders = new Headers(request.headers)
-  requestHeaders.set('x-nonce', nonce)
+  if (nonce) {
+    requestHeaders.set('x-nonce', nonce)
+  }
 
   let supabaseResponse = NextResponse.next({
     request: { headers: requestHeaders },
   })
 
-  const { pathname } = request.nextUrl
   const protectedPaths = ['/profile', '/friends']
   const isProtectedRoute = protectedPaths.some(p => pathname.startsWith(p))
   const isLoginRoute = pathname.startsWith('/login')
@@ -67,9 +74,12 @@ export async function proxy(request) {
     'max-age=63072000; includeSubDomains; preload'
   )
   const isDev = process.env.NODE_ENV !== 'production'
+  const scriptPolicy = nonce
+    ? `'self' 'nonce-${nonce}'`
+    : `'self' 'unsafe-inline'`
   const scriptSrc = isDev
-    ? `'self' 'nonce-${nonce}' 'unsafe-eval' https://*.supabase.co https://*.sentry.io https://challenges.cloudflare.com`
-    : `'self' 'nonce-${nonce}' https://*.supabase.co https://*.sentry.io https://challenges.cloudflare.com`
+    ? `${scriptPolicy} 'unsafe-eval' https://*.supabase.co https://*.sentry.io https://challenges.cloudflare.com`
+    : `${scriptPolicy} https://*.supabase.co https://*.sentry.io https://challenges.cloudflare.com`
   // style-src retains 'unsafe-inline' because React runtime style={} props and GPU View Transitions inject inline style attributes.
   supabaseResponse.headers.set(
     'Content-Security-Policy',

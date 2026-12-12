@@ -49,7 +49,7 @@ export const toKanji = (str, lang) => {
 
 export default function DailyObjectives({ userId, isInitialLoad = false }) {
     const { t, lang } = useLanguage();
-    const { quests, loading, claimReward } = useQuests(userId);
+    const { quests, loading } = useQuests(userId);
 
     if (!userId) {
         return (
@@ -148,27 +148,15 @@ export default function DailyObjectives({ userId, isInitialLoad = false }) {
                         </span>
                     </div>
                     
-                    {!isClaimed && isComplete ? (
-                        <button 
-                            onClick={() => claimReward(quest.id, pool.xp_reward)}
-                            className={`text-[11px] uppercase font-bold text-[var(--background)] bg-[var(--foreground)] group-hover:bg-[var(--background)] group-hover:text-[var(--foreground)] dark:group-hover:bg-white dark:group-hover:text-black hover:opacity-85 rounded-sm py-0.5 px-2 text-center transition-all col-span-2 ${isInitialLoad ? 'opacity-0 animate-fade-in' : 'opacity-100'}`}
-                            style={{ animationDelay: isInitialLoad ? `${3.4 + (0.2 * index)}s` : '0s', animationFillMode: 'forwards' }}
-                        >
-                            <RevealText text={t("Claim")} baseDelay={3.4 + (0.2 * index)} disabled={!isInitialLoad} />
-                        </button>
-                    ) : (
-                        <>
-                            <span className="mb-mono text-[13px] text-[var(--foreground)]/85 group-hover:text-[var(--background)] dark:group-hover:text-white text-right tnum transition-colors">
-                              <RevealText text={`${toKanji(Math.min(quest.current_progress, pool.target_amount), lang)}`} baseDelay={3.4 + (0.2 * index)} disabled={!isInitialLoad} />
-                              <span className="opacity-75">
-                                <RevealText text={`/${toKanji(pool.target_amount, lang)}`} baseDelay={3.4 + (0.2 * index)} disabled={!isInitialLoad} />
-                              </span>
-                            </span>
-                            <span className={`mb-mono text-[13px] text-right tnum text-[var(--foreground)] group-hover:text-[var(--background)] dark:group-hover:text-white transition-colors ${isClaimed ? 'opacity-30' : 'opacity-85'}`}>
-                              <RevealText text={`+${toKanji(pool.xp_reward, lang)}${lang === 'ja' ? '経験値' : 'xp'}`} baseDelay={3.4 + (0.2 * index)} disabled={!isInitialLoad} />
-                            </span>
-                        </>
-                    )}
+                    <span className="mb-mono text-[13px] text-[var(--foreground)]/85 group-hover:text-[var(--background)] dark:group-hover:text-white text-right tnum transition-colors">
+                      <RevealText text={`${toKanji(Math.min(quest.current_progress, pool.target_amount), lang)}`} baseDelay={3.4 + (0.2 * index)} disabled={!isInitialLoad} />
+                      <span className="opacity-75">
+                        <RevealText text={`/${toKanji(pool.target_amount, lang)}`} baseDelay={3.4 + (0.2 * index)} disabled={!isInitialLoad} />
+                      </span>
+                    </span>
+                    <span className={`mb-mono text-[13px] text-right tnum text-[var(--foreground)] group-hover:text-[var(--background)] dark:group-hover:text-white transition-colors ${isClaimed ? 'opacity-30' : 'opacity-85'}`}>
+                      <RevealText text={`+${toKanji(pool.xp_reward, lang)}${lang === 'ja' ? '経験値' : 'xp'}`} baseDelay={3.4 + (0.2 * index)} disabled={!isInitialLoad} />
+                    </span>
                   </div>
                 );
             })}

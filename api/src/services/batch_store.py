@@ -577,12 +577,43 @@ class SupabaseBatchStore:
                         allowed.add(str(q["id"]))
         return allowed
 
+    async def _get_active_badge_listening_ids(self, user_id: str) -> set[str]:
+        if not self.base_url or not self.service_role_key:
+            return set()
+        client = self._get_client()
+        try:
+            resp = await client.get(
+                f"{self.base_url}/rest/v1/user_jlpt_attempts",
+                params={
+                    "user_id": f"eq.{user_id}",
+                    "status": "eq.active",
+                    "select": "exam_payload_stripped",
+                    "limit": "1",
+                },
+                headers=self._headers(),
+            )
+            if resp.status_code >= 400:
+                return set()
+            rows = resp.json()
+            if not isinstance(rows, list) or not rows:
+                return set()
+            p2 = (rows[0].get("exam_payload_stripped") or {}).get("part2") or {}
+            return {
+                str(q["id"])
+                for q in (p2.get("questions") or [])
+                if isinstance(q, dict) and q.get("id") is not None
+            }
+        except Exception:
+            return set()
+
     async def get_user_authorized_listening_ids(self, user_id: str) -> set[str]:
-        batches, srs_listening = await asyncio.gather(
+        batches, srs_listening, badge_listening = await asyncio.gather(
             self._list_user_batches(user_id),
             self.get_due_srs_items(user_id=user_id, category="listening", limit=100),
+            self._get_active_badge_listening_ids(user_id),
         )
         allowed: set[str] = {str(r["item_id"]) for r in srs_listening if r.get("item_id") is not None}
+        allowed.update(badge_listening)
         for row in batches:
             mk = str(row.get("mode_key") or "")
             if mk.startswith("listening:") or mk.startswith("practice:listening:") or mk.startswith("practice:all:") or mk.startswith("practice:random:"):
@@ -598,13 +629,6 @@ class SupabaseBatchStore:
                 for q in p2.get("questions") or []:
                     if isinstance(q, dict) and q.get("id") is not None:
                         allowed.add(str(q["id"]))
-        badge_state = await self.get_badge_state(user_id)
-        active_badge = badge_state.get("active_attempt")
-        if active_badge:
-            p2 = (active_badge.get("exam_payload_stripped") or {}).get("part2") or {}
-            for q in p2.get("questions") or []:
-                if isinstance(q, dict) and q.get("id") is not None:
-                    allowed.add(str(q["id"]))
         return allowed
 
     async def get_badge_state(self, user_id: str) -> dict:

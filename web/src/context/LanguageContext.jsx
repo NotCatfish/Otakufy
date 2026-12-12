@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import enTranslations from "../i18n/en.json";
 
 const LanguageContext = createContext({
@@ -74,8 +74,13 @@ export function LanguageProvider({ children }) {
     [lang, jaDict]
   );
 
+  const value = useMemo(
+    () => ({ lang, setLang, toggleLang, t }),
+    [lang, setLang, toggleLang, t]
+  );
+
   return (
-    <LanguageContext.Provider value={{ lang, setLang, toggleLang, t }}>
+    <LanguageContext.Provider value={value}>
       {children}
     </LanguageContext.Provider>
   );

@@ -46,17 +46,5 @@ export const useQuests = (userId) => {
         fetchOrAssignQuests();
     }, [userId]);
 
-    const claimReward = async (activeQuestId) => {
-        const { data, error } = await QuestRepository.claimReward(activeQuestId);
-            
-        if (!error && data?.success) {
-            setQuests(quests.map(q => q.id === activeQuestId ? { ...q, is_claimed: true } : q));
-            // Reload page to instantly update top level XP and level bar
-            window.location.reload(); 
-        } else if (data?.error) {
-            console.error("Reward claim failed:", data.error);
-        }
-    };
-
-    return { quests, loading, claimReward };
+    return { quests, loading };
 };

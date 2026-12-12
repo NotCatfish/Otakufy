@@ -32,8 +32,36 @@ export function saveSlots(level, slots) {
   }
 }
 
+let _strictSaveTimer = null;
+let _pendingStrictSession = null;
+
+function _flushStrictSave() {
+  if (_strictSaveTimer) {
+    clearTimeout(_strictSaveTimer);
+    _strictSaveTimer = null;
+  }
+  if (_pendingStrictSession !== null) {
+    const toWrite = _pendingStrictSession;
+    _pendingStrictSession = null;
+    try {
+      localStorage.setItem(STRICT_STORAGE_KEY, JSON.stringify(toWrite));
+    } catch (e) {
+      console.warn('Failed to persist strict exam:', e);
+    }
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', _flushStrictSave);
+}
+
 export function saveStrictSession(session) {
   if (typeof window === 'undefined') return;
+  if (_strictSaveTimer) {
+    clearTimeout(_strictSaveTimer);
+    _strictSaveTimer = null;
+  }
+  _pendingStrictSession = null;
   try {
     if (!session) {
       localStorage.removeItem(STRICT_STORAGE_KEY);
@@ -43,6 +71,17 @@ export function saveStrictSession(session) {
   } catch (e) {
     console.warn('Failed to persist strict exam:', e);
   }
+}
+
+export function saveStrictSessionDebounced(session, delayMs = 300) {
+  if (typeof window === 'undefined') return;
+  if (!session) {
+    saveStrictSession(null);
+    return;
+  }
+  _pendingStrictSession = session;
+  if (_strictSaveTimer) clearTimeout(_strictSaveTimer);
+  _strictSaveTimer = setTimeout(_flushStrictSave, delayMs);
 }
 
 export function reconcileStrictDeadlines(session) {

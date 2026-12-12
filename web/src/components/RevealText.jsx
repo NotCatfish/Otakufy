@@ -28,25 +28,27 @@ export default function RevealText({ text = "", baseDelay = 0, charDelay = 0.035
 
   if (typeof text !== 'string') return <span suppressHydrationWarning className={className}>{text}</span>;
   if ((disabled && !isExiting) || contextDisableUiAnim) return <span suppressHydrationWarning className={className}>{text}</span>;
-  
-  const chars = text.split('');
-  
-  // The exit animation happens at roughly 0.5x the delay to compress the wait time.
-  const SPEED_FACTOR = 0.4;
-  
+  if (shouldSkipEntrance && !isExiting) return <span suppressHydrationWarning className={className}>{text}</span>;
+
+  // Split by word+whitespace tokens when animating to avoid creating hundreds of GPU blur layers
+  const tokens = text.split(/(\s+)/);
+  const wordDelay = Math.max(0.03, charDelay * 1.4);
+
   return (
     <span suppressHydrationWarning className={`inline-flex flex-wrap ${className}`}>
-      {chars.map((char, index) => {
-        const entranceDelay = baseDelay + (index * charDelay);
-        const exitDelay = ((chars.length - index - 1) * charDelay * 0.5);
-        
+      {tokens.map((token, index) => {
+        if (/^\s+$/.test(token)) {
+          return <span key={`${text}-sp-${index}`}>{token === ' ' ? '\u00A0' : token}</span>;
+        }
+        const entranceDelay = baseDelay + (index * wordDelay * 0.5);
+        const exitDelay = ((tokens.length - index - 1) * wordDelay * 0.25);
+
         const isExitingClasses = 'opacity-0 transition-opacity duration-[800ms] ease-in-out';
-        const entranceClasses = shouldSkipEntrance ? 'opacity-100' : 'opacity-0 animate-blur-reveal';
-        const spanClass = isExiting ? isExitingClasses : entranceClasses;
-        
-        const style = (shouldSkipEntrance && !isExiting) ? {} : { 
+        const spanClass = isExiting ? isExitingClasses : 'opacity-0 animate-text-reveal';
+
+        const style = {
           [isExiting ? 'transitionDelay' : 'animationDelay']: `${isExiting ? exitDelay : entranceDelay}s`,
-          ...(isExiting ? {} : { animationFillMode: 'forwards' })
+          ...(isExiting ? {} : { animationFillMode: 'forwards' }),
         };
 
         return (
@@ -56,7 +58,7 @@ export default function RevealText({ text = "", baseDelay = 0, charDelay = 0.035
             className={`inline-block ${spanClass}`}
             style={style}
           >
-            {char === ' ' ? '\u00A0' : char}
+            {token}
           </span>
         );
       })}

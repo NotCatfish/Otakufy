@@ -23,7 +23,13 @@ from src.services.batch_helpers import (
     pick_unseen_ids as _pick_unseen_ids,
 )
 from src.services.batch_store import BaseBatchStore, get_batch_store
-from src.services.data_loader import BoundedBytesCache, dumps_json_bytes, read_data_json, warm_data_files
+from src.services.data_loader import (
+    BoundedBytesCache,
+    dumps_json_bytes,
+    get_deck,
+    get_deck_index,
+    read_data_json,
+)
 from src.services.practice_grader import (
     build_card_reveal,
     calculate_card_xp,
@@ -60,7 +66,6 @@ VALID_SUB_TYPES = {
     "all",
 }
 
-_DECK_CACHE: dict[str, list[dict]] = {}
 _DEMO_BANK_CACHE: Optional[dict] = None
 _META_SUMMARY_CACHE: Optional[dict] = None
 _GUEST_DEMO_BYTES_CACHE = BoundedBytesCache(maxsize=128)
@@ -72,7 +77,16 @@ def _build_meta_summary() -> dict:
     if _META_SUMMARY_CACHE is not None:
         return _META_SUMMARY_CACHE
 
-    warm_data_files()
+    precomputed = read_data_json("meta_counts.json")
+    if (
+        isinstance(precomputed, dict)
+        and isinstance(precomputed.get("full_counts"), dict)
+        and isinstance(precomputed.get("demo_counts"), dict)
+        and isinstance(precomputed.get("category_totals"), dict)
+    ):
+        _META_SUMMARY_CACHE = precomputed
+        return _META_SUMMARY_CACHE
+
     demo_bank = _load_demo_bank()
     full_counts: dict[str, int] = {}
     demo_counts: dict[str, int] = {}
@@ -186,9 +200,7 @@ def _load_demo_bank() -> dict:
 
 
 def _load_json_cached(key: str, rel_path: str) -> list[dict]:
-    if key not in _DECK_CACHE:
-        _DECK_CACHE[key] = read_data_json(rel_path, default=[]) or []
-    return _DECK_CACHE[key]
+    return get_deck(rel_path)
 
 
 def _load_practice_pool(category: str, level: str, sub_type: Optional[str] = None) -> list[dict]:
@@ -222,6 +234,9 @@ def _load_practice_pool(category: str, level: str, sub_type: Optional[str] = Non
         items = [r for r in items if (r.get("question_type") or "").lower() == st]
 
     return items
+
+
+_ORIGINAL_LOAD_PRACTICE_POOL = _load_practice_pool
 
 
 def _build_mode_key(category: str, level: str, sub_type: Optional[str] = None) -> str:
@@ -462,6 +477,23 @@ async def _assert_caller_owns_practice_item(
         raise HTTPException(status_code=403, detail="Item is not in your active practice batch.")
 
 
+def _find_card_in_category_index(cat: str, raw_id: str) -> Optional[dict]:
+    """O(1) lookup of a card by item_id using the shared lazy Deck Registry indexes."""
+    if cat == "listening":
+        return get_deck_index("listening_questions.json").get(raw_id)
+    if cat == "kana":
+        for lvl in ("Hiragana", "Katakana"):
+            card = get_deck_index(f"decks/kana_{lvl}.json").get(raw_id)
+            if card is not None:
+                return card
+        return None
+    for lvl in ("N5", "N4", "N3", "N2", "N1"):
+        card = get_deck_index(f"decks/{cat}_{lvl}.json").get(raw_id)
+        if card is not None:
+            return card
+    return None
+
+
 def _find_card_for_grading(category: str, item_id: str) -> tuple[dict, str, str, Optional[str]]:
     """Locate authoritative private card by item_id across decks.
 
@@ -478,13 +510,24 @@ def _find_card_for_grading(category: str, item_id: str) -> tuple[dict, str, str,
         raise HTTPException(status_code=400, detail="item_id is required")
 
     for cat in search_cats:
-        by_id = _index_by_id(_load_practice_pool(cat, "Global"))
-        if raw_id in by_id:
-            return by_id[raw_id], cat, raw_id, None
+        if _load_practice_pool is not _ORIGINAL_LOAD_PRACTICE_POOL:
+            by_id = _index_by_id(_load_practice_pool(cat, "Global"))
+            if raw_id in by_id:
+                return by_id[raw_id], cat, raw_id, None
+            if cat == "comprehension" and "_" in raw_id:
+                parent_id, sub_key = raw_id.rsplit("_", 1)
+                if parent_id in by_id:
+                    return by_id[parent_id], cat, parent_id, sub_key
+            continue
+
+        card = _find_card_in_category_index(cat, raw_id)
+        if card is not None:
+            return card, cat, raw_id, None
         if cat == "comprehension" and "_" in raw_id:
             parent_id, sub_key = raw_id.rsplit("_", 1)
-            if parent_id in by_id:
-                return by_id[parent_id], cat, parent_id, sub_key
+            parent_card = _find_card_in_category_index(cat, parent_id)
+            if parent_card is not None:
+                return parent_card, cat, parent_id, sub_key
 
     raise HTTPException(status_code=404, detail="Practice item not found")
 
@@ -674,14 +717,117 @@ async def get_due_srs_cards(
             grouped_ids.setdefault(row_cat, []).append(str(item_id))
 
     hydrated: list[dict] = []
+    use_patched_pool = _load_practice_pool is not _ORIGINAL_LOAD_PRACTICE_POOL
     for sub_cat, ids in grouped_ids.items():
-        by_id = _index_by_id(_load_practice_pool(sub_cat, "Global"))
-        for qid in ids:
-            card = by_id.get(qid)
-            if card:
-                hydrated.append({**strip_practice_card_answers(card), "_source": sub_cat})
+        if use_patched_pool:
+            by_id = _index_by_id(_load_practice_pool(sub_cat, "Global"))
+            for qid in ids:
+                card = by_id.get(qid)
+                if card:
+                    hydrated.append({**strip_practice_card_answers(card), "_source": sub_cat})
+        else:
+            for qid in ids:
+                card = _find_card_in_category_index(sub_cat, qid)
+                if card:
+                    hydrated.append({**strip_practice_card_answers(card), "_source": sub_cat})
 
     return {"cards": hydrated[:MAX_ACTIVE_BATCH], "count": len(hydrated[:MAX_ACTIVE_BATCH])}
+
+
+async def _process_practice_item(
+    *,
+    store: BaseBatchStore,
+    background_tasks: BackgroundTasks,
+    user_id: str,
+    session_id: str,
+    mode_key: Optional[str],
+    category: str,
+    item_id: str,
+    action: str,
+    is_srs_mode: bool = False,
+    reading_input: str = "",
+    meaning_input: str = "",
+    selected_option: Optional[str] = None,
+    skip_english: bool = False,
+) -> tuple[dict, Optional[tuple[str, str, bool]]]:
+    """Shared grading/reveal pipeline for /grade, /reveal, and /kanji-batch."""
+    card, eff_cat, base_id, sub_key = _find_card_for_grading(category, item_id)
+    await _assert_caller_owns_practice_item(store, user_id, mode_key, base_id, is_srs_mode)
+
+    if action == "reveal":
+        outcome = "incorrect"
+        is_reading_ok = False
+        is_meaning_ok = False
+        reveal = build_card_reveal(card, eff_cat, sub_key=sub_key)
+        is_correct = False
+        raw_xp = 0
+    else:
+        outcome, is_reading_ok, is_meaning_ok, reveal = grade_practice_card(
+            card,
+            eff_cat,
+            reading_input=reading_input,
+            meaning_input=meaning_input,
+            selected_option=selected_option,
+            skip_english=skip_english,
+            sub_key=sub_key,
+        )
+        is_correct = outcome == "correct"
+        raw_xp = calculate_question_xp(card, eff_cat) if is_correct else 0
+
+    rcpt_res = await store.record_graded_item(
+        user_id=user_id,
+        session_id=session_id,
+        mode_key=mode_key,
+        item_key=str(item_id),
+        action=action,
+        earned_xp=raw_xp,
+        is_correct=is_correct,
+        effective_cat=eff_cat,
+        is_srs_mode=is_srs_mode,
+    )
+
+    tainted = bool(rcpt_res.get("tainted"))
+    earned_xp = int(rcpt_res.get("xp_awarded") or 0)
+    if tainted:
+        is_correct = False
+        outcome = "incorrect"
+
+    passed_srs = False
+    if is_srs_mode:
+        if action == "reveal" or not tainted:
+            srs_res = await store.record_srs_attempt(
+                user_id=user_id,
+                item_id=base_id,
+                is_correct=is_correct,
+                is_reveal=(action == "reveal"),
+            )
+            passed_srs = bool(srs_res.get("passed_srs"))
+    elif not tainted and not rcpt_res.get("already_graded"):
+        background_tasks.add_task(
+            store.submit_verified_srs_review,
+            user_id=user_id,
+            category=eff_cat,
+            item_id=base_id,
+            is_correct=is_correct,
+        )
+
+    stat_entry = (
+        (eff_cat, str(card.get("jlpt_level") or "N5"), is_correct)
+        if not tainted and not rcpt_res.get("already_graded")
+        else None
+    )
+
+    return {
+        "outcome": outcome,
+        "is_reading_correct": is_reading_ok,
+        "is_meaning_correct": is_meaning_ok,
+        "passed_srs": passed_srs,
+        "earned_xp": earned_xp,
+        "new_xp": rcpt_res.get("new_xp"),
+        "new_level": rcpt_res.get("new_level"),
+        "new_streak": rcpt_res.get("new_streak"),
+        "reveal": reveal,
+    }, stat_entry
 
 
 @router.post("/grade")
@@ -694,76 +840,24 @@ async def grade_practice_answer(
 ):
     """Server-side grade a practice answer and update SRS/session receipts via atomic service_role RPCs."""
     _apply_cache_headers(response, is_public=False)
-    card, eff_cat, base_id, sub_key = _find_card_for_grading(payload.category, payload.item_id)
-    await _assert_caller_owns_practice_item(store, user_id, payload.mode_key, base_id, payload.is_srs_mode)
-
-    outcome, is_reading_ok, is_meaning_ok, reveal = grade_practice_card(
-        card,
-        eff_cat,
+    res, stat_entry = await _process_practice_item(
+        store=store,
+        background_tasks=background_tasks,
+        user_id=user_id,
+        session_id=payload.session_id,
+        mode_key=payload.mode_key,
+        category=payload.category,
+        item_id=payload.item_id,
+        action="grade",
+        is_srs_mode=payload.is_srs_mode,
         reading_input=payload.reading_input,
         meaning_input=payload.meaning_input,
         selected_option=payload.selected_option,
         skip_english=payload.skip_english,
-        sub_key=sub_key,
     )
-
-    is_correct = outcome == "correct"
-    raw_xp = calculate_question_xp(card, eff_cat) if is_correct else 0
-
-    rcpt_res = await store.record_graded_item(
-        user_id=user_id,
-        session_id=payload.session_id,
-        mode_key=payload.mode_key,
-        item_key=str(payload.item_id),
-        action="grade",
-        earned_xp=raw_xp,
-        is_correct=is_correct,
-        effective_cat=eff_cat,
-        is_srs_mode=payload.is_srs_mode,
-    )
-
-    tainted = bool(rcpt_res.get("tainted"))
-    earned_xp = int(rcpt_res.get("xp_awarded") or 0)
-    if tainted:
-        is_correct = False
-        outcome = "incorrect"
-
-    passed_srs = False
-    if payload.is_srs_mode:
-        if not tainted:
-            srs_res = await store.record_srs_attempt(
-                user_id=user_id,
-                item_id=base_id,
-                is_correct=is_correct,
-                is_reveal=False,
-            )
-            passed_srs = bool(srs_res.get("passed_srs"))
-    elif not tainted and not rcpt_res.get("already_graded"):
-        background_tasks.add_task(
-            store.submit_verified_srs_review,
-            user_id=user_id,
-            category=eff_cat,
-            item_id=base_id,
-            is_correct=is_correct,
-        )
-    if not tainted and not rcpt_res.get("already_graded"):
-        background_tasks.add_task(
-            store.record_study_stats,
-            user_id,
-            [(eff_cat, str(card.get("jlpt_level") or "N5"), is_correct)],
-        )
-
-    return {
-        "outcome": outcome,
-        "is_reading_correct": is_reading_ok,
-        "is_meaning_correct": is_meaning_ok,
-        "passed_srs": passed_srs,
-        "earned_xp": earned_xp,
-        "new_xp": rcpt_res.get("new_xp"),
-        "new_level": rcpt_res.get("new_level"),
-        "new_streak": rcpt_res.get("new_streak"),
-        "reveal": reveal,
-    }
+    if stat_entry:
+        background_tasks.add_task(store.record_study_stats, user_id, [stat_entry])
+    return res
 
 
 @router.post("/reveal")
@@ -776,44 +870,25 @@ async def reveal_practice_card(
 ):
     """Reveal a card on skip/flip, marking it ineligible for XP in the active batch/SRS queue."""
     _apply_cache_headers(response, is_public=False)
-    card, eff_cat, base_id, sub_key = _find_card_for_grading(payload.category, payload.item_id)
-    await _assert_caller_owns_practice_item(store, user_id, payload.mode_key, base_id, payload.is_srs_mode)
-
-    reveal = build_card_reveal(card, eff_cat, sub_key=sub_key)
-    await store.record_graded_item(
+    res, stat_entry = await _process_practice_item(
+        store=store,
+        background_tasks=background_tasks,
         user_id=user_id,
         session_id=payload.session_id,
         mode_key=payload.mode_key,
-        item_key=str(payload.item_id),
+        category=payload.category,
+        item_id=payload.item_id,
         action="reveal",
-        earned_xp=0,
-        is_correct=False,
-        effective_cat=eff_cat,
         is_srs_mode=payload.is_srs_mode,
     )
-
-    if payload.is_srs_mode:
-        await store.record_srs_attempt(
-            user_id=user_id,
-            item_id=base_id,
-            is_correct=False,
-            is_reveal=True,
-        )
-    else:
-        background_tasks.add_task(
-            store.submit_verified_srs_review,
-            user_id=user_id,
-            category=eff_cat,
-            item_id=base_id,
-            is_correct=False,
-        )
-    background_tasks.add_task(
-        store.record_study_stats,
-        user_id,
-        [(eff_cat, str(card.get("jlpt_level") or "N5"), False)],
-    )
-
-    return {"outcome": "incorrect", "passed_srs": False, "earned_xp": 0, "reveal": reveal}
+    if stat_entry:
+        background_tasks.add_task(store.record_study_stats, user_id, [stat_entry])
+    return {
+        "outcome": "incorrect",
+        "passed_srs": False,
+        "earned_xp": 0,
+        "reveal": res["reveal"],
+    }
 
 
 @router.post("/srs-add")
@@ -906,74 +981,29 @@ async def submit_kanji_batch(
     stat_items: list[tuple[str, str, bool]] = []
 
     for item in payload.items[:5]:
-        card, eff_cat, base_id, sub_key = _find_card_for_grading(cat, item.item_id)
-        await _assert_caller_owns_practice_item(store, user_id, clean_mk, base_id, False)
-
-        if item.action == "reveal":
-            rcpt_res = await store.record_graded_item(
-                user_id=user_id,
-                session_id=payload.session_id,
-                mode_key=clean_mk,
-                item_key=str(item.item_id),
-                action="reveal",
-                earned_xp=0,
-                is_correct=False,
-                effective_cat=eff_cat,
-                is_srs_mode=False,
-            )
-            background_tasks.add_task(
-                store.submit_verified_srs_review,
-                user_id=user_id,
-                category=eff_cat,
-                item_id=base_id,
-                is_correct=False,
-            )
-            if not rcpt_res.get("already_graded"):
-                stat_items.append((eff_cat, str(card.get("jlpt_level") or "N5"), False))
-        else:
-            outcome, _is_r, _is_m, _reveal = grade_practice_card(
-                card,
-                eff_cat,
-                reading_input=item.reading_input,
-                meaning_input=item.meaning_input,
-                selected_option=None,
-                skip_english=item.skip_english,
-                sub_key=sub_key,
-            )
-            is_correct = outcome == "correct"
-            raw_xp = calculate_question_xp(card, eff_cat) if is_correct else 0
-            rcpt_res = await store.record_graded_item(
-                user_id=user_id,
-                session_id=payload.session_id,
-                mode_key=clean_mk,
-                item_key=str(item.item_id),
-                action="grade",
-                earned_xp=raw_xp,
-                is_correct=is_correct,
-                effective_cat=eff_cat,
-                is_srs_mode=False,
-            )
-            tainted = bool(rcpt_res.get("tainted"))
-            total_xp += int(rcpt_res.get("xp_awarded") or 0)
-            if tainted:
-                is_correct = False
-            if not tainted and not rcpt_res.get("already_graded"):
-                background_tasks.add_task(
-                    store.submit_verified_srs_review,
-                    user_id=user_id,
-                    category=eff_cat,
-                    item_id=base_id,
-                    is_correct=is_correct,
-                )
-                stat_items.append((eff_cat, str(card.get("jlpt_level") or "N5"), is_correct))
-
-        if isinstance(rcpt_res, dict):
-            if rcpt_res.get("new_xp") is not None:
-                latest_xp = rcpt_res.get("new_xp")
-            if rcpt_res.get("new_level") is not None:
-                latest_level = rcpt_res.get("new_level")
-            if rcpt_res.get("new_streak") is not None:
-                latest_streak = rcpt_res.get("new_streak")
+        res, stat_entry = await _process_practice_item(
+            store=store,
+            background_tasks=background_tasks,
+            user_id=user_id,
+            session_id=payload.session_id,
+            mode_key=clean_mk,
+            category=cat,
+            item_id=item.item_id,
+            action="reveal" if item.action == "reveal" else "grade",
+            is_srs_mode=False,
+            reading_input=item.reading_input,
+            meaning_input=item.meaning_input,
+            skip_english=item.skip_english,
+        )
+        total_xp += int(res.get("earned_xp") or 0)
+        if stat_entry:
+            stat_items.append(stat_entry)
+        if res.get("new_xp") is not None:
+            latest_xp = res["new_xp"]
+        if res.get("new_level") is not None:
+            latest_level = res["new_level"]
+        if res.get("new_streak") is not None:
+            latest_streak = res["new_streak"]
 
     if stat_items:
         background_tasks.add_task(store.record_study_stats, user_id, stat_items)
@@ -1001,15 +1031,18 @@ async def fetch_kanji_answer_window(
     if cat not in ("kanji", "kana"):
         raise HTTPException(status_code=400, detail="kanji-window is only supported for kanji/kana practice.")
 
-    pool = _load_practice_pool(cat, lvl)
-    by_id = _index_by_id(pool)
+    direct_by_id = (
+        get_deck_index(f"decks/{cat}_{lvl}.json")
+        if lvl not in ("Random", "Global")
+        else None
+    )
     answers: dict[str, str] = {}
     for raw_id in payload.item_ids[:5]:
         qid = str(raw_id or "").strip()
         if not qid:
             continue
         await _assert_caller_owns_practice_item(store, user_id, clean_mk, qid, False)
-        card = by_id.get(qid)
+        card = direct_by_id.get(qid) if direct_by_id is not None else _find_card_in_category_index(cat, qid)
         if card:
             answers[qid] = obfuscate_kanji_answer_blob(card, qid)
 

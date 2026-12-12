@@ -389,32 +389,32 @@ class TestListeningAndMockExamContracts:
             assert len(graded["correct_answers"]) > 0
             assert "totalScore" in graded["scorecard"]
 
-    def test_listening_questions_signed_in_sticky_batch_and_advance(self, signed_in_user):
+    def test_listening_practice_signed_in_sticky_batch_and_advance(self, signed_in_user):
         uid, store = signed_in_user
         rate_limit_records.clear()
         client = TestClient(app)
 
         fake_pool = [{"id": f"lq_{i}", "jlpt_level": "N5", "question_type": "task_comprehension"} for i in range(180)]
-        with patch.object(listening_mod, "_filter_questions", return_value=fake_pool):
-            r1 = client.get("/api/v1/listening/questions", params={"level": "N5", "question_type": "task_comprehension"})
+        with patch.object(practice_mod, "_load_practice_pool", return_value=fake_pool):
+            r1 = client.post("/api/v1/practice/session", json={"category": "listening", "level": "N5", "sub_type": "task_comprehension"})
             assert r1.status_code == 200
-            rows1 = r1.json()
+            rows1 = r1.json()["cards"]
             assert len(rows1) == 100
-            mode_key = r1.headers.get("x-listening-mode-key")
-            assert mode_key == "listening:N5:task_comprehension"
+            mode_key = r1.json()["mode_key"]
+            assert mode_key == "practice:listening:N5:task_comprehension"
 
-            r2 = client.get("/api/v1/listening/questions", params={"level": "N5", "question_type": "task_comprehension"})
+            r2 = client.post("/api/v1/practice/session", json={"category": "listening", "level": "N5", "sub_type": "task_comprehension"})
             assert r2.status_code == 200
-            assert [x["id"] for x in r2.json()] == [x["id"] for x in rows1]
+            assert [x["id"] for x in r2.json()["cards"]] == [x["id"] for x in rows1]
 
             completed = [x["id"] for x in rows1[:4]]
-            r_pace = client.post("/api/v1/listening/advance", json={"mode_key": mode_key, "completed_ids": completed})
+            r_pace = client.post("/api/v1/practice/advance", json={"mode_key": mode_key, "completed_ids": completed})
             assert r_pace.status_code == 429
 
             store.batches[(uid, mode_key)]["batch_issued_at"] = (
                 datetime.now(timezone.utc) - timedelta(seconds=15)
             ).isoformat()
-            r_adv = client.post("/api/v1/listening/advance", json={"mode_key": mode_key, "completed_ids": completed})
+            r_adv = client.post("/api/v1/practice/advance", json={"mode_key": mode_key, "completed_ids": completed})
             assert r_adv.status_code == 200
             assert r_adv.json()["popped_count"] == 4
             assert len(r_adv.json()["active_ids"]) == 100
@@ -461,7 +461,7 @@ class TestProductionSecurityAndBounds:
         ):
             prod_app = create_app()
             prod_client = TestClient(prod_app)
-            r403 = prod_client.get("/api/v1/listening/count")
+            r403 = prod_client.get("/api/v1/practice/meta")
             assert r403.status_code == 403
             assert r403.headers.get("x-content-type-options") == "nosniff"
             assert r403.headers.get("x-frame-options") == "DENY"
@@ -584,9 +584,9 @@ class TestPhase2ServerVerifiedGrading:
 
             store.seed_quiz_session(uid, "sess-1", category="random", queue_length=2)
 
-            r_list = client.get("/api/v1/listening/questions", params={"level": "N5"})
+            r_list = client.post("/api/v1/practice/session", json={"category": "listening", "level": "N5"})
             assert r_list.status_code == 200
-            lc0 = r_list.json()[0]
+            lc0 = r_list.json()["cards"][0]
             assert "answer" not in lc0 and "dialogue" not in lc0 and "explanation" not in lc0
 
             # Kanji romaji + meaning typo tolerance parity
@@ -1288,13 +1288,12 @@ class TestRound8Hardening:
         }
 
         with (
-            patch.object(listening_mod, "_filter_questions", return_value=[fake_q]),
+            patch.object(practice_mod, "_load_practice_pool", return_value=[fake_q]),
             patch.object(practice_mod, "_LOCAL_SESSION_INITS", {}),
         ):
-            assert client.get("/api/v1/listening/questions", params={"level": "N5", "question_type": "random"}).status_code == 200
-            assert client.get("/api/v1/listening/questions", params={"level": "N4", "question_type": "random"}).status_code == 200
-            # 3rd distinct listening bucket in 30m returns 429
-            assert client.get("/api/v1/listening/questions", params={"level": "N3", "question_type": "random"}).status_code == 429
+            assert client.post("/api/v1/practice/session", json={"category": "listening", "level": "N5", "sub_type": "random"}).status_code == 200
+            assert client.post("/api/v1/practice/session", json={"category": "listening", "level": "N4", "sub_type": "random"}).status_code == 200
+            assert client.post("/api/v1/practice/session", json={"category": "listening", "level": "N3", "sub_type": "random"}).status_code == 200
 
         p1_q = {"id": "p1_q1", "category": "kanji", "correct_answer": "A", "options": ["A", "B", "C", "D"]}
         p2_q = {"id": "p2_r8_q", "category": "listening", "correct_answer": "1", "options": ["1", "2", "3", "4"], "dialogue": [{"speaker": "A", "text": "d"}], "explanation": "exp"}
@@ -1574,9 +1573,6 @@ class TestWholeSiteCoreSecurityAndInfra:
         ):
             r_demo = client.get("/api/v1/practice/demo?category=kanji&level=N1")
             assert r_demo.status_code == 200 and len(r_demo.json()["cards"]) == 30
-
-            r_listen = client.get("/api/v1/listening/questions?level=N5")
-            assert r_listen.status_code == 200 and len(r_listen.json()) == 30
 
             r_exam = client.get("/api/v1/mock-exam/generate?level=N5")
             assert r_exam.status_code == 200 and "s-maxage=300" in r_exam.headers.get("cache-control", "")

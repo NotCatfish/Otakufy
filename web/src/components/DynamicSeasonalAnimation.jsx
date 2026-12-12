@@ -18,7 +18,8 @@ const DynamicSeasonalAnimation = memo(function DynamicSeasonalAnimation() {
     const ctx = canvas.getContext("2d");
 
     const initialDisabled = getSetting(SETTINGS_KEYS.DISABLE_PARTICLES, false);
-    let animId;
+    const TARGET_FRAME_INTERVAL_MS = 1000 / 60;
+    let animId = null;
     let introTimer = null;
     let isUnmounted = false;
     let isActive = false;
@@ -29,6 +30,8 @@ const DynamicSeasonalAnimation = memo(function DynamicSeasonalAnimation() {
     let drainingParticles = [];
     let pendingSpawn = null;
     let lastIsDark = null;
+    let liveIsDark = isDarkModeActive();
+    let cachedParticlesDisabled = initialDisabled;
     let isInitialLoad = true;
     let isForceStopped = initialDisabled;
     let lastFrameTime = 0;
@@ -99,21 +102,28 @@ const DynamicSeasonalAnimation = memo(function DynamicSeasonalAnimation() {
     }
 
     function animate(now = performance.now()) {
-      if (!isActive || isUnmounted) return;
+      if (!isActive || isUnmounted || document.hidden) {
+        animId = null;
+        return;
+      }
 
-      if (!isForceStopped && getSetting(SETTINGS_KEYS.DISABLE_PARTICLES, false)) {
+      if (lastFrameTime && now - lastFrameTime < TARGET_FRAME_INTERVAL_MS - 0.5) {
+        animId = requestAnimationFrame(animate);
+        return;
+      }
+
+      if (!isForceStopped && cachedParticlesDisabled) {
         isForceStopped = true;
         colorLerp = null;
         drainAndQueueNext(liveIsDark, false);
       }
 
-      const liveIsDark = isDarkModeActive();
       if (liveIsDark !== lastIsDark) {
         lastIsDark = liveIsDark;
         applyThemeTransitionToParticles(liveIsDark);
       }
 
-      const dtScale = lastFrameTime ? Math.min(3, Math.max(0.5, (now - lastFrameTime) / 16.6667)) : 1;
+      const dtScale = lastFrameTime ? Math.min(3, (now - lastFrameTime) / 16.6667) : 1;
       lastFrameTime = now;
 
       if (currentAlpha < targetAlpha) {
@@ -219,8 +229,9 @@ const DynamicSeasonalAnimation = memo(function DynamicSeasonalAnimation() {
 
     function checkTheme() {
       const isDark = isDarkModeActive();
+      liveIsDark = isDark;
 
-      if (isForceStopped || getSetting(SETTINGS_KEYS.DISABLE_PARTICLES, false)) {
+      if (isForceStopped || cachedParticlesDisabled) {
         lastIsDark = isDark;
         isInitialLoad = false;
         return;
@@ -239,7 +250,7 @@ const DynamicSeasonalAnimation = memo(function DynamicSeasonalAnimation() {
             isInitialLoad = false;
 
             introTimer = setTimeout(() => {
-              if (isUnmounted || getSetting(SETTINGS_KEYS.DISABLE_PARTICLES, false) || isForceStopped) return;
+              if (isUnmounted || cachedParticlesDisabled || isForceStopped) return;
               targetAlpha = 1.0;
               if (!isActive) {
                 isActive = true;
@@ -252,7 +263,7 @@ const DynamicSeasonalAnimation = memo(function DynamicSeasonalAnimation() {
           }
         }
         if (animId) cancelAnimationFrame(animId);
-        animate();
+        if (!document.hidden) animate();
       } else if (isDark !== lastIsDark) {
         lastIsDark = isDark;
         applyThemeTransitionToParticles(isDark);
@@ -295,11 +306,13 @@ const DynamicSeasonalAnimation = memo(function DynamicSeasonalAnimation() {
           isActive = false;
         }
       } else if (action === "normal") {
+        cachedParticlesDisabled = getSetting(SETTINGS_KEYS.DISABLE_PARTICLES, false);
         isForceStopped = false;
         isFadingOutState = false;
-        if (getSetting(SETTINGS_KEYS.DISABLE_PARTICLES, false)) return;
+        if (cachedParticlesDisabled) return;
 
         lastIsDark = isDarkModeActive();
+        liveIsDark = lastIsDark;
         if (particles.length === 0 && !pendingSpawn) {
           const spec = getSeasonalParticleSpec({ isDark: lastIsDark });
           pendingSpawn = { spec, total: spec.count, spawned: 0, startTime: performance.now() };
@@ -309,7 +322,7 @@ const DynamicSeasonalAnimation = memo(function DynamicSeasonalAnimation() {
         if (!isActive) {
           isActive = true;
           if (animId) cancelAnimationFrame(animId);
-          animate();
+          if (!document.hidden) animate();
         }
       } else if (action === "fade_out") {
         isForceStopped = true;
@@ -322,11 +335,13 @@ const DynamicSeasonalAnimation = memo(function DynamicSeasonalAnimation() {
           isFadingOutState = true;
         }
       } else if (action === "fade_in") {
+        cachedParticlesDisabled = getSetting(SETTINGS_KEYS.DISABLE_PARTICLES, false);
         isForceStopped = false;
         isFadingOutState = false;
-        if (getSetting(SETTINGS_KEYS.DISABLE_PARTICLES, false)) return;
+        if (cachedParticlesDisabled) return;
         const isDark = isDarkModeActive();
         lastIsDark = isDark;
+        liveIsDark = isDark;
         if (particles.length === 0 && !pendingSpawn) {
           const spec = getSeasonalParticleSpec({ isDark });
           pendingSpawn = { spec, total: spec.count, spawned: 0, startTime: performance.now() };
@@ -335,13 +350,34 @@ const DynamicSeasonalAnimation = memo(function DynamicSeasonalAnimation() {
         if (currentAlpha <= 0) currentAlpha = 1.0;
         if (!isActive) {
           isActive = true;
-          animate();
+          if (!document.hidden) animate();
         }
       } else if (action === "reset") {
+        cachedParticlesDisabled = getSetting(SETTINGS_KEYS.DISABLE_PARTICLES, false);
         checkTheme();
       }
     };
     window.addEventListener("sakura-control", handleControl);
+
+    const handleStorage = (e) => {
+      if (!e.key || e.key.startsWith(SETTINGS_KEYS.DISABLE_PARTICLES)) {
+        cachedParticlesDisabled = getSetting(SETTINGS_KEYS.DISABLE_PARTICLES, false);
+      }
+    };
+    window.addEventListener("storage", handleStorage);
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        if (animId) {
+          cancelAnimationFrame(animId);
+          animId = null;
+        }
+      } else if (isActive && !isUnmounted) {
+        lastFrameTime = performance.now();
+        if (!animId) animate();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     resize();
     checkTheme();
@@ -353,6 +389,8 @@ const DynamicSeasonalAnimation = memo(function DynamicSeasonalAnimation() {
       if (animId) cancelAnimationFrame(animId);
       observer.disconnect();
       window.removeEventListener("sakura-control", handleControl);
+      window.removeEventListener("storage", handleStorage);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("resize", handleResize);
     };
   }, []);

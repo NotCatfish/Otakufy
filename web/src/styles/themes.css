@@ -285,6 +285,7 @@
   --animate-flowing-light: flowing-light 3s ease infinite;
   --animate-logo-shimmer: logo-shimmer 4s ease infinite;
   --animate-scale-up-fast: scale-up-fast 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  --animate-text-reveal: text-reveal 1.1s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   --animate-blur-reveal: blur-reveal 1.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   --animate-blur-hide: blur-hide 2.0s ease-in-out forwards;
   --animate-gentle-fade-up: gentle-fade-up 1.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;

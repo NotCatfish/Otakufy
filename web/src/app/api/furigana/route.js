@@ -41,7 +41,7 @@ const initKuroshiro = async () => {
         try {
             const KuroshiroClass = Kuroshiro.default || Kuroshiro;
             const k = new KuroshiroClass();
-            const dictPath = path.join(process.cwd(), 'public', 'dict');
+            const dictPath = path.join(process.cwd(), 'server-data', 'dict');
             const AnalyzerClass = KuromojiAnalyzer.default || KuromojiAnalyzer;
             await k.init(new AnalyzerClass({ dictPath }));
             kuroshiro = k;

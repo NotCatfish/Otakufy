@@ -24,6 +24,7 @@ TMP_DATA_DIR = Path(tempfile.gettempdir()) / "otakufy_data"
 BUCKET_NAME = "otakufy-data"
 
 ALL_DATA_FILES = [
+    "meta_counts.json",
     "demo_bank.json",
     "listening_questions.json",
     *[
@@ -170,3 +171,53 @@ class BoundedBytesCache:
     def __len__(self) -> int:
         with self._lock:
             return len(self._store)
+
+
+_DECK_REGISTRY_MAXSIZE = 24
+_DECK_REGISTRY: OrderedDict[str, tuple[list[dict], dict[str, dict]]] = OrderedDict()
+_DECK_REGISTRY_LOCK = threading.Lock()
+
+
+def get_deck_and_index(rel_path: str) -> tuple[list[dict], dict[str, dict]]:
+    """Lazily load a deck JSON once and cache both its rows and O(1) id->card index in a bounded LRU."""
+    norm = rel_path.lstrip("/")
+    with _DECK_REGISTRY_LOCK:
+        cached = _DECK_REGISTRY.get(norm)
+        if cached is not None:
+            _DECK_REGISTRY.move_to_end(norm)
+            return cached
+
+    rows = read_data_json(norm, default=[])
+    if not isinstance(rows, list):
+        rows = []
+    by_id: dict[str, dict] = {
+        str(item["id"]): item
+        for item in rows
+        if isinstance(item, dict) and item.get("id") is not None
+    }
+
+    with _DECK_REGISTRY_LOCK:
+        cached = _DECK_REGISTRY.get(norm)
+        if cached is not None:
+            _DECK_REGISTRY.move_to_end(norm)
+            return cached
+        _DECK_REGISTRY[norm] = (rows, by_id)
+        while len(_DECK_REGISTRY) > _DECK_REGISTRY_MAXSIZE:
+            _DECK_REGISTRY.popitem(last=False)
+        return rows, by_id
+
+
+def get_deck(rel_path: str) -> list[dict]:
+    """Return cached deck rows for rel_path, loading lazily on first access."""
+    return get_deck_and_index(rel_path)[0]
+
+
+def get_deck_index(rel_path: str) -> dict[str, dict]:
+    """Return cached O(1) id->card index for rel_path, loading lazily on first access."""
+    return get_deck_and_index(rel_path)[1]
+
+
+def clear_deck_registry() -> None:
+    """Clear the shared lazy deck registry (used by tests)."""
+    with _DECK_REGISTRY_LOCK:
+        _DECK_REGISTRY.clear()

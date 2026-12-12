@@ -6,6 +6,12 @@ const SUPABASE_HOSTNAME = resolveSupabaseHostname(process.env.NEXT_PUBLIC_SUPABA
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
+  outputFileTracingIncludes: {
+    '/api/furigana': ['./server-data/dict/**'],
+  },
+  experimental: {
+    optimizePackageImports: ['lucide-react'],
+  },
   webpack: (config, { isServer }) => {
     if (!isServer) {
       config.resolve.fallback = {

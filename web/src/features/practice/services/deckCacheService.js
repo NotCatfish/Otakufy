@@ -50,6 +50,10 @@ export function buildSaveKey(category, selectedLevel, typeId = null) {
   return `${category}_${selectedLevel}_${typeId}`;
 }
 
+const PRACTICE_META_TTL_MS = 5 * 60 * 1000;
+const _metaCache = new Map();
+const _metaInFlight = new Map();
+
 export async function fetchPracticeMeta({ category = null, level = null, subType = null } = {}) {
   const params = new URLSearchParams();
   if (category) params.set('category', category);
@@ -57,9 +61,30 @@ export async function fetchPracticeMeta({ category = null, level = null, subType
   if (subType) params.set('sub_type', subType);
   const headers = await getAuthHeaders();
   const qs = params.toString();
-  const res = await fetch(`/api/practice/meta${qs ? `?${qs}` : ''}`, { headers });
-  if (!res.ok) throw new Error(`Practice meta error: ${res.status}`);
-  return res.json();
+  const authScope = headers.Authorization ? 'auth' : 'guest';
+  const cacheKey = `${authScope}:${qs}`;
+
+  const cached = _metaCache.get(cacheKey);
+  if (cached && Date.now() - cached.ts < PRACTICE_META_TTL_MS) {
+    return cached.data;
+  }
+  const existing = _metaInFlight.get(cacheKey);
+  if (existing) return existing;
+
+  const reqPromise = (async () => {
+    try {
+      const res = await fetch(`/api/practice/meta${qs ? `?${qs}` : ''}`, { headers });
+      if (!res.ok) throw new Error(`Practice meta error: ${res.status}`);
+      const data = await res.json();
+      _metaCache.set(cacheKey, { ts: Date.now(), data });
+      return data;
+    } finally {
+      _metaInFlight.delete(cacheKey);
+    }
+  })();
+
+  _metaInFlight.set(cacheKey, reqPromise);
+  return reqPromise;
 }
 
 export async function startOrResumePracticeSession({ category, level, subType = null, amount = null }) {

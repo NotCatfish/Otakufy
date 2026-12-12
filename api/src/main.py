@@ -1,4 +1,3 @@
-import asyncio
 from collections import OrderedDict, deque
 from contextlib import asynccontextmanager
 import logging
@@ -21,7 +20,7 @@ from src.config.security import (
 from src.config.settings import settings
 from src.routers import health, listening, mock_exam, practice
 from src.services.batch_store import close_batch_store
-from src.services.data_loader import LOCAL_DATA_DIR, close_data_client
+from src.services.data_loader import close_data_client
 
 # Bounded LRU in-memory rate limiting keyed by salted IP hash (200 requests / minute)
 rate_limit_records: OrderedDict[str, deque] = OrderedDict()
@@ -45,7 +44,8 @@ async def _is_rate_limited(ip_key: str) -> bool:
         window = int(time.time() // 60)
         redis_key = f"rl:{ip_key}:{window}"
         try:
-            res = await upstash_pipeline([["INCR", redis_key], ["EXPIRE", redis_key, 70]], timeout=1.5)
+            lua = "local c=redis.call('INCR',KEYS[1]);if c==1 then redis.call('EXPIRE',KEYS[1],ARGV[1]) end;return c"
+            res = await upstash_pipeline([["EVAL", lua, 1, redis_key, 70]], timeout=1.5)
             if res is not None:
                 count = int((res[0] or {}).get("result") or 0)
                 return count > RATE_LIMIT
@@ -94,8 +94,6 @@ class RouterRegistry:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    if LOCAL_DATA_DIR.exists():
-        await asyncio.to_thread(practice.preload_practice_caches)
     yield
     await close_batch_store()
     await close_security_http_client()

@@ -10,10 +10,15 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
-from src.config.security import enforce_session_init_quota, get_optional_verified_user, verify_supabase_user
+from src.config.security import (
+    enforce_session_init_quota,
+    get_current_user_is_admin,
+    get_optional_verified_user,
+    verify_supabase_user,
+)
 from src.services.batch_helpers import PUBLIC_CACHE_HEADERS, load_demo_bank_data, pick_unseen_ids
-from src.services.batch_store import BaseBatchStore, get_batch_store
-from src.services.data_loader import BoundedBytesCache, dumps_json_bytes, loads_json_bytes, read_data_json
+from src.services.batch_store import BaseBatchStore, InMemoryBatchStore, get_batch_store
+from src.services.data_loader import BoundedBytesCache, dumps_json_bytes, get_deck, loads_json_bytes, read_data_json
 
 router = APIRouter(prefix="/mock-exam", tags=["mock-exam"])
 
@@ -30,7 +35,6 @@ def _load_demo_exams() -> dict:
         _DEMO_BANK_CACHE = load_demo_bank_data(30)
     return _DEMO_BANK_CACHE.get("demo_exams") or {}
 
-_DATA_CACHE: dict[str, list[dict]] = {}
 _INDEX_CACHE: dict[str, dict] = {}
 
 EXAM_CONFIG = {
@@ -44,22 +48,24 @@ EXAM_CONFIG = {
 
 
 def _load_file(filename: str) -> list[dict]:
-    if filename not in _DATA_CACHE:
-        direct_rows = read_data_json(filename)
-        if direct_rows is not None:
-            rows = direct_rows
+    if filename not in _INDEX_CACHE:
+        if filename == "listening_questions.json":
+            rows = get_deck("listening_questions.json")
         else:
-            pipeline_path = JSON_DIR / filename
-            if pipeline_path.exists():
-                rows = loads_json_bytes(pipeline_path.read_bytes())
+            direct_rows = read_data_json(filename)
+            if direct_rows is not None:
+                rows = direct_rows
             else:
-                deck_prefix = filename.replace("_questions.json", "")
-                rows = []
-                for lvl in ("N5", "N4", "N3", "N2", "N1"):
-                    shard_rows = read_data_json(f"decks/{deck_prefix}_{lvl}.json")
-                    if shard_rows:
-                        rows.extend(shard_rows)
-        _DATA_CACHE[filename] = rows
+                pipeline_path = JSON_DIR / filename
+                if pipeline_path.exists():
+                    rows = loads_json_bytes(pipeline_path.read_bytes())
+                else:
+                    deck_prefix = filename.replace("_questions.json", "")
+                    rows = []
+                    for lvl in ("N5", "N4", "N3", "N2", "N1"):
+                        shard_rows = get_deck(f"decks/{deck_prefix}_{lvl}.json")
+                        if shard_rows:
+                            rows.extend(shard_rows)
 
         by_level: dict[str, list[dict]] = {}
         by_qtype: dict[str, list[dict]] = {}
@@ -82,7 +88,7 @@ def _load_file(filename: str) -> list[dict]:
             "by_level_qtype": by_level_qtype,
             "by_id": by_id,
         }
-    return _DATA_CACHE[filename]
+    return _INDEX_CACHE[filename]["all"]
 
 
 def _get_index(filename: str) -> dict:
@@ -92,6 +98,17 @@ def _get_index(filename: str) -> dict:
 
 
 def _get_pool(filename: str, level: str, qtype: Optional[str] = None) -> list[dict]:
+    if (
+        filename not in _INDEX_CACHE
+        and level in ("N5", "N4", "N3", "N2", "N1")
+        and filename in ("vocabulary_questions.json", "grammar_questions.json", "comprehension_questions.json")
+    ):
+        deck_prefix = filename.replace("_questions.json", "")
+        shard = get_deck(f"decks/{deck_prefix}_{level}.json")
+        if qtype is None:
+            return shard
+        return [r for r in shard if (r.get("question_type") or "") == qtype]
+
     idx = _get_index(filename)
     if level == "Random":
         return idx.get("all", []) if qtype is None else idx.get("by_qtype", {}).get(qtype, [])
@@ -892,6 +909,15 @@ def _format_badge_status_response(state: dict) -> dict:
     }
 
 
+async def _resolve_is_admin(store: BaseBatchStore, user_id: str) -> bool:
+    if isinstance(store, InMemoryBatchStore):
+        return await store.is_admin_user(user_id)
+    jwt_admin = get_current_user_is_admin()
+    if jwt_admin is not None:
+        return jwt_admin
+    return await store.is_admin_user(user_id)
+
+
 @router.get("/badge/status")
 async def get_badge_exam_status(
     response: Response,
@@ -901,7 +927,7 @@ async def get_badge_exam_status(
     response.headers["Cache-Control"] = "private, no-store"
     state, is_admin = await asyncio.gather(
         _reconcile_badge_state(store, user_id),
-        store.is_admin_user(user_id),
+        _resolve_is_admin(store, user_id),
     )
     out = _format_badge_status_response(state)
     if is_admin:
@@ -928,7 +954,7 @@ async def start_badge_exam(
 
     state, is_admin = await asyncio.gather(
         _reconcile_badge_state(store, user_id),
-        store.is_admin_user(user_id),
+        _resolve_is_admin(store, user_id),
     )
     if state.get("active_attempt"):
         raise HTTPException(
@@ -1050,7 +1076,7 @@ async def submit_badge_exam(
     passed = bool(scorecard.get("passed"))
 
     now_dt = datetime.now(timezone.utc)
-    is_admin = await store.is_admin_user(user_id)
+    is_admin = await _resolve_is_admin(store, user_id)
     cooldown_until = None
     if not is_admin and ratio < EARLY_SUBMIT_MIN_RATIO:
         cooldown_until = (now_dt + timedelta(seconds=EARLY_SUBMIT_COOLDOWN_SECONDS)).isoformat()

@@ -22,7 +22,7 @@ from src.config.security import (
 from src.routers.practice import MAX_ACTIVE_BATCH, MIN_SECONDS_PER_CARD, _index_by_id, _now_utc, _pick_unseen_ids
 from src.services.batch_helpers import PUBLIC_CACHE_HEADERS, advance_sticky_batch, load_demo_bank_data
 from src.services.batch_store import BaseBatchStore, get_batch_store
-from src.services.data_loader import BoundedBytesCache, dumps_json_bytes, read_data_json
+from src.services.data_loader import BoundedBytesCache, dumps_json_bytes, get_deck, get_deck_index
 from src.services.practice_grader import strip_practice_card_answers
 
 router = APIRouter(prefix="/listening", tags=["listening"])
@@ -74,7 +74,6 @@ def _filter_demo_questions(level: Optional[str], question_type: Optional[str]) -
         items = [q for q in items if q.get("question_type") == qtype]
     return items[:30]
 
-_QUESTIONS_CACHE: Optional[list[dict]] = None
 _QUESTIONS_BY_ID: Optional[dict[str, dict]] = None
 
 VOICE_MAP = {
@@ -86,16 +85,7 @@ VOICE_MAP = {
 
 
 def _load_questions() -> list[dict]:
-    global _QUESTIONS_CACHE, _QUESTIONS_BY_ID
-    if _QUESTIONS_CACHE is None:
-        rows = read_data_json("listening_questions.json")
-        if rows is None:
-            _QUESTIONS_CACHE = []
-            _QUESTIONS_BY_ID = {}
-        else:
-            _QUESTIONS_CACHE = rows
-            _QUESTIONS_BY_ID = {q["id"]: q for q in _QUESTIONS_CACHE}
-    return _QUESTIONS_CACHE
+    return get_deck("listening_questions.json")
 
 
 def _filter_questions(level: Optional[str], question_type: Optional[str]) -> list[dict]:
@@ -117,118 +107,6 @@ def _validate_listening_filters(level: Optional[str], question_type: Optional[st
     if norm_qtype is not None and norm_qtype not in VALID_LISTENING_QTYPES:
         raise HTTPException(status_code=400, detail="Unsupported listening question_type")
     return norm_level, norm_qtype
-
-
-@router.get("/count")
-async def get_listening_count(
-    response: Response,
-    level: Optional[str] = Query(default=None),
-    question_type: Optional[str] = Query(default=None),
-    user_id: Optional[str] = Depends(get_optional_verified_user),
-):
-    norm_level, norm_qtype = _validate_listening_filters(level, question_type)
-    response.headers["Vary"] = "Authorization"
-    if user_id is None:
-        response.headers["Cache-Control"] = "public, s-maxage=300, stale-while-revalidate=86400"
-        return {"count": len(_filter_demo_questions(norm_level, norm_qtype))}
-    response.headers["Cache-Control"] = "private, no-store"
-    return {"count": len(_filter_questions(norm_level, norm_qtype))}
-
-
-def _build_listening_mode_key(norm_level: Optional[str], norm_qtype: Optional[str]) -> str:
-    lvl = norm_level if norm_level and norm_level not in ("RANDOM", "GLOBAL", "ALL") else "Global"
-    qtype = norm_qtype if norm_qtype and norm_qtype not in ("random", "all") else "random"
-    return f"listening:{lvl}:{qtype}"
-
-
-def _parse_listening_mode_key(mode_key: str) -> tuple[Optional[str], Optional[str]]:
-    parts = (mode_key or "").split(":")
-    if len(parts) != 3 or parts[0] != "listening":
-        raise HTTPException(status_code=400, detail=f"Invalid listening mode_key: {mode_key}")
-    return _validate_listening_filters(parts[1], parts[2])
-
-
-class ListeningAdvanceRequest(BaseModel):
-    mode_key: str
-    completed_ids: list[str] = Field(default_factory=list, max_length=200)
-
-
-@router.get("/questions")
-async def get_listening_questions(
-    response: Response,
-    level: Optional[str] = Query(default=None),
-    question_type: Optional[str] = Query(default=None),
-    user_id: Optional[str] = Depends(get_optional_verified_user),
-    store: BaseBatchStore = Depends(get_batch_store),
-):
-    norm_level, norm_qtype = _validate_listening_filters(level, question_type)
-    if user_id is None:
-        key = (norm_level, norm_qtype)
-        cached = _GUEST_QUESTIONS_BYTES_CACHE.get(key)
-        if cached is None:
-            cached = dumps_json_bytes(_filter_demo_questions(norm_level, norm_qtype))
-            _GUEST_QUESTIONS_BYTES_CACHE.set(key, cached)
-        return Response(content=cached, media_type="application/json", headers=PUBLIC_CACHE_HEADERS)
-
-    response.headers["Vary"] = "Authorization"
-    response.headers["Cache-Control"] = "private, no-store"
-
-    pool = _filter_questions(norm_level, norm_qtype)
-    by_id = _index_by_id(pool)
-    mode_key = _build_listening_mode_key(norm_level, norm_qtype)
-    response.headers["X-Listening-Mode-Key"] = mode_key
-
-    existing = await store.get_batch(user_id, mode_key)
-    if existing and existing.get("active_ids"):
-        active_ids = [str(qid) for qid in existing["active_ids"] if str(qid) in by_id][:MAX_ACTIVE_BATCH]
-        if active_ids:
-            return [strip_practice_card_answers(by_id[qid]) for qid in active_ids]
-
-    if existing is None:
-        await enforce_session_init_quota(
-            user_id,
-            prefix="listening_init",
-            max_inits=2,
-            detail="Too many new listening decks initialized. Please study an active deck or wait 30 minutes.",
-        )
-
-    target_size = min(MAX_ACTIVE_BATCH, len(pool))
-    prior_seen = list(existing.get("seen_ids") or []) if existing else []
-    active_ids, next_seen = _pick_unseen_ids(pool, target_size, prior_seen)
-    now_iso = _now_utc().isoformat()
-    await store.upsert_batch(
-        user_id=user_id,
-        mode_key=mode_key,
-        active_ids=active_ids,
-        seen_ids=next_seen,
-        batch_issued_at=now_iso,
-        metadata={"requested_amount": target_size},
-    )
-    return [strip_practice_card_answers(by_id[qid]) for qid in active_ids if qid in by_id]
-
-
-@router.post("/advance")
-async def advance_listening_batch(
-    response: Response,
-    payload: ListeningAdvanceRequest,
-    user_id: str = Depends(verify_supabase_user),
-    store: BaseBatchStore = Depends(get_batch_store),
-):
-    response.headers["Vary"] = "Authorization"
-    response.headers["Cache-Control"] = "private, no-store"
-    mode_key = payload.mode_key or ""
-    norm_level, norm_qtype = _parse_listening_mode_key(mode_key)
-    pool = _filter_questions(norm_level, norm_qtype)
-    return await advance_sticky_batch(
-        store=store,
-        user_id=user_id,
-        mode_key=mode_key,
-        completed_ids=payload.completed_ids,
-        pool=pool,
-        max_active=MAX_ACTIVE_BATCH,
-        pace_seconds=MIN_SECONDS_PER_CARD,
-        not_found_detail="No active listening batch found for this mode.",
-    )
 
 
 _TTS_SEM = asyncio.Semaphore(4)
@@ -343,8 +221,8 @@ async def get_listening_audio(
             allowed_ids = await store.get_user_authorized_listening_ids(user_id)
             if str(question_id) not in allowed_ids:
                 raise HTTPException(status_code=403, detail="Listening audio is not in your active batches or exams.")
-    _load_questions()
-    question = (_QUESTIONS_BY_ID or {}).get(question_id)
+    by_id = _QUESTIONS_BY_ID if _QUESTIONS_BY_ID is not None else get_deck_index("listening_questions.json")
+    question = by_id.get(question_id)
     if not question:
         raise HTTPException(status_code=404, detail="Listening question not found")
 
