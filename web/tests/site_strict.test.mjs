@@ -658,6 +658,39 @@ test('Round 7 Phase 3 & 4: Dead RPC cleanup, consolidated migration order, workf
   }
 });
 
+test('Guest Public Routes & E2E Fixes: /api/leaderboard, /api/profile/[id] strict public filter, UserMenu dedupe, CLEARED retry & save stripping', () => {
+  const lbRoute = readRel(WEB_DIR, 'src/app/api/leaderboard/route.js');
+  assert.match(lbRoute, /global_leaderboard/);
+  assert.match(lbRoute, /s-maxage=60/);
+
+  const profileRoute = readRel(WEB_DIR, 'src/app/api/profile/[id]/route.js');
+  assert.match(profileRoute, /UUID_RE/);
+  assert.match(profileRoute, /\.eq\('privacy_setting',\s*'public'\)/);
+  assert.doesNotMatch(profileRoute, /get_profile_safely/);
+
+  const lbPage = readRel(WEB_DIR, 'src/app/leaderboard/page.js');
+  assert.match(lbPage, /fetch\('\/api\/leaderboard'\)/);
+  assert.doesNotMatch(lbPage, /\.from\('global_leaderboard'\)/);
+
+  const preload = readRel(WEB_DIR, 'src/lib/routePreload.js');
+  assert.match(preload, /fetch\('\/api\/leaderboard'\)/);
+  assert.doesNotMatch(preload, /\.from\('global_leaderboard'\)/);
+
+  const publicProfilePage = readRel(WEB_DIR, 'src/app/profile/[id]/page.js');
+  assert.match(publicProfilePage, /\/api\/profile\/\$\{encodeURIComponent\(id\)\}/);
+
+  const userMenu = readRel(WEB_DIR, 'src/features/auth/frontend/UserMenu.jsx');
+  assert.match(userMenu, /profileFetchInFlightRef/);
+  assert.match(userMenu, /activeUserIdRef/);
+  assert.doesNotMatch(userMenu, /\},\s*\[user\?\.id,\s*fetchProfileData\]\)/);
+
+  const flashView = readRel(WEB_DIR, 'src/features/practice/components/FlashcardView.jsx');
+  assert.match(flashView, /initialQueueLength - Math\.max\(0, queue\.length - currentIndex\)/);
+
+  const persist = readRel(WEB_DIR, 'src/features/practice/hooks/useQuizPersistence.js');
+  assert.match(persist, /stripDecodedFieldsForSave/);
+});
+
 test('Round 8 Hardening: Furigana body/type guards, redacted export, remove-password fresh metadata & SQL migration', () => {
   const furiganaSrc = readRel(WEB_DIR, 'src/app/api/furigana/route.js');
   assert.match(furiganaSrc, /Buffer\.byteLength\(rawBody,\s*'utf8'\)\s*>\s*64\s*\*\s*1024/);

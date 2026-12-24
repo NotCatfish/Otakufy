@@ -24,6 +24,18 @@ function deriveFallbackModeKey(category, level, typeId) {
   return `practice:${apiCategory}:${lvl}`;
 }
 
+const DECODED_SAVE_FIELDS = ['reading', 'readings', 'meaning', 'meanings', 'senses', 'answer', 'correct_answer', 'explanation'];
+
+function stripDecodedFieldsForSave(card) {
+  if (!card || typeof card !== 'object') return card;
+  if (!card._ab && !card._parent_ab) return card;
+  const cleaned = { ...card };
+  for (const field of DECODED_SAVE_FIELDS) {
+    if (field in cleaned) delete cleaned[field];
+  }
+  return cleaned;
+}
+
 export function useQuizPersistence({
   category,
   level,
@@ -173,7 +185,7 @@ export function useQuizPersistence({
       localSaves[saveKey][slotIndex] = {
         date: new Date().toISOString(),
         name: saveName.trim() !== '' ? saveName.trim() : null,
-        queue,
+        queue: queue.map(stripDecodedFieldsForSave),
         currentIndex,
         score,
         initialQueueLength,

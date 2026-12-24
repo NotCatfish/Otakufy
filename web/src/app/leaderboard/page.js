@@ -103,16 +103,22 @@ export default function LeaderboardPage() {
           } catch (e) {}
         }
       } else {
-        const { data } = await supabase.from('global_leaderboard').select('*').limit(50).order('xp', { ascending: false });
-        if (data) {
-          setLeaderboard(data);
-          try {
-            sessionStorage.setItem('otakufy_leaderboard_cache', JSON.stringify({
-              timestamp: Date.now(),
-              leaderboard: data,
-              callerData: null
-            }));
-          } catch (e) {}
+        try {
+          const res = await fetch('/api/leaderboard');
+          if (res.ok) {
+            const payload = await res.json();
+            const rows = Array.isArray(payload?.leaderboard) ? payload.leaderboard : [];
+            setLeaderboard(rows);
+            try {
+              sessionStorage.setItem('otakufy_leaderboard_cache', JSON.stringify({
+                timestamp: Date.now(),
+                leaderboard: rows,
+                callerData: null
+              }));
+            } catch (e) {}
+          }
+        } catch (e) {
+          console.warn('Public leaderboard fetch failed:', e);
         }
       }
       

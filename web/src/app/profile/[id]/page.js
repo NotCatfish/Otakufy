@@ -59,12 +59,31 @@ export default function PublicProfilePage() {
 
   useEffect(() => {
     const fetchProfile = async () => {
-      const { data, error } = await supabase.rpc('get_profile_safely', { target_user_id: id });
-      
-      if (error || !data || data.length === 0) {
-        setNotFound(true);
+      const { data: { session } } = await supabase.auth.getSession();
+
+      if (session) {
+        const { data, error } = await supabase.rpc('get_profile_safely', { target_user_id: id });
+        if (error || !data || data.length === 0) {
+          setNotFound(true);
+        } else {
+          setProfile(data[0]);
+        }
       } else {
-        setProfile(data[0]);
+        try {
+          const res = await fetch(`/api/profile/${encodeURIComponent(id)}`);
+          if (!res.ok) {
+            setNotFound(true);
+          } else {
+            const payload = await res.json();
+            if (!payload?.profile) {
+              setNotFound(true);
+            } else {
+              setProfile(payload.profile);
+            }
+          }
+        } catch {
+          setNotFound(true);
+        }
       }
       setLoading(false);
     };

@@ -19,6 +19,9 @@ export default function UserMenu() {
   const [savingConsent, setSavingConsent] = useState(false);
   const [guestProfile, setGuestProfile] = useState({ username: 'Guest Learner', avatar_url: null });
   const checkedOAuthUidsRef = useRef(new Set());
+  const activeUserIdRef = useRef(null);
+  const profileFetchInFlightRef = useRef(new Map());
+  const profileLastFetchedRef = useRef({ userId: null, at: 0 });
 
   useEffect(() => {
     const syncGuest = () => setGuestProfile(getGuestProfile());
@@ -27,21 +30,36 @@ export default function UserMenu() {
     return () => window.removeEventListener('otakufy_guest_updated', syncGuest);
   }, []);
 
-  const fetchProfileData = useCallback(async (userId) => {
+  const fetchProfileData = useCallback(async (userId, { force = false } = {}) => {
     if (!userId) return;
-    try {
-      const { data } = await supabase
-        .from('profiles')
-        .select('username, avatar_url, level')
-        .eq('id', userId)
-        .single();
-      if (data) {
-        setProfile(data);
-        setImgError(false);
-      }
-    } catch (e) {
-      console.error('Error loading profile in UserMenu:', e);
+    const now = Date.now();
+    if (!force && profileLastFetchedRef.current.userId === userId && now - profileLastFetchedRef.current.at < 10_000) {
+      return;
     }
+    const inFlight = profileFetchInFlightRef.current.get(userId);
+    if (inFlight && !force) return inFlight;
+
+    const reqPromise = (async () => {
+      try {
+        const { data } = await supabase
+          .from('profiles')
+          .select('username, avatar_url, level')
+          .eq('id', userId)
+          .single();
+        if (data) {
+          setProfile(data);
+          setImgError(false);
+          profileLastFetchedRef.current = { userId, at: Date.now() };
+        }
+      } catch (e) {
+        console.error('Error loading profile in UserMenu:', e);
+      } finally {
+        profileFetchInFlightRef.current.delete(userId);
+      }
+    })();
+
+    profileFetchInFlightRef.current.set(userId, reqPromise);
+    return reqPromise;
   }, []);
 
   useEffect(() => {
@@ -108,6 +126,7 @@ export default function UserMenu() {
     supabase.auth.getSession().then(({ data: { session } }) => {
       const currentUser = session?.user ?? null;
       if (!verifyOAuthOrAccept(currentUser, session)) return;
+      activeUserIdRef.current = currentUser?.id ?? null;
       setUser(currentUser);
       if (currentUser?.id) {
         fetchProfileData(currentUser.id);
@@ -126,6 +145,7 @@ export default function UserMenu() {
       }
       const currentUser = session?.user ?? null;
       if (!verifyOAuthOrAccept(currentUser, session)) return;
+      activeUserIdRef.current = currentUser?.id ?? null;
       setUser(currentUser);
       if (typeof window !== 'undefined') {
         try {
@@ -174,7 +194,7 @@ export default function UserMenu() {
         setProfile((prev) => ({ ...(prev || {}), ...event.detail }));
         setImgError(false);
       }
-      if (user?.id) fetchProfileData(user.id);
+      if (activeUserIdRef.current) fetchProfileData(activeUserIdRef.current, { force: true });
     };
     window.addEventListener('profile_updated', handleProfileUpdate);
 
@@ -182,7 +202,7 @@ export default function UserMenu() {
       subscription.unsubscribe();
       window.removeEventListener('profile_updated', handleProfileUpdate);
     };
-  }, [user?.id, fetchProfileData]);
+  }, [fetchProfileData]);
 
   useEffect(() => {
     if (!dropdownOpen) return;

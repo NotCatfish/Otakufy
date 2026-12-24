@@ -148,17 +148,15 @@ export function prefetchLeaderboardIntent(userId = null) {
         }
       }).catch(() => {});
     } else {
-      supabase
-        .from('global_leaderboard')
-        .select('*')
-        .limit(50)
-        .order('xp', { ascending: false })
-        .then(({ data }) => {
-          if (data) {
+      fetch('/api/leaderboard')
+        .then((res) => (res.ok ? res.json() : null))
+        .then((payload) => {
+          const rows = Array.isArray(payload?.leaderboard) ? payload.leaderboard : null;
+          if (rows) {
             try {
               sessionStorage.setItem('otakufy_leaderboard_cache', JSON.stringify({
                 timestamp: Date.now(),
-                leaderboard: data,
+                leaderboard: rows,
                 callerData: null,
               }));
             } catch {}
