@@ -685,7 +685,12 @@ test('Guest Public Routes & E2E Fixes: /api/leaderboard, /api/profile/[id] stric
   assert.doesNotMatch(userMenu, /\},\s*\[user\?\.id,\s*fetchProfileData\]\)/);
 
   const flashView = readRel(WEB_DIR, 'src/features/practice/components/FlashcardView.jsx');
-  assert.match(flashView, /initialQueueLength - Math\.max\(0, queue\.length - currentIndex\)/);
+  assert.doesNotMatch(flashView, /initialQueueLength - Math\.max\(0, queue\.length - currentIndex\)/);
+  assert.match(flashView, /const remainingIds = new Set\(\);/);
+  assert.match(flashView, /const clearedIds = new Set\(\);/);
+
+  const engineSrc = readRel(WEB_DIR, 'src/features/practice/hooks/useQuizEngine.js');
+  assert.match(engineSrc, /const loadedUniqueCount = new Set\(/);
 
   const persist = readRel(WEB_DIR, 'src/features/practice/hooks/useQuizPersistence.js');
   assert.match(persist, /stripDecodedFieldsForSave/);

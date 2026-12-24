@@ -828,7 +828,8 @@ export const useQuizEngine = (category) => {
     if (rollingAdvancePromiseRef.current) return rollingAdvancePromiseRef.current;
 
     const currentQueue = queueRef.current;
-    const remainingNeeded = Math.max(0, targetQueueLengthRef.current - currentQueue.length);
+    const loadedUniqueCount = new Set(currentQueue.map((item) => String(item.id)).filter(Boolean)).size;
+    const remainingNeeded = Math.max(0, targetQueueLengthRef.current - loadedUniqueCount);
     if (remainingNeeded <= 0) return 0;
 
     const completedIds = getCompletedIdsUpTo(currentQueue, uptoIdx);
@@ -865,7 +866,8 @@ export const useQuizEngine = (category) => {
             .filter(Boolean)
         );
         const freshCards = returnedCards.filter((c) => !existingInTail.has(String(c.id)));
-        const stillNeeded = Math.max(0, targetQueueLengthRef.current - queueRef.current.length);
+        const loadedNow = new Set(queueRef.current.map((item) => String(item.id)).filter(Boolean)).size;
+        const stillNeeded = Math.max(0, targetQueueLengthRef.current - loadedNow);
         const { sessionDeck: extraNormalized } = buildNormalizedSessionDeck(
           freshCards,
           category,
@@ -892,7 +894,8 @@ export const useQuizEngine = (category) => {
   useEffect(() => {
     if (appState !== 'playing' || !practiceModeKey || level === 'SRS') return;
     if (!Array.isArray(queue) || queue.length === 0) return;
-    if (queue.length >= targetQueueLengthRef.current) return;
+    const loadedUniqueCount = new Set(queue.map((item) => String(item.id)).filter(Boolean)).size;
+    if (loadedUniqueCount >= targetQueueLengthRef.current) return;
     if (currentIndex >= queue.length - 15) {
       refillNextRollingBatch(currentIndex, { throwOnError: false });
     }
@@ -906,7 +909,8 @@ export const useQuizEngine = (category) => {
     }, 300);
 
     if (currentIndex + 1 >= queue.length) {
-      if (practiceModeKey && level !== 'SRS' && queue.length < targetQueueLengthRef.current) {
+      const loadedUniqueCount = new Set(queue.map((item) => String(item.id)).filter(Boolean)).size;
+      if (practiceModeKey && level !== 'SRS' && loadedUniqueCount < targetQueueLengthRef.current) {
         try {
           const added = await refillNextRollingBatch(currentIndex, { throwOnError: true });
           if (added > 0) {

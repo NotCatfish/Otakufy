@@ -386,7 +386,20 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
       <div className="w-full max-w-xl mx-auto flex flex-col justify-center items-center mb-1 sm:mb-2">
         <div className="text-sakura-dark dark:text-white/50 font-medium text-xs sm:text-sm uppercase tracking-[0.2em] mb-1 mt-1 sm:mt-2">
           <span className="font-bold text-sakura-dark dark:text-white">
-            {Math.max(0, Math.min(initialQueueLength, initialQueueLength - Math.max(0, queue.length - currentIndex)))}
+            {(() => {
+              if (!Array.isArray(queue) || queue.length === 0 || currentIndex <= 0) return 0;
+              const remainingIds = new Set();
+              for (let i = currentIndex; i < queue.length; i += 1) {
+                if (queue[i]?.id != null) remainingIds.add(String(queue[i].id));
+              }
+              const clearedIds = new Set();
+              const limit = Math.min(currentIndex, queue.length);
+              for (let i = 0; i < limit; i += 1) {
+                const id = queue[i]?.id;
+                if (id != null && !remainingIds.has(String(id))) clearedIds.add(String(id));
+              }
+              return Math.min(initialQueueLength || clearedIds.size, clearedIds.size);
+            })()}
           </span>{' '}
           / {initialQueueLength} {tLocal('CLEARED')}
         </div>
