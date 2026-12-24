@@ -480,7 +480,7 @@ export default function LoginForm() {
   };
 
   return (
-    <div className="p-8 border border-[var(--strong-border)] bg-[var(--surface)] rounded-2xl max-w-sm w-full mx-auto space-y-6 text-white font-medium shadow-xl">
+    <div className="p-5 sm:p-8 border border-[var(--strong-border)] bg-[var(--surface)] rounded-2xl max-w-sm w-full mx-auto space-y-5 sm:space-y-6 text-white font-medium shadow-xl">
       <div className="text-center">
         <h2 className="text-2xl font-semibold tracking-tight text-white">
           {isRecoveryMode
@@ -599,17 +599,6 @@ export default function LoginForm() {
       {!showForgotPassword ? (
         <>
           <div className="space-y-4">
-            {gatewayTab === 'register' && turnstileSiteKey && (
-            <div className="flex flex-col items-center py-1">
-              <Script
-                src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
-                strategy="afterInteractive"
-                onLoad={() => setTurnstileReady(true)}
-              />
-              <div ref={turnstileContainerRef} />
-            </div>
-          )}
-
           {gatewayTab === 'register' && (
               <div>
                 <label className="block text-[11px] font-medium uppercase tracking-wider text-white/50 mb-1">

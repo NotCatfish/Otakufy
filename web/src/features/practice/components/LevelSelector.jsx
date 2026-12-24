@@ -1,22 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import ReturnButton from './ReturnButton';
 import SmoothFade from '@/components/SmoothFade';
 import RevealText from '@/components/RevealText';
 import { useTransitionContext } from '@/context/TransitionContext';
 import { useLanguage } from '@/context/LanguageContext';
-import { fetchPracticeMeta } from '../services/deckCacheService';
 
 export default function LevelSelector({ category, currentTheme, engineState }) {
   const { lang } = useLanguage();
   const { setLevel, setAppState, loadLevelData, isGuest } = engineState;
   const { triggerExitTransition, isExiting } = useTransitionContext();
-  const [practiceMeta, setPracticeMeta] = useState(null);
-
-  useEffect(() => {
-    fetchPracticeMeta()
-      .then((meta) => setPracticeMeta(meta))
-      .catch(() => {});
-  }, []);
 
   const handleLevelClick = async (lvl) => {
     if (isExiting) return;
@@ -38,16 +30,16 @@ export default function LevelSelector({ category, currentTheme, engineState }) {
   };
 
   return (
-    <div className="max-w-[1440px] w-full mx-auto py-32 px-4 md:px-8 text-center relative z-10 font-light text-white/80 flex flex-col items-center">
-      <SmoothFade delay={0.1} className="w-full flex justify-center mb-8">
+    <div className="max-w-[1440px] w-full mx-auto py-10 sm:py-24 md:py-32 px-4 md:px-8 text-center relative z-10 font-light text-white/80 flex flex-col items-center">
+      <SmoothFade delay={0.1} className="w-full flex justify-center mb-5 sm:mb-8">
         <ReturnButton onClick={handleBack} />
       </SmoothFade>
 
       <SmoothFade delay={0.1} className="flex flex-col items-center">
-        <SmoothFade as="h1" delay={0.1} className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-bold mb-6 tracking-tight capitalize text-white">
+        <SmoothFade as="h1" delay={0.1} className="text-3xl sm:text-5xl md:text-6xl lg:text-7xl font-bold mb-4 sm:mb-6 tracking-tight capitalize text-white">
           {lang === 'ja' ? (category === 'kana' ? '文字' : category === 'vocabulary' ? '単語' : category === 'grammar' ? '文法' : category === 'kanji' ? '漢字' : category === 'comprehension' ? '読解' : category === 'listening' ? '聴解' : category === 'random' ? 'ランダム' : category) : (category === 'kana' ? 'Kana' : category)}
         </SmoothFade>
-        <p className="text-xl md:text-2xl font-medium opacity-60 mb-12 text-white">
+        <p className="text-base sm:text-xl md:text-2xl font-medium opacity-60 mb-8 sm:mb-12 text-white">
           <RevealText text={lang === 'ja' ? '開始するレベルを選択してください' : 'Select a proficiency level to begin'} baseDelay={0.1} charDelay={0.02} />
         </p>
       </SmoothFade>

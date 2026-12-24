@@ -756,8 +756,8 @@ export default function MockExamClient() {
 
   // 3. Level Hub: 2 Modes (Flexible Save/Pause vs Strict Real Exam) + Saved Sessions Below
   return (
-    <div className="max-w-4xl mx-auto py-16 px-4 md:px-8 relative z-10">
-      <div className="mb-10">
+    <div className="max-w-4xl mx-auto py-8 sm:py-16 px-4 md:px-8 relative z-10">
+      <div className="mb-6 sm:mb-10">
         <button
           type="button"
           onClick={() => selectLevel(null)}
@@ -767,7 +767,7 @@ export default function MockExamClient() {
         </button>
       </div>
 
-      <h1 className="text-4xl md:text-5xl font-bold text-[var(--foreground)] mb-8">
+      <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold text-[var(--foreground)] mb-6 sm:mb-8">
         {selectedLevel} Mock Exam
       </h1>
 
@@ -923,7 +923,7 @@ export default function MockExamClient() {
             return (
               <div
                 key={idx}
-                className="px-6 py-5 border border-[var(--strong-border)] bg-[var(--surface)] backdrop-blur-md rounded-lg flex flex-wrap items-center justify-between gap-4 hover:border-[var(--foreground)] transition-colors"
+                className="px-4 sm:px-6 py-4 sm:py-5 border border-[var(--strong-border)] bg-[var(--surface)] backdrop-blur-md rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 hover:border-[var(--foreground)] transition-colors"
               >
                 <div className="flex flex-col gap-1">
                   <span className="text-[var(--foreground)] text-lg font-medium">
@@ -936,8 +936,8 @@ export default function MockExamClient() {
                   )}
                 </div>
 
-                <div className="flex items-center gap-6">
-                  <div className="text-right flex flex-col gap-0.5">
+                <div className="flex items-center justify-between sm:justify-end gap-4 sm:gap-6">
+                  <div className="text-left sm:text-right flex flex-col gap-0.5">
                     <span className="text-xs text-[var(--muted-text)] uppercase tracking-wider">Progress</span>
                     <span className="text-[var(--foreground)] text-base font-mono">
                       {answered} / {p1Total + p2Total}

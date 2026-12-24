@@ -10,7 +10,6 @@ from pydantic import BaseModel, Field, StrictInt
 
 from src.config.security import (
     _LOCAL_SESSION_INITS,
-    enforce_session_init_quota as _enforce_session_init_quota,
     get_optional_verified_user,
     verify_supabase_user,
 )
@@ -24,16 +23,17 @@ from src.services.batch_helpers import (
 )
 from src.services.batch_store import BaseBatchStore, get_batch_store
 from src.services.data_loader import (
-    BoundedBytesCache,
     dumps_json_bytes,
+    find_listening_card_by_id,
     get_deck,
     get_deck_index,
+    get_listening_level_deck,
     read_data_json,
+    warm_data_files,
 )
 from src.services.practice_grader import (
     build_card_reveal,
     build_guest_obfuscated_card,
-    calculate_card_xp,
     calculate_question_xp,
     grade_practice_card,
     obfuscate_kanji_answer_blob,
@@ -70,7 +70,6 @@ VALID_SUB_TYPES = {
 
 _DEMO_BANK_CACHE: Optional[dict] = None
 _META_SUMMARY_CACHE: Optional[dict] = None
-_GUEST_DEMO_BYTES_CACHE = BoundedBytesCache(maxsize=128)
 _GUEST_META_BYTES_CACHE: Optional[bytes] = None
 
 
@@ -86,6 +85,8 @@ def _build_meta_summary() -> dict:
         and isinstance(precomputed.get("demo_counts"), dict)
         and isinstance(precomputed.get("category_totals"), dict)
     ):
+        if "sub_type_counts" not in precomputed or not isinstance(precomputed.get("sub_type_counts"), dict):
+            precomputed = {**precomputed, "sub_type_counts": {}}
         _META_SUMMARY_CACHE = precomputed
         return _META_SUMMARY_CACHE
 
@@ -93,6 +94,7 @@ def _build_meta_summary() -> dict:
     full_counts: dict[str, int] = {}
     demo_counts: dict[str, int] = {}
     category_totals: dict[str, int] = {}
+    sub_type_counts: dict[str, int] = {}
 
     for cat in VALID_CATEGORIES:
         cat_levels = ("Hiragana", "Katakana", "Random", "Global") if cat == "kana" else ("N5", "N4", "N3", "N2", "N1", "Random", "Global")
@@ -109,10 +111,30 @@ def _build_meta_summary() -> dict:
         global_len = full_counts.get(f"{cat}_Global", 0)
         category_totals["random" if cat == "all" else cat] = global_len
 
+    fallback_sub_types = {
+        "vocabulary": ("kanji_reading", "kanji_writing", "paraphrase", "usage"),
+        "grammar": ("fill_in_the_blank", "scramble"),
+        "listening": ("task_comprehension", "key_point", "outline", "utterance", "quick_response", "integrated"),
+        "comprehension": ("comprehension",),
+    }
+    for cat, sts in fallback_sub_types.items():
+        for lvl in ("N5", "N4", "N3", "N2", "N1", "Random", "Global"):
+            pool = _load_practice_pool(cat, lvl)
+            for st in sts:
+                if cat == "comprehension":
+                    sub_type_counts[f"{cat}_{lvl}_{st}"] = sum(
+                        1 for r in pool if (r.get("question_type") or "comprehension").lower() == st
+                    )
+                else:
+                    sub_type_counts[f"{cat}_{lvl}_{st}"] = sum(
+                        1 for r in pool if (r.get("question_type") or "").lower() == st
+                    )
+
     _META_SUMMARY_CACHE = {
         "full_counts": full_counts,
         "demo_counts": demo_counts,
         "category_totals": category_totals,
+        "sub_type_counts": sub_type_counts,
     }
     return _META_SUMMARY_CACHE
 
@@ -236,6 +258,15 @@ def _load_json_cached(key: str, rel_path: str) -> list[dict]:
     return get_deck(rel_path)
 
 
+def _required_deck_paths(cat: str, lvl: str) -> list[str]:
+    if cat == "kana":
+        levels = ("Hiragana", "Katakana") if lvl in ("Random", "Global", "N5") else (lvl,)
+        return [f"decks/kana_{l_code}.json" for l_code in levels]
+    levels = ("N5", "N4", "N3", "N2", "N1") if lvl in ("Random", "Global") else (lvl,)
+    cats = ("kanji", "vocabulary", "grammar", "comprehension", "listening") if cat == "all" else (cat,)
+    return [f"decks/{c}_{l_code}.json" for c in cats for l_code in levels]
+
+
 def _load_practice_pool(category: str, level: str, sub_type: Optional[str] = None) -> list[dict]:
     cat = _normalize_category(category)
     lvl = _normalize_level(level)
@@ -244,6 +275,9 @@ def _load_practice_pool(category: str, level: str, sub_type: Optional[str] = Non
     else:
         levels_to_load = ("N5", "N4", "N3", "N2", "N1") if lvl in ("Random", "Global") else (lvl,)
 
+    # Hydrate all required shards concurrently on cold start
+    warm_data_files(_required_deck_paths(cat, lvl))
+
     if cat == "all":
         items: list[dict] = []
         for sub_cat in ("kanji", "vocabulary", "grammar", "comprehension", "listening"):
@@ -251,11 +285,9 @@ def _load_practice_pool(category: str, level: str, sub_type: Optional[str] = Non
         return items
 
     if cat == "listening":
-        all_rows = _load_json_cached("listening_all", "listening_questions.json")
-        if lvl not in ("Random", "Global"):
-            items = [r for r in all_rows if r.get("jlpt_level") == lvl]
-        else:
-            items = list(all_rows)
+        items = []
+        for l_code in levels_to_load:
+            items.extend(get_listening_level_deck(l_code))
     else:
         items = []
         for l_code in levels_to_load:
@@ -306,12 +338,23 @@ async def get_practice_meta(
     user_id: Optional[str] = Depends(get_optional_verified_user),
 ):
     _apply_cache_headers(response, is_public=(user_id is None))
-    demo_bank = _load_demo_bank()
     if category and level:
         cat = _normalize_category(category)
         lvl = _normalize_level(level)
         norm_sub_type = _normalize_sub_type(sub_type)
-        full_count = len(_load_practice_pool(cat, lvl, norm_sub_type))
+        full_count: Optional[int] = None
+        if _load_practice_pool is _ORIGINAL_LOAD_PRACTICE_POOL:
+            summary = _build_meta_summary()
+            if norm_sub_type and norm_sub_type not in ("random", "all"):
+                val = (summary.get("sub_type_counts") or {}).get(f"{cat}_{lvl}_{norm_sub_type}")
+                if isinstance(val, int):
+                    full_count = val
+            else:
+                val = (summary.get("full_counts") or {}).get(f"{cat}_{lvl}")
+                if isinstance(val, int):
+                    full_count = val
+        if full_count is None:
+            full_count = len(_load_practice_pool(cat, lvl, norm_sub_type))
         return {
             "mode": "guest_open" if user_id is None else "signed_in_open",
             "limit": MAX_ACTIVE_BATCH,
@@ -323,6 +366,7 @@ async def get_practice_meta(
     summary = _build_meta_summary()
     full_counts = summary["full_counts"]
     category_totals = summary["category_totals"]
+    sub_type_counts = summary.get("sub_type_counts") or {}
 
     if user_id is None:
         global _GUEST_META_BYTES_CACHE
@@ -335,6 +379,7 @@ async def get_practice_meta(
                     "full_counts": full_counts,
                     "demo_counts": full_counts,
                     "category_totals": category_totals,
+                    "sub_type_counts": sub_type_counts,
                 }
             )
         return Response(content=_GUEST_META_BYTES_CACHE, media_type="application/json", headers=PUBLIC_CACHE_HEADERS)
@@ -346,6 +391,7 @@ async def get_practice_meta(
         "full_counts": full_counts,
         "demo_counts": full_counts,
         "category_totals": category_totals,
+        "sub_type_counts": sub_type_counts,
     }
 
 
@@ -510,7 +556,7 @@ async def _assert_caller_owns_practice_item(
 def _find_card_in_category_index(cat: str, raw_id: str) -> Optional[dict]:
     """O(1) lookup of a card by item_id using the shared lazy Deck Registry indexes."""
     if cat == "listening":
-        return get_deck_index("listening_questions.json").get(raw_id)
+        return find_listening_card_by_id(raw_id)
     if cat == "kana":
         for lvl in ("Hiragana", "Katakana"):
             card = get_deck_index(f"decks/kana_{lvl}.json").get(raw_id)

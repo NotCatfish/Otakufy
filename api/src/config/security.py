@@ -147,10 +147,6 @@ class RateLimiter:
         self.db.clear()
 
 
-submission_rate_limiter = RateLimiter(seconds=5, detail="Rate limit exceeded. Please wait.", scope="submit")
-upload_rate_limiter = RateLimiter(seconds=10, detail="Too many requests. Please wait.", scope="upload")
-
-
 def verify_csrf_token(
     request: Request,
     x_requested_with: str | None = Header(default=None, alias="X-Requested-With"),

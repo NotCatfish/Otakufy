@@ -120,20 +120,20 @@ export default function PublicProfilePage() {
         &larr; {lang === 'ja' ? 'リーダーボードに戻る' : 'Back to Leaderboard'}
       </Link>
 
-      <div className="flex flex-col md:flex-row items-center md:items-start gap-12 p-12 border border-[var(--strong-border)] rounded-2xl bg-[var(--surface)] relative overflow-hidden">
-        <div className="relative z-10 w-48 h-48 rounded-full overflow-hidden flex-shrink-0 flex items-center justify-center">
+      <div className="flex flex-col md:flex-row items-center md:items-start gap-6 md:gap-12 p-5 sm:p-8 md:p-12 border border-[var(--strong-border)] rounded-2xl bg-[var(--surface)] relative overflow-hidden">
+        <div className="relative z-10 w-28 h-28 sm:w-40 sm:h-40 md:w-48 md:h-48 rounded-full overflow-hidden shrink-0 flex items-center justify-center">
           <DefaultAvatar src={profile.avatar_url} name={profile.username} seed={id} size={192} />
         </div>
 
-        <div className="relative z-10 flex-1 text-center md:text-left flex flex-col justify-center h-full pt-4">
-          <h1 className="text-4xl font-semibold tracking-tight mb-2 flex items-center justify-center md:justify-start gap-4 text-white">
+        <div className="relative z-10 flex-1 text-center md:text-left flex flex-col justify-center h-full pt-0 md:pt-4 min-w-0">
+          <h1 className="text-2xl sm:text-4xl font-semibold tracking-tight mb-2 flex items-center justify-center md:justify-start gap-3 sm:gap-4 text-white break-words">
             {profile.username || (lang === 'ja' ? '匿名' : 'Anonymous')}
           </h1>
-          <p className="mb-label mb-10">
+          <p className="mb-label mb-6 md:mb-10">
             {profile.xp === null ? (lang === 'ja' ? '非公開プロフィール' : 'Private Profile') : (lang === 'ja' ? '公開プロフィール' : 'Public Profile')}
           </p>
 
-          <div className="flex justify-center md:justify-start items-center flex-wrap gap-8 md:gap-12">
+          <div className="flex justify-center md:justify-start items-center flex-wrap gap-5 sm:gap-8 md:gap-12">
             <div className="flex flex-col">
               <span className="mb-label mb-1">{t('LEVEL')}</span>
               <span className="text-3xl text-white font-semibold">{toKanji(calculatedLevel)}</span>

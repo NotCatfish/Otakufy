@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import PageContainer from '@/components/PageContainer';
 import { BookA, BookOpenText, Headphones, Shuffle } from 'lucide-react';
 import { serializeJsonLd } from '@/lib/sanitize';
+import { getFeaturedDictionaryLinksByLevel } from '@/lib/dictionaryServer';
 
 export const revalidate = 86400;
 export const dynamicParams = false;
@@ -131,6 +132,7 @@ export default async function JlptLevelPage({ params }) {
   if (!info) notFound();
 
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://otakufy.vercel.app';
+  const featuredWords = await getFeaturedDictionaryLinksByLevel(info.code, 12);
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -254,6 +256,39 @@ export default async function JlptLevelPage({ params }) {
           })}
         </div>
       </section>
+
+      {/* Featured Dictionary Entries (internal links into /dictionary/[id]) */}
+      {featuredWords.length > 0 && (
+        <section className="mb-12">
+          <div className="flex items-center justify-between gap-3 mb-4">
+            <h2 className="text-xl sm:text-2xl font-bold text-[var(--heading-color)]">
+              Featured JLPT {info.code} Dictionary Words
+            </h2>
+            <Link
+              href={`/dictionary?level=${info.code}`}
+              className="text-xs sm:text-sm font-semibold text-[var(--heading-color)] hover:underline shrink-0"
+            >
+              Browse all {info.code} →
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+            {featuredWords.map((w) => (
+              <Link
+                key={w.id}
+                href={`/dictionary/${w.id}`}
+                className="rounded-xl p-3.5 bg-[var(--surface)] border border-[var(--card-border)] hover:border-[var(--heading-color)] transition-colors flex flex-col gap-0.5"
+              >
+                <span className="text-lg font-bold text-[var(--foreground)] leading-snug">
+                  {w.headword}
+                </span>
+                {w.reading && (
+                  <span className="text-xs text-[var(--muted-text)]">{w.reading}</span>
+                )}
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Other Levels Navigation */}
       <nav aria-label="All JLPT Levels" className="flex flex-wrap items-center gap-2.5 pt-4 border-t border-[var(--card-border)]">

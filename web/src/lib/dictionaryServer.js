@@ -165,3 +165,43 @@ export async function getDictionaryEntryById(rawId) {
     kanji_breakdown: kanjiBreakdown,
   };
 }
+
+export async function getInitialDictionaryPreview(limit = 24) {
+  const safeLimit = Math.min(Math.max(1, Number(limit) || 24), 48);
+  const admin = getServerSupabaseAdmin();
+  if (!admin) return [];
+
+  try {
+    const { data, error } = await admin.rpc('search_dictionary_v2', {
+      query_text: '',
+      jlpt_filter: 'All',
+      offset_num: 0,
+      limit_num: safeLimit,
+    });
+    if (error || !Array.isArray(data)) return [];
+    return data;
+  } catch {
+    return [];
+  }
+}
+
+export async function getFeaturedDictionaryLinksByLevel(level, limit = 12) {
+  const normLevel = String(level || '').toUpperCase();
+  if (!['N5', 'N4', 'N3', 'N2', 'N1'].includes(normLevel)) return [];
+  const safeLimit = Math.min(Math.max(1, Number(limit) || 12), 24);
+  const admin = getServerSupabaseAdmin();
+  if (!admin) return [];
+
+  try {
+    const { data, error } = await admin
+      .from('dictionary_entries')
+      .select('id, headword, reading')
+      .eq('jlpt_level', normLevel)
+      .order('freq_rank', { ascending: true, nullsFirst: false })
+      .limit(safeLimit);
+    if (error || !Array.isArray(data)) return [];
+    return data;
+  } catch {
+    return [];
+  }
+}

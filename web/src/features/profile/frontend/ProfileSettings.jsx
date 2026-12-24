@@ -428,9 +428,9 @@ export default function ProfileSettings() {
 
     return (
       <div className="font-medium text-white max-w-5xl mx-auto space-y-10 pb-16">
-        <header className="pb-8 border-b border-[var(--strong-border)] flex flex-col sm:flex-row justify-between items-start sm:items-end gap-6">
+        <header className="pb-6 sm:pb-8 border-b border-[var(--strong-border)] flex flex-col sm:flex-row justify-between items-start sm:items-end gap-5 sm:gap-6">
           <div>
-            <h1 className="text-4xl font-semibold tracking-tight text-white mb-2">{t('Local Guest Profile')}</h1>
+            <h1 className="text-2xl sm:text-4xl font-semibold tracking-tight text-white mb-2">{t('Local Guest Profile')}</h1>
             <p className="text-[15px] text-white/60 max-w-2xl">
               {t('Saved only in this browser — never uploaded to our servers, never shown on global leaderboards, and never merged if you later sign in or create an account.')}
             </p>
@@ -482,7 +482,7 @@ export default function ProfileSettings() {
                   <label className="block text-[11px] font-semibold uppercase tracking-widest text-white/40 mb-1.5">
                     {t('Local Display Name')}
                   </label>
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3">
                     <input
                       type="text"
                       value={username || gp.username}
@@ -609,15 +609,15 @@ export default function ProfileSettings() {
         />
       )}
 
-      <header className="pb-8 border-b border-[var(--strong-border)] flex flex-col sm:flex-row justify-between items-start sm:items-end gap-6">
+      <header className="pb-6 sm:pb-8 border-b border-[var(--strong-border)] flex flex-col sm:flex-row justify-between items-start sm:items-end gap-5 sm:gap-6">
         <div>
-          <h1 className="text-4xl font-semibold tracking-tight text-white mb-2">{t('Identity & Settings')}</h1>
-          <p className="text-[16.5px] text-white/50">
+          <h1 className="text-2xl sm:text-4xl font-semibold tracking-tight text-white mb-2">{t('Identity & Settings')}</h1>
+          <p className="text-sm sm:text-[16.5px] text-white/50">
             {t('Manage your public identity, account credentials, and visibility preferences.')}
           </p>
         </div>
 
-        <div className="flex items-center gap-8 bg-[var(--surface)] border border-[var(--strong-border)] px-6 py-3 rounded-2xl shadow-lg">
+        <div className="w-full sm:w-auto flex items-center justify-around sm:justify-end gap-6 sm:gap-8 bg-[var(--surface)] border border-[var(--strong-border)] px-4 sm:px-6 py-3 rounded-2xl shadow-lg">
           <div className="flex flex-col text-right">
             <span className="text-[10px] uppercase tracking-widest text-white/40 font-semibold mb-0.5">{t('LEVEL')}</span>
             <span className="text-2xl text-white font-bold">{calculatedLevel}</span>
@@ -670,7 +670,7 @@ export default function ProfileSettings() {
                 <label className="block text-[11px] font-semibold uppercase tracking-widest text-white/40 mb-1.5">
                   {t('Username')}
                 </label>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3">
                   <div className="relative flex-1">
                     <input
                       type="text"

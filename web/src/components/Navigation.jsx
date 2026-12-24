@@ -43,7 +43,8 @@ export default function Navigation() {
   const transitionContext = useTransitionContext();
   const hasExitedOnce = transitionContext ? transitionContext.hasExitedOnce : false;
   const [allowInitialAnim] = useState(() => shouldAnimate('site_nav'));
-  const isInitialLoad = allowInitialAnim && !hasExitedOnce;
+  const isInitialLoad = mounted && allowInitialAnim && !hasExitedOnce;
+  const displayT = (key) => (mounted ? t(key) : key);
 
   useEffect(() => {
     if (mounted) {
@@ -70,11 +71,10 @@ export default function Navigation() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [mobileMenuOpen]);
 
-  if (!mounted) return null;
-
   return (
     <nav
       className="site-primary-nav sticky top-0 z-50 text-[var(--foreground)] dark:text-white backdrop-blur-md py-3.5 font-light w-full transition-all duration-500 shadow-none"
+      suppressHydrationWarning
     >
       <SmoothFade as="div" delay={0.2} disabled={!isInitialLoad} ignoreExit={true} className="flex justify-between items-center w-full px-4 md:px-6 max-w-[1440px] mx-auto gap-2">
         {/* Far Left: Otakufy Logo & Core Links */}
@@ -99,7 +99,7 @@ export default function Navigation() {
                   className={`transition-colors py-1 relative font-bold ${isActive ? "text-[var(--heading-color)]" : "text-[var(--foreground)] hover:text-[var(--theme-color)]"
                     }`}
                 >
-                  <RevealText text={t(link.label)} baseDelay={0.2 + (0.2 * NAV_LINKS.indexOf(link))} disabled={!isInitialLoad} ignoreExit={true} />
+                  <RevealText text={displayT(link.label)} baseDelay={0.2 + (0.2 * NAV_LINKS.indexOf(link))} disabled={!isInitialLoad} ignoreExit={true} />
                   {isActive && (
                     <span
                       className={`absolute bottom-0 left-0 right-0 h-[2px] bg-[var(--foreground)] rounded-full origin-center ${isInitialLoad ? 'animate-expand-line' : ''}`}
@@ -114,11 +114,15 @@ export default function Navigation() {
 
         {/* Far Right: Theme Controls (desktop) & Profile Icon Dropdown + Hamburger */}
         <div className="flex items-center gap-1.5 sm:gap-3 ml-auto shrink-0">
-          <div className="hidden md:flex items-center gap-2 lg:gap-4">
-            <LanguageToggle />
-            <ThemeToggle />
-          </div>
-          <UserMenu />
+          {mounted && (
+            <>
+              <div className="hidden md:flex items-center gap-2 lg:gap-4">
+                <LanguageToggle />
+                <ThemeToggle />
+              </div>
+              <UserMenu />
+            </>
+          )}
 
           {/* Hamburger Menu Button for Mobile (< 768px) */}
           <button

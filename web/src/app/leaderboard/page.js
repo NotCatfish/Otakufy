@@ -150,18 +150,28 @@ export default function LeaderboardPage() {
           const friendIds = friendsData.map(f => f.id);
           const { data: friendProfiles } = await supabase
             .from('profiles')
-            .select('id, username, avatar_url, xp, level, streak, privacy_setting, jlpt_rank')
+            .select('id, username, avatar_url, xp, level, streak, last_active, privacy_setting, jlpt_rank')
             .in('id', friendIds);
             
           const { data: profile } = await supabase
             .from('profiles')
-            .select('id, username, avatar_url, xp, level, streak, privacy_setting, jlpt_rank')
+            .select('id, username, avatar_url, xp, level, streak, last_active, privacy_setting, jlpt_rank')
             .eq('id', session.user.id)
             .single();
           
-          let allUsers = friendProfiles || [];
+          let allUsers = (friendProfiles || []).map((u) => {
+            const ms = u.last_active ? Date.parse(u.last_active) : NaN;
+            return {
+              ...u,
+              streak: Number.isFinite(ms) && Date.now() - ms <= 86400000 ? (u.streak || 0) : 0,
+            };
+          });
           if (profile && !allUsers.find(u => u.id === profile.id)) {
-              allUsers.push(profile);
+            const ms = profile.last_active ? Date.parse(profile.last_active) : NaN;
+            allUsers.push({
+              ...profile,
+              streak: Number.isFinite(ms) && Date.now() - ms <= 86400000 ? (profile.streak || 0) : 0,
+            });
           }
           
           // Filter out private users
@@ -184,7 +194,7 @@ export default function LeaderboardPage() {
         } else if (friendsData && friendsData.length === 0) {
           const { data: profile } = await supabase
             .from('profiles')
-            .select('id, username, avatar_url, xp, level, streak, privacy_setting, jlpt_rank')
+            .select('id, username, avatar_url, xp, level, streak, last_active, privacy_setting, jlpt_rank')
             .eq('id', session.user.id)
             .single();
             
@@ -192,7 +202,12 @@ export default function LeaderboardPage() {
           let caller = null;
           
           if (profile && profile.privacy_setting !== 'private') {
-             ranked = [{...profile, rank: 1}];
+             const ms = profile.last_active ? Date.parse(profile.last_active) : NaN;
+             ranked = [{
+               ...profile,
+               streak: Number.isFinite(ms) && Date.now() - ms <= 86400000 ? (profile.streak || 0) : 0,
+               rank: 1,
+             }];
              caller = ranked[0];
           }
           
@@ -414,27 +429,30 @@ export default function LeaderboardPage() {
               {t("Your Current Rank")}
             </div>
             
-            <Link href={`/profile/${currentCaller.id}`} className="group block relative z-10 scale-[1.02]">
-              <div className="mb-module mb-module-themed flex items-center gap-6 p-6 rounded-2xl transition-all">
-                <div className="w-12 text-center text-xl mb-mono text-white font-semibold">
+            <Link href={`/profile/${currentCaller.id}`} className="group block relative z-10 sm:scale-[1.02]">
+              <div className="mb-module mb-module-themed flex items-center gap-3 md:gap-6 p-4 md:p-6 rounded-2xl transition-all">
+                <div className="w-8 md:w-12 text-center text-lg md:text-xl mb-mono text-white font-semibold shrink-0">
                   #{currentCaller.rank}
                 </div>
                 
-                <div className="w-12 h-12 rounded-full overflow-hidden flex-shrink-0 flex items-center justify-center">
+                <div className="no-hover-invert w-10 h-10 md:w-12 md:h-12 rounded-full overflow-hidden shrink-0 flex items-center justify-center">
                   <DefaultAvatar src={currentCaller.avatar_url} name={currentCaller.username} seed={currentCaller.id} size={48} />
                 </div>
 
-                <div className="flex-1 flex flex-col justify-center">
-                  <h3 className="text-[16px] font-medium text-white">{currentCaller.username || (lang === 'ja' ? '匿名' : t("Anonymous"))} <span className="text-[10px] uppercase tracking-widest bg-white text-black px-2 py-0.5 rounded ml-2 font-semibold">{t("You")}</span></h3>
+                <div className="flex-1 flex flex-col justify-center min-w-0">
+                  <h3 className="text-[14px] md:text-[16px] font-medium text-white flex items-center flex-wrap gap-2">
+                    <span className="truncate block">{currentCaller.username || (lang === 'ja' ? '匿名' : t("Anonymous"))}</span>
+                    <span className="no-hover-invert text-[10px] uppercase tracking-widest bg-white text-black px-2 py-0.5 rounded font-semibold shrink-0">{t("You")}</span>
+                  </h3>
                   <div className="flex items-center flex-wrap gap-2 mt-1">
-                    <p className="mb-label">{t("LEVEL")} {toKanji(currentCaller.level)}</p>
+                    <p className="mb-label text-[11px] md:text-[12px]">{t("LEVEL")} {toKanji(currentCaller.level)}</p>
                     <JlptRankBadge rank={currentCaller.jlpt_rank} size="sm" />
                   </div>
                 </div>
 
-                <div className="flex flex-col items-end justify-center pr-4">
-                  <span className="text-[16px] mb-mono text-white font-semibold">{toKanji(currentCaller.xp?.toLocaleString() || 0)} {lang === 'ja' ? '経験値' : 'XP'}</span>
-                  {currentCaller.streak > 0 && <span className="text-[11px] text-white/30 mt-1">{toKanji(currentCaller.streak)} {t("Day Login Streak")}</span>}
+                <div className="flex flex-col items-end justify-center shrink-0">
+                  <span className="text-[14px] md:text-[16px] mb-mono text-white font-semibold">{toKanji(currentCaller.xp?.toLocaleString() || 0)} {lang === 'ja' ? '経験値' : 'XP'}</span>
+                  {currentCaller.streak > 0 && <span className="text-[10px] md:text-[11px] text-white/30 mt-1">{toKanji(currentCaller.streak)} {t("Day Login Streak")}</span>}
                 </div>
               </div>
             </Link>

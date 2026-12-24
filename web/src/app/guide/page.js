@@ -4,9 +4,9 @@ import PageContainer from '@/components/PageContainer';
 export const revalidate = 86400;
 
 export const metadata = {
-  title: 'JLPT N5–N1 Study Guide & Platform Overview | Otakufy',
+  title: 'JLPT N5–N1 Study Guide & Platform Overview',
   description:
-    'Learn how each Otakufy section works (Kanji, Vocabulary, Grammar, Reading, Listening, Mock Exam, and 50k+ Dictionary) and explore JLPT N5–N1 level guides.',
+    'Learn how each Otakufy section works (Kana, Kanji, Vocabulary, Grammar, Reading, Listening, Mock Exam, and 50k+ Dictionary) and explore JLPT N5–N1 level guides.',
   alternates: {
     canonical: '/guide',
   },

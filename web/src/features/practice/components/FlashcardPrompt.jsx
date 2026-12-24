@@ -161,7 +161,7 @@ export default function FlashcardPrompt({
 
   return (
     <span
-      className={`font-normal transition-all duration-700 ${statusColor} dark:font-light mb-0`}
+      className={`font-normal transition-all duration-700 ${statusColor} dark:font-light mb-0 max-w-full break-words`}
       style={{ fontSize, lineHeight: '1.35' }}
     >
       {currentCard.type === 'kanji_reading' || currentCard.type === 'kanji_writing' ? (

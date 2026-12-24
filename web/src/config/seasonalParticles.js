@@ -442,10 +442,27 @@ const LIGHT_SEASON_CONFIG = {
   },
 };
 
-export function getSeasonalParticleSpec({ isDark }) {
+const DESKTOP_REF_AREA = 1440 * 900;
+const MIN_DENSITY_SCALE = 0.3;
+
+export function getParticleDensityScale(w, h) {
+  if (!w || !h || w <= 0 || h <= 0) return 1;
+  return Math.min(1, Math.max(MIN_DENSITY_SCALE, (w * h) / DESKTOP_REF_AREA));
+}
+
+export function getScaledParticleCount(baseCount, w, h) {
+  return Math.max(1, Math.round(baseCount * getParticleDensityScale(w, h)));
+}
+
+export function getSeasonalParticleSpec({ isDark, w, h }) {
   const theme = getCurrentSeasonTheme();
   const table = isDark ? DARK_SEASON_CONFIG : LIGHT_SEASON_CONFIG;
-  return table[theme] || table.WINTER;
+  const baseSpec = table[theme] || table.WINTER;
+  if (!w || !h) return baseSpec;
+  return {
+    ...baseSpec,
+    count: getScaledParticleCount(baseSpec.count, w, h),
+  };
 }
 
 export function spawnOffscreenParticle(spec, w, h) {
@@ -465,7 +482,7 @@ export function spawnOffscreenParticle(spec, w, h) {
 }
 
 export function createSeasonalParticles({ w, h, isDark, startOffscreen = true }) {
-  const spec = getSeasonalParticleSpec({ isDark });
+  const spec = getSeasonalParticleSpec({ isDark, w, h });
   const particles = Array.from({ length: spec.count }, () => spec.create(w, h));
 
   if (startOffscreen) {

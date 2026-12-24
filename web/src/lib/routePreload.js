@@ -2,23 +2,6 @@ import { supabase } from '@/features/auth/frontend/supabaseClient';
 import SuggestionRepository from '@/features/suggestions/repositories/SuggestionRepository';
 
 const CACHE_TTL_MS = 300_000;
-const PRELOAD_ROUTES = [
-  '/dictionary',
-  '/leaderboard',
-  '/suggestions',
-  '/settings',
-  '/profile',
-  '/friends',
-  '/mock-exam',
-  '/practice/kanji',
-  '/practice/vocabulary',
-  '/practice/grammar',
-  '/practice/comprehension',
-  '/practice/listening',
-  '/practice/random',
-];
-
-let preloadStarted = false;
 let memoryDictCache = null;
 const dictChunkCache = new Map();
 const dictInFlight = new Map();
@@ -185,9 +168,4 @@ export function prefetchSuggestionsIntent() {
       })
       .catch(() => {});
   } catch {}
-}
-
-export function triggerAppPreload() {
-  // Eager mount-time prefetch storm removed (Phase 2.1):
-  // pages now prefetch on hover/focus intent via Navigation and Dashboard cards.
 }

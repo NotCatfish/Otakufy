@@ -4,11 +4,9 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import TransitionLink from '@/components/TransitionLink';
-import { triggerAppPreload } from '@/lib/routePreload';
 import { Play, BookA, BookOpenText, Headphones, Shuffle } from 'lucide-react';
 import DailyObjectives from '@/features/quests/frontend/DailyObjectives';
 import { prefetchCategory } from '@/features/practice/utils/prefetchCategory';
-import { fetchPracticeMeta } from '@/features/practice/services/deckCacheService';
 import { calculateLevelStats, getAutoJlptLevel } from '@/features/profile/utils/levelUtils';
 import { getGuestProgress } from '@/features/guest/guestStore';
 import PageContainer from './PageContainer';
@@ -34,25 +32,23 @@ export default function DashboardClient({ initialProfile }) {
   const router = useRouter();
   const { lang, t } = useLanguage();
   const [profile, setProfile] = useState(initialProfile || null);
-  const [streakYesterdayUtc] = useState(() => new Date(Date.now() - 86400000).toISOString().slice(0, 10));
+  const [streakCutoffMs, setStreakCutoffMs] = useState(0);
   const [authResolved, setAuthResolved] = useState(Boolean(initialProfile?.id));
   const mounted = useIsMounted();
+  const displayLang = mounted ? lang : 'en';
   const [dailyXp, setDailyXp] = useState(0);
   const xpGoal = useSyncExternalStore(
     subscribeStorage,
     () => getSetting(SETTINGS_KEYS.XP_GOAL, 500),
     () => 500
   );
-  const [practiceMeta, setPracticeMeta] = useState(null);
 
   useEffect(() => {
-    fetchPracticeMeta()
-      .then((meta) => setPracticeMeta(meta))
-      .catch(() => {});
+    queueMicrotask(() => setStreakCutoffMs(Date.now() - 86400000));
   }, []);
 
   const toKanji = (str) => {
-    if (lang !== 'ja') return str;
+    if (displayLang !== 'ja') return str;
     const numToKanji = (numStr) => {
       const kanjiDigits = ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
       const positions = ['', '十', '百', '千'];
@@ -176,8 +172,6 @@ export default function DashboardClient({ initialProfile }) {
       };
   }, [profile]);
 
-  if (!mounted) return null;
-
   return (
     <PageAnimationGate pageKey={PAGE_KEYS.DASHBOARD}>
     <PageContainer >
@@ -196,10 +190,11 @@ export default function DashboardClient({ initialProfile }) {
                 className={`inline-flex items-center px-3.5 py-1.5 rounded-full bg-[var(--badge-streak-bg)] border border-[var(--badge-streak-border)] text-[var(--badge-streak-text)] font-medium text-[14px]`}
               >
                 <span>{`${toKanji(
-                  profile?.last_active &&
-                    new Date(profile.last_active).toISOString().slice(0, 10) < streakYesterdayUtc
-                    ? 0
-                    : profile?.streak || 0
+                  profile?.id
+                    ? (profile?.last_active && Date.parse(profile.last_active) >= streakCutoffMs
+                        ? (profile?.streak || 0)
+                        : 0)
+                    : (profile?.streak || 0)
                 )} ${t("Day Login Streak")}`}</span>
               </SmoothFade>
               <SmoothFade 
@@ -289,10 +284,10 @@ export default function DashboardClient({ initialProfile }) {
           <div className="mb-card mb-card-static rounded-2xl p-4 sm:p-6 md:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 md:gap-6">
             <div>
               <h2 className="text-lg sm:text-[22px] font-semibold text-[var(--foreground)] mb-1.5 sm:mb-2 tracking-wide">
-                {lang === 'ja' ? 'JLPT 模擬試験' : 'JLPT Mock Exam'}
+                {displayLang === 'ja' ? 'JLPT 模擬試験' : 'JLPT Mock Exam'}
               </h2>
               <p className="text-[var(--muted-text)] text-sm sm:text-[16.5px] leading-relaxed max-w-2xl">
-                {lang === 'ja'
+                {displayLang === 'ja'
                   ? 'N5〜N1対応・10,000通り以上の動的生成JLPT模擬試験（同じテストは二度と出題されません）。筆記と聴解の2部構成。'
                   : '10,000+ dynamically generated JLPT N5–N1 mock exams — no two tests are ever the same. Official 2-part Written & Listening format.'}
               </p>
@@ -301,7 +296,7 @@ export default function DashboardClient({ initialProfile }) {
               href="/mock-exam"
               className="inline-flex items-center justify-center w-full sm:w-auto px-6 sm:px-7 py-3 sm:py-3.5 rounded-full border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] text-xs uppercase tracking-[0.2em] font-bold transition-all shrink-0"
             >
-              {lang === 'ja' ? '模擬試験へ' : 'Enter Mock Exam'}
+              {displayLang === 'ja' ? '模擬試験へ' : 'Enter Mock Exam'}
             </Link>
           </div>
         </SmoothFade>
@@ -361,7 +356,7 @@ export default function DashboardClient({ initialProfile }) {
                   <RevealText text={t("Spaced Repetition")} baseDelay={3.0}  />
                 </span>
                 <SmoothFade as="p" delay={3.2} className="text-[var(--foreground)]/85 text-xs sm:text-[14.5px] leading-relaxed">
-                  {t("Power through your due SRS reviews. The algorithm determines exactly what you need to study for optimal long-term retention. If your queue is empty, you'll automatically start a random") + " " + (lang === 'ja' ? toKanji(autoJlptLevel).replace('N', 'Ｎ') : autoJlptLevel) + " " + t("deck.")}
+                  {t("Power through your due SRS reviews. The algorithm determines exactly what you need to study for optimal long-term retention. If your queue is empty, you'll automatically start a random") + " " + (displayLang === 'ja' ? toKanji(autoJlptLevel).replace('N', 'Ｎ') : autoJlptLevel) + " " + t("deck.")}
                 </SmoothFade>
               </div>
             </div>

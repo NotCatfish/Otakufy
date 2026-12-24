@@ -458,15 +458,15 @@ export default function ContinuousListeningBar({
   const isStrictLocked = mode === 'strict' && isPlaying;
 
   return (
-    <div className="mb-8 rounded-2xl border border-[var(--strong-border)] bg-[var(--surface)]/80 p-5 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
+    <div className="mb-6 sm:mb-8 rounded-2xl border border-[var(--strong-border)] bg-[var(--surface)]/80 p-3.5 sm:p-5 space-y-3 sm:space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
+        <div className="flex items-center gap-2 sm:gap-3">
           {!isSubmitted && (
             <button
               type="button"
               disabled={isStrictLocked}
               onClick={handleStartOrToggle}
-              className={`inline-flex items-center gap-2.5 px-6 py-2.5 rounded-full text-xs font-bold uppercase tracking-[0.16em] transition-all ${
+              className={`inline-flex items-center gap-2 px-4 sm:px-6 py-2.5 rounded-full text-xs font-bold uppercase tracking-[0.14em] sm:tracking-[0.16em] transition-all ${
                 isStrictLocked
                   ? 'bg-[var(--foreground)]/15 text-[var(--foreground)] border border-[var(--strong-border)] cursor-default'
                   : 'border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] cursor-pointer shadow-sm'
@@ -508,7 +508,7 @@ export default function ContinuousListeningBar({
       </div>
 
       {scrollLockPopup && (
-        <div className="fixed bottom-8 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-5 py-3.5 rounded-2xl border border-red-500/40 bg-[var(--background)]/95 backdrop-blur-md shadow-2xl text-xs sm:text-sm text-[var(--foreground)]">
+        <div className="fixed bottom-5 sm:bottom-8 left-1/2 -translate-x-1/2 w-[calc(100vw-2rem)] sm:w-auto max-w-md z-50 flex items-center gap-3 px-4 sm:px-5 py-3 sm:py-3.5 rounded-2xl border border-red-500/40 bg-[var(--background)]/95 backdrop-blur-md shadow-2xl text-xs sm:text-sm text-[var(--foreground)]">
           <span className="p-1.5 rounded-full bg-red-500/15 text-red-400 shrink-0">
             <Lock size={14} />
           </span>

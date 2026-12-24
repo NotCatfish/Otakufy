@@ -61,7 +61,7 @@ export default function SensesModal({ card, isOpen, onClose, tLocal = (s) => s }
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--background)]/75 dark:bg-black/85 backdrop-blur-md animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[var(--background)]/75 dark:bg-black/85 backdrop-blur-md animate-fade-in"
       onClick={onClose}
       data-modal="true"
       role="dialog"
@@ -72,7 +72,7 @@ export default function SensesModal({ card, isOpen, onClose, tLocal = (s) => s }
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--background)]/20 dark:border-white/20 bg-transparent">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-[var(--background)]/20 dark:border-white/20 bg-transparent">
           <div className="flex items-center gap-2">
             <span className="text-2xl font-light text-[var(--background)] dark:text-white font-serif tracking-wide">
               {card.kanji}
@@ -99,7 +99,7 @@ export default function SensesModal({ card, isOpen, onClose, tLocal = (s) => s }
         </div>
 
         {/* Content */}
-        <div ref={contentRef} className="p-6 overflow-y-auto space-y-4 custom-scrollbar overscroll-contain">
+        <div ref={contentRef} className="p-4 sm:p-6 overflow-y-auto space-y-4 custom-scrollbar overscroll-contain">
           {senses.length > 0 ? (
             senses.map((s, idx) => {
               const exJa = s.example?.ja || (idx === 0 && card.example?.ja ? card.example.ja : null);
@@ -216,8 +216,8 @@ export default function SensesModal({ card, isOpen, onClose, tLocal = (s) => s }
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3.5 border-t border-[var(--background)]/20 dark:border-white/20 bg-transparent flex items-center justify-between text-[11px] text-[var(--background)]/80 dark:text-white/80">
-          <span>
+        <div className="px-4 sm:px-6 py-3 sm:py-3.5 border-t border-[var(--background)]/20 dark:border-white/20 bg-transparent flex items-center justify-end sm:justify-between text-[11px] text-[var(--background)]/80 dark:text-white/80">
+          <span className="hidden sm:inline">
             <kbd className="px-1.5 py-0.5 border border-[var(--strong-border)] rounded mx-1 font-mono text-[10px] bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white">
               E
             </kbd>

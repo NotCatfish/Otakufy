@@ -14,7 +14,7 @@ import ConfirmModal from '../components/ConfirmModal';
 import ReturnButton from '../components/ReturnButton';
 import EmptyState from '@/components/ui/EmptyState';
 import SmoothFade from '@/components/SmoothFade';
-import { CheckCircle2, Lock, BookOpen, AlertCircle } from 'lucide-react';
+import { CheckCircle2, BookOpen, AlertCircle } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { PageAnimationGate } from '@/context/PageAnimationContext';
 import { getQuizPageKey } from '@/config/pageKeys';
@@ -31,9 +31,6 @@ export default function QuizEngine({ category }) {
       'SRS Queue Cleared!': 'SRSキューをクリアしました！',
       'You have zero Spaced Repetition reviews due right now. Incredible discipline! The algorithm will schedule more items when they are ready for review.': '現在レビューすべきSRSアイテムはありません。素晴らしい！準備ができたらアルゴリズムがまた追加します。',
       'Study Another Level': '別のレベルを学習する',
-      'Sign In Required for SRS': 'SRSにはサインインが必要です',
-      'Spaced Repetition (SRS) tracks your personal memory intervals and retention history over time. Please sign in or create a free account to unlock this feature.': '間隔反復 (SRS) は、記憶の間隔と定着履歴を追跡します。この機能を使用するにはサインインまたは無料登録してください。',
-      'Sign In / Register': 'サインイン / 登録',
       'No Questions Available Yet': '問題がまだありません',
       "We haven't added practice questions for this level selection in this category yet. Our curriculum is constantly expanding!": 'このカテゴリのこのレベルにはまだ問題が追加されていません。カリキュラムは随時拡張中です！',
       'Select Different Level': '別のレベルを選択する',
@@ -68,8 +65,42 @@ export default function QuizEngine({ category }) {
 
   }, [appState, mounted, resetTransition]);
 
+  const getTodayKey = () => new Date().toLocaleDateString('en-CA');
+
+  const requestQuit = React.useCallback(async () => {
+    if (isExiting) return;
+    let skipConfirm = false;
+    try {
+      skipConfirm = localStorage.getItem('otakufy_skip_quit_confirm_date') === getTodayKey();
+    } catch {}
+    if (skipConfirm) {
+      await triggerExitTransition();
+      engineState.navigateBack();
+      return;
+    }
+    engineState.setConfirmModal({
+      isOpen: true,
+      message: tLocal('Are you sure you want to quit?'),
+      description: tLocal('Your current session is not saved.'),
+      confirmLabel: tLocal('Quit'),
+      cancelLabel: tLocal('Continue'),
+      showDontShowToday: true,
+      dontShowTodayLabel: tLocal('Do not show again today'),
+      onConfirm: async (dontShowToday) => {
+        if (dontShowToday) {
+          try {
+            localStorage.setItem('otakufy_skip_quit_confirm_date', getTodayKey());
+          } catch {}
+        }
+        engineState.setConfirmModal({ isOpen: false, message: '', onConfirm: null });
+        if (isExiting) return;
+        await triggerExitTransition();
+        engineState.navigateBack();
+      },
+    });
+  }, [engineState.navigateBack, engineState.setConfirmModal, isExiting, triggerExitTransition, lang]);
+
   useEffect(() => {
-    const getTodayKey = () => new Date().toLocaleDateString('en-CA');
     const handleEsc = async (e) => {
         if (e.isComposing || e.keyCode === 229) return;
         if (document.querySelector('[data-modal="true"]') || document.querySelector('[role="dialog"]') || document.querySelector('[data-dropdown="true"]')) {
@@ -79,36 +110,7 @@ export default function QuizEngine({ category }) {
         if (e.key !== 'Escape') return;
         if (appState === 'playing') {
             e.preventDefault();
-            if (isExiting) return;
-            let skipConfirm = false;
-            try {
-                skipConfirm = localStorage.getItem('otakufy_skip_quit_confirm_date') === getTodayKey();
-            } catch {}
-            if (skipConfirm) {
-                await triggerExitTransition();
-                engineState.navigateBack();
-                return;
-            }
-            engineState.setConfirmModal({
-                isOpen: true,
-                message: tLocal('Are you sure you want to quit?'),
-                description: tLocal('Your current session is not saved.'),
-                confirmLabel: tLocal('Quit'),
-                cancelLabel: tLocal('Continue'),
-                showDontShowToday: true,
-                dontShowTodayLabel: tLocal('Do not show again today'),
-                onConfirm: async (dontShowToday) => {
-                    if (dontShowToday) {
-                        try {
-                            localStorage.setItem('otakufy_skip_quit_confirm_date', getTodayKey());
-                        } catch {}
-                    }
-                    engineState.setConfirmModal({ isOpen: false, message: '', onConfirm: null });
-                    if (isExiting) return;
-                    await triggerExitTransition();
-                    engineState.navigateBack();
-                },
-            });
+            await requestQuit();
             return;
         }
         if (tag !== 'INPUT' && tag !== 'TEXTAREA') {
@@ -120,7 +122,7 @@ export default function QuizEngine({ category }) {
     };
     window.addEventListener('keydown', handleEsc);
     return () => window.removeEventListener('keydown', handleEsc);
-  }, [appState, engineState.navigateBack, engineState.setConfirmModal, triggerExitTransition, isExiting, tLocal]);
+  }, [appState, engineState.navigateBack, requestQuit, triggerExitTransition, isExiting]);
 
   const handleSelectLevel = async (level) => {
     if (isExiting) return;
@@ -156,7 +158,7 @@ export default function QuizEngine({ category }) {
     <TransitionContext.Provider value={transitionContext}>
       <PageAnimationGate pageKey={pageKey}>
       <div>
-        {isLoading || ((appState === 'setup' || appState === 'playing') && engineState.deckData?.length === 0) ? (
+        {isLoading || (appState === 'playing' && engineState.queue?.length === 0) || (appState === 'setup' && engineState.level === 'SRS' && engineState.deckData?.length === 0) || (appState === 'setup' && engineState.level !== 'SRS' && engineState.totalDbCount === null) ? (
         <div className="max-w-3xl mx-auto py-32 animate-fade-in text-center flex flex-col items-center justify-center relative z-10">
           <div className="w-12 h-12 border-4 border-[var(--strong-border)] border-t-[var(--foreground)] rounded-full otakufy-spin-fast mb-8"></div>
           <h2 className="text-sm font-light text-[var(--muted-text)] tracking-[0.2em] uppercase">{tLocal('Fetching questions...')}</h2>
@@ -170,25 +172,6 @@ export default function QuizEngine({ category }) {
             actionLabel={tLocal("Study Another Level")}
             onAction={() => engineState.setAppState('select_level')}
           />
-        </div>
-      ) : appState === 'srs_unauth' ? (
-        <div className="max-w-3xl mx-auto py-16 animate-fade-in relative z-10 px-4 w-full flex flex-col items-center">
-          <SmoothFade delay={0.1} className="w-full flex justify-center mb-8">
-            <ReturnButton onClick={async () => {
-              if (isExiting) return;
-              await triggerExitTransition();
-              engineState.navigateBack();
-            }} />
-          </SmoothFade>
-          <div className="w-full max-w-2xl mx-auto">
-            <EmptyState
-              icon={Lock}
-              title={tLocal("Sign In Required for SRS")}
-              description={tLocal("Spaced Repetition (SRS) tracks your personal memory intervals and retention history over time. Please sign in or create a free account to unlock this feature.")}
-              actionLabel={tLocal("Sign In / Register")}
-              actionHref="/login"
-            />
-          </div>
         </div>
       ) : appState === 'deck_empty' ? (
         <div className="max-w-2xl mx-auto py-16 animate-fade-in relative z-10 px-4">
@@ -219,7 +202,7 @@ export default function QuizEngine({ category }) {
       ) : appState === 'finished' ? (
         <SessionSummary currentTheme={currentTheme} engineState={engineState} />
       ) : appState === 'playing' ? (
-        <FlashcardView category={category} currentTheme={currentTheme} engineState={engineState} renderWithUnderline={renderWithUnderline} />
+        <FlashcardView category={category} currentTheme={currentTheme} engineState={engineState} renderWithUnderline={renderWithUnderline} onRequestQuit={requestQuit} />
       ) : null}
 
       <ConfirmModal 

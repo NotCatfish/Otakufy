@@ -50,7 +50,7 @@ export default function ConfirmModal({
       className="fixed inset-0 z-[100] flex items-center justify-center"
     >
       <div className="absolute inset-0 bg-[var(--background)]/60 backdrop-blur-sm" onClick={handleCancel}></div>
-      <div className="relative bg-[var(--card-bg)] border border-[var(--strong-border)] rounded-2xl p-8 max-w-sm w-full mx-4 shadow-2xl animate-fade-in-up">
+      <div className="relative bg-[var(--card-bg)] border border-[var(--strong-border)] rounded-2xl p-5 sm:p-8 max-w-sm w-full mx-4 shadow-2xl animate-fade-in-up">
         <h3 className="text-xl font-medium text-[var(--foreground)] mb-2 text-center tracking-wide">{message}</h3>
         {description && (
           <p className="text-sm text-[var(--muted-text)] mb-6 text-center leading-relaxed">{description}</p>

@@ -29,7 +29,7 @@ ALL_DATA_FILES = [
     "listening_questions.json",
     *[
         f"decks/{cat}_{lvl}.json"
-        for cat in ("kanji", "vocabulary", "grammar", "comprehension")
+        for cat in ("kanji", "vocabulary", "grammar", "comprehension", "listening")
         for lvl in ("N5", "N4", "N3", "N2", "N1")
     ],
     "decks/kana_Hiragana.json",
@@ -173,9 +173,10 @@ class BoundedBytesCache:
             return len(self._store)
 
 
-_DECK_REGISTRY_MAXSIZE = 24
+_DECK_REGISTRY_MAXSIZE = 32
 _DECK_REGISTRY: OrderedDict[str, tuple[list[dict], dict[str, dict]]] = OrderedDict()
 _DECK_REGISTRY_LOCK = threading.Lock()
+_JLPT_LEVELS = ("N5", "N4", "N3", "N2", "N1")
 
 
 def get_deck_and_index(rel_path: str) -> tuple[list[dict], dict[str, dict]]:
@@ -215,6 +216,56 @@ def get_deck(rel_path: str) -> list[dict]:
 def get_deck_index(rel_path: str) -> dict[str, dict]:
     """Return cached O(1) id->card index for rel_path, loading lazily on first access."""
     return get_deck_and_index(rel_path)[1]
+
+
+def get_listening_level_deck(level: str) -> list[dict]:
+    """Load sharded listening deck for a JLPT level (or all shards for Random/Global) with legacy fallback."""
+    if level in _JLPT_LEVELS:
+        shard = get_deck(f"decks/listening_{level}.json")
+        if shard:
+            return shard
+        return [r for r in get_deck("listening_questions.json") if r.get("jlpt_level") == level]
+
+    shard_paths = [f"decks/listening_{lvl}.json" for lvl in _JLPT_LEVELS]
+    warm_data_files(shard_paths)
+    combined: list[dict] = []
+    for path in shard_paths:
+        combined.extend(get_deck(path))
+    if combined:
+        return combined
+    return list(get_deck("listening_questions.json"))
+
+
+def find_listening_card_by_id(question_id: str) -> dict | None:
+    """Resolve a listening card by ID across already-loaded or sharded listening decks with legacy fallback."""
+    if not question_id:
+        return None
+    shard_paths = [f"decks/listening_{lvl}.json" for lvl in _JLPT_LEVELS]
+
+    # Fast path: check any already-loaded listening indexes in RAM with zero I/O
+    with _DECK_REGISTRY_LOCK:
+        for path in (*shard_paths, "listening_questions.json"):
+            cached = _DECK_REGISTRY.get(path)
+            if cached is not None:
+                card = cached[1].get(question_id)
+                if card is not None:
+                    _DECK_REGISTRY.move_to_end(path)
+                    return card
+
+    # Miss path: warm all 5 shards in parallel and scan them
+    warm_data_files(shard_paths)
+    any_shard_loaded = False
+    for path in shard_paths:
+        rows, by_id = get_deck_and_index(path)
+        if rows:
+            any_shard_loaded = True
+        card = by_id.get(question_id)
+        if card is not None:
+            return card
+
+    if not any_shard_loaded:
+        return get_deck_index("listening_questions.json").get(question_id)
+    return None
 
 
 def clear_deck_registry() -> None:

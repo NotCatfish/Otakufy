@@ -2,9 +2,12 @@ import MockExamClient from '@/features/mock-exam/components/MockExamClient';
 import { serializeJsonLd } from '@/lib/sanitize';
 
 export const metadata = {
-  title: 'Free JLPT Mock Exam Online (N5–N1) | 10,000+ Dynamic Tests',
+  title: 'Free JLPT Mock Exam Online (N5–N1) — 10,000+ Dynamic Tests',
   description:
-    'Take 10,000+ dynamically generated JLPT N5–N1 mock exams where no two tests are ever the same. Official 2-part Written & Listening simulation with timers, audio, and instant review.',
+    'Take 10,000+ dynamically generated JLPT N5–N1 mock exams with no login required. Official 2-part Written & Listening simulation with timers, pre-rendered Japanese audio, and instant review.',
+  alternates: {
+    canonical: '/mock-exam',
+  },
   keywords: [
     'JLPT mock exam',
     'free JLPT practice test',

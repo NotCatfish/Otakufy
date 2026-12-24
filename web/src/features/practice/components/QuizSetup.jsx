@@ -4,7 +4,6 @@ import ReturnButton from './ReturnButton';
 import { useLanguage } from '@/context/LanguageContext';
 import SmoothFade from '@/components/SmoothFade';
 import RevealText from '@/components/RevealText';
-import AccessGateModal from '@/components/ui/AccessGateModal';
 import { useTransitionContext } from '@/context/TransitionContext';
 
 export default function QuizSetup({ category, currentTheme, engineState }) {
@@ -93,13 +92,6 @@ export default function QuizSetup({ category, currentTheme, engineState }) {
     startNewSession();
   };
 
-  const handleUseDemoLimit = async () => {
-    engineState.setGateModalState?.((prev) => ({ ...prev, isOpen: false }));
-    if (isExiting) return;
-    await triggerExitTransition();
-    startNewSession();
-  };
-
   const handleLoadSave = async (index) => {
     if (isExiting) return;
     await triggerExitTransition();
@@ -180,7 +172,7 @@ export default function QuizSetup({ category, currentTheme, engineState }) {
       )}
 
       <SmoothFade delay={0.1} className="flex flex-col gap-6 sm:gap-8">
-        <section className="mb-card mb-card-static rounded-2xl p-6 sm:p-8 flex flex-col gap-4 md:gap-6">
+        <section className="mb-card mb-card-static rounded-2xl p-4 sm:p-6 md:p-8 flex flex-col gap-4 md:gap-6">
           <h2 className="text-sm sm:text-base font-semibold uppercase tracking-[0.2em] text-[var(--foreground)] border-b border-[var(--strong-border)] pb-3 md:pb-4">
             <RevealText text={tLocal("New Session")} baseDelay={0.1} />
           </h2>
@@ -247,7 +239,7 @@ export default function QuizSetup({ category, currentTheme, engineState }) {
           )}
         </section>
 
-        <section className="mb-card mb-card-static rounded-2xl p-6 sm:p-8 flex flex-col gap-6">
+        <section className="mb-card mb-card-static rounded-2xl p-4 sm:p-6 md:p-8 flex flex-col gap-5 sm:gap-6">
           <h2 className="text-base font-semibold uppercase tracking-[0.2em] text-[var(--foreground)] border-b border-[var(--strong-border)] pb-4">
             <RevealText text={tLocal("Saved Sessions")} baseDelay={0.1} />
           </h2>
@@ -273,23 +265,23 @@ export default function QuizSetup({ category, currentTheme, engineState }) {
 
               const dateObj = new Date(save.date);
               return (
-                <div key={index} className="group px-6 py-5 border border-[var(--strong-border)] bg-[var(--surface)] backdrop-blur-md rounded-lg flex items-center justify-between hover:border-[var(--foreground)] transition-colors">
-                  <div className="flex flex-col gap-1">
-                    <span className="text-[var(--foreground)] text-xl font-medium">{save.name || `${tLocal('Session')} ${toKanji(index + 1)}`}</span>
-                    <span className="text-sm text-[var(--foreground)]/80">{toKanji(dateObj.toLocaleDateString())} {toKanji(dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</span>
+                <div key={index} className="group px-4 sm:px-6 py-4 sm:py-5 border border-[var(--strong-border)] bg-[var(--surface)] backdrop-blur-md rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 hover:border-[var(--foreground)] transition-colors">
+                  <div className="flex flex-col gap-1 min-w-0">
+                    <span className="text-[var(--foreground)] text-lg sm:text-xl font-medium truncate">{save.name || `${tLocal('Session')} ${toKanji(index + 1)}`}</span>
+                    <span className="text-xs sm:text-sm text-[var(--foreground)]/80">{toKanji(dateObj.toLocaleDateString())} {toKanji(dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</span>
                   </div>
 
-                  <div className="flex items-center gap-8">
-                    <div className="text-right flex flex-col gap-1">
-                      <span className="text-sm text-[var(--foreground)]/80 uppercase tracking-wider">{tLocal("Progress")}</span>
-                      <span className="text-[var(--foreground)] text-xl font-medium">
+                  <div className="flex items-center justify-between sm:justify-end gap-4 sm:gap-8">
+                    <div className="text-left sm:text-right flex flex-col gap-0.5 sm:gap-1">
+                      <span className="text-xs sm:text-sm text-[var(--foreground)]/80 uppercase tracking-wider">{tLocal("Progress")}</span>
+                      <span className="text-[var(--foreground)] text-base sm:text-xl font-medium">
                         {toKanji(Math.max(0, Math.min(save.initialQueueLength || save.queue.length, save.currentIndex || 0)))} / {toKanji(save.initialQueueLength || save.queue.length)}
                       </span>
                     </div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2 sm:gap-3 shrink-0">
                       <button
                         onClick={() => handleLoadSave(index)}
-                        className="px-6 py-2 rounded-full border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] text-sm font-semibold uppercase tracking-wider transition-all"
+                        className="px-4 sm:px-6 py-2 rounded-full border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] text-xs sm:text-sm font-semibold uppercase tracking-wider transition-all"
                       >
                         {tLocal("Resume")}
                       </button>
@@ -308,16 +300,6 @@ export default function QuizSetup({ category, currentTheme, engineState }) {
           </div>
         </section>
       </SmoothFade>
-
-      <AccessGateModal
-        isOpen={Boolean(engineState.gateModalState?.isOpen)}
-        variant={engineState.gateModalState?.variant || 'guest_limit'}
-        requestedAmount={engineState.gateModalState?.requestedAmount || 40}
-        demoLimit={30}
-        remainingSeconds={engineState.gateModalState?.remainingSeconds || 0}
-        onUseDemo={handleUseDemoLimit}
-        onCancel={() => engineState.setGateModalState?.((prev) => ({ ...prev, isOpen: false }))}
-      />
     </div>
   );
 }

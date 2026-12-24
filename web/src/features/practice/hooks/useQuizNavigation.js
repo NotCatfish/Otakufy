@@ -28,6 +28,7 @@ export function useQuizNavigation({
   setVocabType,
   category,
   setDeckData,
+  setTotalDbCount,
   returnTo = null,
   initialEntryState = 'select_level',
   initialEntryLevel = null,
@@ -91,7 +92,10 @@ export function useQuizNavigation({
       return;
     }
 
-    if (appState === 'finished') setDeckData([]);
+    if (appState === 'finished' || target.state === 'select_level' || target.state === 'select_vocab_type') {
+      setDeckData([]);
+      if (setTotalDbCount) setTotalDbCount(null);
+    }
 
     isPopStateRef.current = true;
     setAppState(target.state);
@@ -110,8 +114,9 @@ export function useQuizNavigation({
       const parsed = parseHash(window.location.hash);
       if (!parsed) return;
 
-      if (appState === 'finished' && parsed.state !== 'finished') {
+      if ((appState === 'finished' && parsed.state !== 'finished') || parsed.state === 'select_level' || parsed.state === 'select_vocab_type') {
         setDeckData([]);
+        if (setTotalDbCount) setTotalDbCount(null);
       }
 
       isPopStateRef.current = true;

@@ -34,9 +34,10 @@ function collectUnseenCardTexts(card, seenKeys) {
   return texts;
 }
 
-export default function FlashcardView({ category, engineState, renderWithUnderline }) {
+export default function FlashcardView({ category, engineState, renderWithUnderline, onRequestQuit }) {
   const { lang } = useLanguage();
   const tLocal = useMemo(() => createLocalTranslator(lang), [lang]);
+  const requestQuit = onRequestQuit || engineState.navigateBack;
 
   const {
     appState,
@@ -82,7 +83,7 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
 
   const currentCard = queue[currentIndex];
   const displayCategory = currentCard ? (category === 'random' ? currentCard._source || 'kanji' : category) : '';
-  const isKanjiFeed = category === 'kanji';
+  const isKanjiFeed = category === 'kanji' || category === 'kana';
   const isChoiceCategory =
     displayCategory === 'vocabulary' ||
     displayCategory === 'grammar' ||
@@ -360,7 +361,7 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
   if (!currentCard) return null;
 
   return (
-    <div className="w-full max-w-2xl mx-auto py-3 sm:py-6 px-4 sm:px-6 animate-fade-in flex flex-col items-center min-h-[calc(100dvh-72px)] sm:min-h-screen relative z-10 font-light text-white/80">
+    <div className="w-full max-w-2xl mx-auto py-3 sm:py-6 px-3.5 sm:px-6 animate-fade-in flex flex-col items-center min-h-[calc(100dvh-72px)] sm:min-h-screen relative z-10 font-light text-white/80 overflow-x-hidden">
       <div className="w-full grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center sm:justify-between gap-2 mb-3 sm:mb-4 z-20">
         {displayCategory === 'kanji' && (
           <button
@@ -508,9 +509,10 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
 
       {isKanjiFeed ? (
         <KanjiQuizFeed
+          category={category}
           history={kanjiHistory}
           currentCard={currentCard}
-          levelLabel={engineState.level || currentCard?.jlpt_level || 'N5'}
+          levelLabel={engineState.level || currentCard?.jlpt_level || (category === 'kana' ? 'Kana' : 'N5')}
           status={status}
           skipEnglish={effectiveSkipEnglish}
           showRomaji={showRomaji}
@@ -600,46 +602,42 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
               )}
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex gap-2 flex-1">
-                <button
-                  type="submit"
-                  disabled={isGrading}
-                  onPointerDown={() => {
-                    submitButtonClickedRef.current = true;
-                  }}
-                  className={`flex-1 py-2 px-4 rounded-lg border border-[var(--strong-border)] dark:border-white/20 bg-[var(--surface)] dark:bg-[#2b2d31] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] transition-all text-xs uppercase tracking-[0.16em] font-bold cursor-pointer ${isGrading ? 'opacity-60 cursor-wait' : ''}`}
-                >
-                  {isGrading ? tLocal('Checking...') : tLocal('Submit')}
-                </button>
-                <button
-                  type="button"
-                  disabled={isGrading}
-                  onClick={() => handleKanjiAwareSkip()}
-                  className={`py-2 px-4 rounded-lg border border-[var(--strong-border)] dark:border-white/15 bg-transparent text-[var(--muted-text)] hover:text-[var(--foreground)] dark:hover:text-white hover:border-[var(--foreground)]/50 transition-all text-xs uppercase tracking-[0.16em] font-bold cursor-pointer ${isGrading ? 'opacity-60 cursor-wait' : ''}`}
-                >
-                  {tLocal('Skip')}
-                </button>
-              </div>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowSaveModal(true)}
-                  className="py-2 px-3 rounded-lg border border-[var(--strong-border)] dark:border-white/15 text-[var(--muted-text)] hover:text-[var(--foreground)] dark:hover:text-white transition-all text-[11px] uppercase tracking-[0.14em] font-semibold cursor-pointer"
-                >
-                  {tLocal('Save')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setValidationError('');
-                    engineState.navigateBack();
-                  }}
-                  className="py-2 px-3 rounded-lg border border-[var(--strong-border)] dark:border-white/15 text-[var(--muted-text)] hover:bg-red-500 hover:text-white hover:border-red-500 transition-all text-[11px] uppercase tracking-[0.14em] font-semibold cursor-pointer"
-                >
-                  {tLocal('Quit')}
-                </button>
-              </div>
+            <div className="grid grid-cols-2 sm:flex sm:flex-nowrap sm:items-center sm:justify-between gap-2 w-full">
+              <button
+                type="submit"
+                disabled={isGrading}
+                onPointerDown={() => {
+                  submitButtonClickedRef.current = true;
+                }}
+                className={`w-full sm:flex-1 min-h-[42px] py-2 px-3 sm:px-4 rounded-lg border border-[var(--strong-border)] dark:border-white/20 bg-[var(--surface)] dark:bg-[#2b2d31] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] transition-all text-xs uppercase tracking-[0.16em] font-bold cursor-pointer ${isGrading ? 'opacity-60 cursor-wait' : ''}`}
+              >
+                {isGrading ? tLocal('Checking...') : tLocal('Submit')}
+              </button>
+              <button
+                type="button"
+                disabled={isGrading}
+                onClick={() => handleKanjiAwareSkip()}
+                className={`w-full sm:w-auto min-h-[42px] py-2 px-3 sm:px-4 rounded-lg border border-[var(--strong-border)] dark:border-white/15 bg-transparent text-[var(--muted-text)] hover:text-[var(--foreground)] dark:hover:text-white hover:border-[var(--foreground)]/50 transition-all text-xs uppercase tracking-[0.16em] font-bold cursor-pointer ${isGrading ? 'opacity-60 cursor-wait' : ''}`}
+              >
+                {tLocal('Skip')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowSaveModal(true)}
+                className="w-full sm:w-auto min-h-[42px] py-2 px-3 rounded-lg border border-[var(--strong-border)] dark:border-white/15 text-[var(--muted-text)] hover:text-[var(--foreground)] dark:hover:text-white transition-all text-xs sm:text-[11px] uppercase tracking-[0.14em] font-semibold cursor-pointer"
+              >
+                {tLocal('Save')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setValidationError('');
+                  requestQuit();
+                }}
+                className="w-full sm:w-auto min-h-[42px] py-2 px-3 rounded-lg border border-[var(--strong-border)] dark:border-white/15 text-[var(--muted-text)] hover:bg-red-500 hover:text-white hover:border-red-500 transition-all text-xs sm:text-[11px] uppercase tracking-[0.14em] font-semibold cursor-pointer"
+              >
+                {tLocal('Quit')}
+              </button>
             </div>
             <p className="hidden sm:block text-center text-[11px] uppercase tracking-widest text-[var(--muted-text)]/80 mt-2.5">
               <kbd className="px-1.5 py-0.5 border border-[var(--strong-border)] dark:border-white/20 rounded mx-1 font-mono">Enter</kbd>
@@ -779,7 +777,7 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
           queueLength={queue.length}
           setShowSaveModal={setShowSaveModal}
           setValidationError={setValidationError}
-          navigateBack={engineState.navigateBack}
+          navigateBack={requestQuit}
           tLocal={tLocal}
         />
       ) : (
@@ -910,7 +908,7 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
                     type="button"
                     onClick={() => {
                       setValidationError('');
-                      engineState.navigateBack();
+                      requestQuit();
                     }}
                     className="flex-1 py-2.5 sm:py-3 border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] rounded-full text-[13px] sm:text-[15px] uppercase tracking-[0.2em] hover:bg-red-500 hover:text-white hover:border-red-500 transition-all text-[var(--foreground)] dark:text-white font-bold"
                   >

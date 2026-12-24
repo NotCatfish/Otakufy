@@ -1,8 +1,6 @@
-import localforage from 'localforage';
 import { supabase } from '../../auth/frontend/supabaseClient';
 import { fetchWithGuestPass } from '../../../lib/guestPassClient';
 
-export const DECK_CACHE_VERSION = 'v22';
 export const JLPT_LEVELS = ['N1', 'N2', 'N3', 'N4', 'N5'];
 
 export async function getAuthHeaders(extra = {}) {
@@ -26,19 +24,6 @@ export const VOCAB_TYPE_MAP = {
 
 export function getDbVocabType(typeId) {
   return VOCAB_TYPE_MAP[typeId] || typeId;
-}
-
-export function buildDeckCacheKey(category, selectedLevel, typeId = null) {
-  if (category === 'random') {
-    return `otakufy_cache_random_${DECK_CACHE_VERSION}_${selectedLevel}`;
-  }
-  if (category === 'listening' && typeId && typeId !== 'random') {
-    return `otakufy_cache_listening_${DECK_CACHE_VERSION}_${selectedLevel}_${typeId}`;
-  }
-  if (category === 'kanji' || category === 'kana' || category === 'comprehension' || category === 'listening') {
-    return `otakufy_cache_${category}_${DECK_CACHE_VERSION}_${selectedLevel}`;
-  }
-  return `otakufy_cache_${category}_${DECK_CACHE_VERSION}_${selectedLevel}_${typeId}`;
 }
 
 export function buildSaveKey(category, selectedLevel, typeId = null) {
@@ -189,21 +174,4 @@ export async function fetchKanjiWindow({ modeKey, itemIds }) {
 
 export async function submitKanjiBatch(payload, { keepalive = false } = {}) {
   return postAuthedPracticeJson('/api/practice/kanji-batch', payload, { keepalive });
-}
-
-export async function readDeckCache(cacheKey) {
-  try {
-    return await localforage.getItem(cacheKey);
-  } catch (err) {
-    console.warn('Cache read failed:', err);
-    return null;
-  }
-}
-
-export async function writeDeckCache(cacheKey, data) {
-  try {
-    await localforage.setItem(cacheKey, data);
-  } catch (err) {
-    console.warn('Cache write failed:', err);
-  }
 }

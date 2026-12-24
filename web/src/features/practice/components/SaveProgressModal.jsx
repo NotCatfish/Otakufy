@@ -12,8 +12,8 @@ export default function SaveProgressModal({
   if (!showSaveModal) return null;
 
   return (
-    <div data-modal="true" role="dialog" className="fixed inset-0 z-50 flex items-center justify-center bg-black/95 backdrop-blur-sm animate-fade-in">
-      <div className="flex flex-col items-center w-full max-w-sm">
+    <div data-modal="true" role="dialog" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/95 backdrop-blur-sm animate-fade-in">
+      <div className="flex flex-col items-center w-full max-w-sm px-2 sm:px-0">
         <h3 className="text-2xl font-light mb-2 text-white">{tLocal("Save Progress")}</h3>
         <p className="text-white/40 text-sm mb-8 text-center">{tLocal("Select a slot to save your current session")}</p>
         

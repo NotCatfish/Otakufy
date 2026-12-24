@@ -14,20 +14,20 @@ export function MockExamScorecard({
   if (!scorecard) return null;
 
   return (
-    <div className={`rounded-2xl border border-[var(--strong-border)] bg-[var(--surface)]/70 p-6 md:p-8 space-y-6 ${className}`}>
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--strong-border)] pb-4">
-        <div className="flex items-center gap-3">
-          <Award size={22} className="text-[var(--theme-color,#F59E0B)]" />
-          <div>
-            <h3 className="text-lg font-semibold text-[var(--foreground)]">{title}</h3>
+    <div className={`rounded-2xl border border-[var(--strong-border)] bg-[var(--surface)]/70 p-4 sm:p-6 md:p-8 space-y-5 sm:space-y-6 ${className}`}>
+      <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4 border-b border-[var(--strong-border)] pb-4">
+        <div className="flex items-center gap-3 min-w-0">
+          <Award size={22} className="text-[var(--theme-color,#F59E0B)] shrink-0" />
+          <div className="min-w-0">
+            <h3 className="text-base sm:text-lg font-semibold text-[var(--foreground)]">{title}</h3>
             <p className="text-xs text-[var(--muted-text)]">
               {subtitle || `Pass mark: ${scorecard.passTotal} / 180 + sectional minimums`}
             </p>
           </div>
         </div>
-        <div className="text-right">
-          <div className="text-3xl font-bold font-mono text-[var(--foreground)]">
-            {scorecard.totalScore} <span className="text-base font-normal text-[var(--muted-text)]">/ 180</span>
+        <div className="text-left sm:text-right">
+          <div className="text-2xl sm:text-3xl font-bold font-mono text-[var(--foreground)]">
+            {scorecard.totalScore} <span className="text-sm sm:text-base font-normal text-[var(--muted-text)]">/ 180</span>
           </div>
           <span className={`text-xs font-bold uppercase tracking-[0.2em] ${scorecard.passed ? 'text-green-400' : 'text-red-400'}`}>
             {scorecard.passed ? 'PASS' : 'FAIL'}
@@ -61,7 +61,7 @@ export function MockExamPaperSections({
   onSelectAnswer,
 }) {
   return (
-    <div className="space-y-12">
+    <div className="space-y-6 sm:space-y-12">
       {mondaiGroups.map((group) => {
         const meta = JLPT_MONDAI_META[group.qType] || {
           jaTitle: '',
@@ -72,24 +72,24 @@ export function MockExamPaperSections({
         return (
           <section
             key={`${activePart}-${group.mondaiNumber}-${group.qType}`}
-            className="rounded-2xl border border-[var(--strong-border)] bg-[var(--card-bg)] p-6 md:p-8 space-y-6"
+            className="rounded-2xl border border-[var(--strong-border)] bg-[var(--card-bg)] p-4 sm:p-6 md:p-8 space-y-4 sm:space-y-6 overflow-hidden"
           >
-            <div className="border-b border-[var(--strong-border)] pb-5 space-y-2.5">
-              <h2 className="text-2xl md:text-3xl font-bold text-[var(--foreground)] font-serif tracking-wide">
+            <div className="border-b border-[var(--strong-border)] pb-4 sm:pb-5 space-y-2 sm:space-y-2.5">
+              <h2 className="text-xl sm:text-2xl md:text-3xl font-bold text-[var(--foreground)] font-serif tracking-wide">
                 問題 {group.mondaiNumber}
                 {meta.jaTitle ? `　${meta.jaTitle}` : ''}
               </h2>
-              <p className="text-lg md:text-xl text-[var(--foreground)]/90 font-serif leading-relaxed">
+              <p className="text-sm sm:text-lg md:text-xl text-[var(--foreground)]/90 font-serif leading-relaxed">
                 {meta.instruction}
               </p>
 
               {meta.example && (
-                <div className="mt-4 rounded-xl border border-[var(--strong-border)] bg-[var(--background)]/75 p-4 md:p-5 space-y-3">
-                  <div className="text-base font-serif font-semibold text-[var(--muted-text)]">（例）</div>
-                  <div className="text-xl text-[var(--foreground)] font-serif">
+                <div className="mt-3 sm:mt-4 rounded-xl border border-[var(--strong-border)] bg-[var(--background)]/75 p-3.5 sm:p-4 md:p-5 space-y-2.5 sm:space-y-3">
+                  <div className="text-sm sm:text-base font-serif font-semibold text-[var(--muted-text)]">（例）</div>
+                  <div className="text-base sm:text-xl text-[var(--foreground)] font-serif leading-relaxed">
                     {renderPaperText(meta.example.prompt)}
                   </div>
-                  <div className="flex flex-wrap gap-x-6 gap-y-2 text-lg text-[var(--muted-text)] font-serif">
+                  <div className="flex flex-wrap gap-x-4 sm:gap-x-6 gap-y-1.5 sm:gap-y-2 text-sm sm:text-lg text-[var(--muted-text)] font-serif">
                     {meta.example.options.map((exOpt, exIdx) => (
                       <span
                         key={exIdx}
@@ -103,7 +103,7 @@ export function MockExamPaperSections({
                       </span>
                     ))}
                   </div>
-                  <div className="text-base text-[var(--muted-text)] font-serif">
+                  <div className="text-sm sm:text-base text-[var(--muted-text)] font-serif">
                     正しい答えは <span className="font-bold text-[var(--theme-color,#F59E0B)]">{meta.example.answerIndex}</span> です。
                   </div>
                 </div>
@@ -116,15 +116,15 @@ export function MockExamPaperSections({
                 const longOptions = (q.options || []).some((o) => String(o).length > 18);
 
                 return (
-                  <div key={q.id} className="py-6 first:pt-2 last:pb-2 space-y-4">
+                  <div key={q.id} className="py-4 sm:py-6 first:pt-2 last:pb-2 space-y-3 sm:space-y-4">
                     {showPassage && (
-                      <div className="rounded-xl border border-[var(--strong-border)] bg-[var(--background)]/80 p-5 md:p-6 space-y-2 mb-5">
+                      <div className="rounded-xl border border-[var(--strong-border)] bg-[var(--background)]/80 p-3.5 sm:p-5 md:p-6 space-y-2 mb-3 sm:mb-5">
                         {q.title && (
-                          <div className="text-base font-serif font-semibold text-[var(--theme-color,#F59E0B)]">
+                          <div className="text-sm sm:text-base font-serif font-semibold text-[var(--theme-color,#F59E0B)]">
                             【 {q.title} 】
                           </div>
                         )}
-                        <div className="text-xl leading-relaxed text-[var(--foreground)] whitespace-pre-line font-serif">
+                        <div className="text-base sm:text-xl leading-relaxed text-[var(--foreground)] whitespace-pre-line font-serif break-words">
                           {q.passage}
                         </div>
                       </div>
@@ -132,16 +132,16 @@ export function MockExamPaperSections({
 
                     {activePart === 'part2' ? (
                       <div
-                        className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${
+                        className={`flex items-center gap-2.5 sm:gap-3 px-2.5 sm:px-3 py-2 rounded-lg transition-colors ${
                           activeQuestionId === q.id
                             ? 'bg-[var(--foreground)]/10 border border-[var(--foreground)]/30'
                             : ''
                         }`}
                       >
-                        <span className="text-lg font-mono font-bold text-[var(--foreground)] shrink-0">
+                        <span className="text-base sm:text-lg font-mono font-bold text-[var(--foreground)] shrink-0">
                           （{qNum}）
                         </span>
-                        <span className="text-base text-[var(--muted-text)] font-serif">
+                        <span className="text-sm sm:text-base text-[var(--muted-text)] font-serif">
                           {activeQuestionId === q.id
                             ? 'Now playing — mark your answer'
                             : q.hide_options_until_reveal
@@ -150,21 +150,21 @@ export function MockExamPaperSections({
                         </span>
                       </div>
                     ) : (
-                      <div className="flex items-baseline gap-3 text-xl md:text-2xl font-medium leading-relaxed text-[var(--foreground)] font-serif">
-                        <span className="text-lg font-mono font-bold text-[var(--foreground)] shrink-0">
+                      <div className="flex items-baseline gap-2 sm:gap-3 text-base sm:text-xl md:text-2xl font-medium leading-relaxed text-[var(--foreground)] font-serif min-w-0">
+                        <span className="text-sm sm:text-lg font-mono font-bold text-[var(--foreground)] shrink-0">
                           （{qNum}）
                         </span>
-                        <span>{renderPaperText(q.question_text)}</span>
+                        <span className="min-w-0 break-words">{renderPaperText(q.question_text)}</span>
                       </div>
                     )}
 
                     <div
-                      className={`pl-0 sm:pl-9 grid gap-2.5 ${
+                      className={`pl-0 sm:pl-9 grid gap-2 sm:gap-2.5 ${
                         longOptions
                           ? 'grid-cols-1 md:grid-cols-2'
                           : (q.options || []).length === 3
                           ? 'grid-cols-1 sm:grid-cols-3'
-                          : 'grid-cols-2 md:grid-cols-4'
+                          : 'grid-cols-1 sm:grid-cols-2 md:grid-cols-4'
                       }`}
                     >
                       {(q.options || []).map((opt, oIdx) => {
@@ -192,12 +192,12 @@ export function MockExamPaperSections({
                             type="button"
                             disabled={isSubmitted}
                             onClick={() => onSelectAnswer(q.id, opt)}
-                            className={`px-3.5 py-2.5 rounded-lg border text-left text-lg font-serif transition-all flex items-center gap-2.5 ${
+                            className={`w-full min-w-0 px-3.5 py-2.5 rounded-lg border text-left text-base sm:text-lg font-serif transition-all flex items-start sm:items-center gap-2.5 break-words ${
                               !isSubmitted ? 'cursor-pointer' : 'cursor-default'
                             } ${btnStyle}`}
                           >
-                            <span className="font-mono text-base opacity-80 shrink-0">{oIdx + 1}</span>
-                            <span>
+                            <span className="font-mono text-sm sm:text-base opacity-80 shrink-0 leading-snug">{oIdx + 1}</span>
+                            <span className="min-w-0 break-words leading-snug">
                               {activePart === 'part2' && q.hide_options_until_reveal && !isSubmitted
                                 ? `Option ${oIdx + 1}`
                                 : opt}

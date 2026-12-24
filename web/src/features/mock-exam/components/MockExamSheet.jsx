@@ -96,7 +96,7 @@ export default function MockExamSheet({
       onClick={() => setShowSaveModal(false)}
     >
       <div
-        className="w-full max-w-md rounded-2xl border border-[var(--strong-border)] bg-[var(--background)] p-6 space-y-5 shadow-2xl"
+        className="w-full max-w-md rounded-2xl border border-[var(--strong-border)] bg-[var(--background)] p-4 sm:p-6 space-y-4 sm:space-y-5 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div>
@@ -178,7 +178,7 @@ export default function MockExamSheet({
       <div className="max-w-3xl mx-auto px-4 pb-24 pt-10 relative z-10">
         {saveModal}
 
-        <div className="flex items-center justify-between mb-10">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-6 sm:mb-10">
           <button
             type="button"
             onClick={onBackToHub}
@@ -202,7 +202,7 @@ export default function MockExamSheet({
           </button>
         </div>
 
-        <h1 className="text-3xl md:text-4xl font-bold text-[var(--foreground)] mb-8">
+        <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-[var(--foreground)] mb-6 sm:mb-8">
           {exam.level} Mock Exam
         </h1>
 
@@ -332,33 +332,34 @@ export default function MockExamSheet({
       {saveModal}
 
       {/* Fixed Top Control Bar (anchored below navbar across Part 1 & Part 2) */}
-      <div className="fixed top-20 left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] max-w-4xl z-40 rounded-2xl border border-[var(--strong-border)] bg-[var(--background)]/92 backdrop-blur-md px-5 py-3.5 shadow-lg flex flex-wrap items-center justify-between gap-4">
+      <div className="fixed top-[72px] sm:top-20 left-1/2 -translate-x-1/2 w-[calc(100%-1rem)] sm:w-[calc(100%-2rem)] max-w-4xl z-40 rounded-2xl border border-[var(--strong-border)] bg-[var(--background)]/95 backdrop-blur-md px-3 py-2.5 sm:px-5 sm:py-3.5 shadow-lg flex flex-wrap items-center justify-between gap-2 sm:gap-4">
         <button
           type="button"
           onClick={() => resetListeningForPart(null)}
-          className="inline-flex items-center gap-2 text-xs uppercase tracking-[0.15em] text-[var(--muted-text)] hover:text-[var(--foreground)] transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs uppercase tracking-[0.12em] sm:tracking-[0.15em] text-[var(--muted-text)] hover:text-[var(--foreground)] transition-colors cursor-pointer shrink-0"
         >
-          <ArrowLeft size={15} />
-          <span>Back to Parts</span>
+          <ArrowLeft size={14} />
+          <span>Back</span>
         </button>
 
-        <div className="flex items-center gap-5">
-          <div className="text-xs font-mono text-[var(--muted-text)]">
-            <span className="text-[var(--foreground)] font-bold">{answeredCount}</span> / {questions.length} Answered
+        <div className="flex items-center gap-2.5 sm:gap-5 ml-auto sm:ml-0">
+          <div className="text-[11px] sm:text-xs font-mono text-[var(--muted-text)] whitespace-nowrap">
+            <span className="text-[var(--foreground)] font-bold">{answeredCount}</span> / {questions.length}
+            <span className="hidden sm:inline"> Answered</span>
           </div>
           <div
-            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border font-mono text-sm font-semibold ${
+            className={`inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-full border font-mono text-xs sm:text-sm font-semibold whitespace-nowrap ${
               remainingSec <= 300 && !isSubmitted
                 ? 'border-red-500/60 text-red-400 bg-red-500/10'
                 : 'border-[var(--strong-border)] text-[var(--foreground)] bg-[var(--surface)]'
             }`}
           >
-            <Clock size={14} />
-            <span>{isSubmitted ? 'Review Mode' : formatTimer(remainingSec)}</span>
+            <Clock size={13} />
+            <span>{isSubmitted ? 'Review' : formatTimer(remainingSec)}</span>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto">
           <button
             type="button"
             onClick={() => {
@@ -366,29 +367,29 @@ export default function MockExamSheet({
               setSaveSuccess('');
               setShowSaveModal(true);
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-[var(--strong-border)] hover:border-[var(--foreground)] text-xs font-semibold uppercase tracking-[0.15em] text-[var(--foreground)] transition-colors cursor-pointer"
+            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full border border-[var(--strong-border)] hover:border-[var(--foreground)] text-[11px] sm:text-xs font-semibold uppercase tracking-[0.12em] sm:tracking-[0.15em] text-[var(--foreground)] transition-colors cursor-pointer whitespace-nowrap"
           >
             <Bookmark size={13} />
-            <span>{boundSlotIdx !== null ? `Saved (Slot ${boundSlotIdx + 1})` : 'Save'}</span>
+            <span>{boundSlotIdx !== null ? `Slot ${boundSlotIdx + 1}` : 'Save'}</span>
           </button>
 
           {!isSubmitted ? (
             <button
               type="button"
               onClick={() => onSubmitPart(activePart)}
-              className="px-5 py-2 rounded-full border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] text-xs font-bold uppercase tracking-[0.15em] transition-all cursor-pointer"
+              className="flex-1 sm:flex-none px-3.5 sm:px-5 py-1.5 sm:py-2 rounded-full border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] text-[11px] sm:text-xs font-bold uppercase tracking-[0.12em] sm:tracking-[0.15em] transition-all cursor-pointer whitespace-nowrap"
             >
               Submit {isPart1 ? 'Part 1' : 'Part 2'}
             </button>
           ) : (
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.15em] text-green-400">
-              <CheckCircle2 size={15} />
+            <span className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.12em] sm:tracking-[0.15em] text-green-400">
+              <CheckCircle2 size={14} />
               Completed
             </span>
           )}
         </div>
       </div>
-      <div className="h-24" />
+      <div className="h-28 sm:h-24" />
 
       {/* Part Result Marks Banner (shown immediately on submit or review) */}
       {isSubmitted && (

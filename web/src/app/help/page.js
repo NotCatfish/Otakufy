@@ -27,12 +27,12 @@ export default function HelpPage() {
           ]
         },
         {
-          question: t("What is Rolling Wave Mode and how do Switch Passes work?"),
-          summary: t("Signed-in practice uses a 100-card active cloud batch so your deck stays fresh without overwhelming you."),
+          question: t("How do large practice sessions and Save Slots work?"),
+          summary: t("Open/Free Mode lets you study any category and level with zero deck switch cooldowns."),
           points: [
-            t("100-Card Active Window: Up to 100 cards are active at once; as you master cards, new unseen questions roll in automatically."),
-            t("Switch Pass Cooldown: You receive 1 free deck switch pass every 30 minutes to swap your active batch early."),
-            t("Finishing your current active batch immediately unlocks a fresh set of cards with no wait.")
+            t("Automatic Rolling Loading: Sessions larger than 100 cards automatically load fresh cards as you progress."),
+            t("No Switch Cooldown: You can start or switch decks freely at any time."),
+            t("Browser-Local Save Slots: Save up to 2 mid-quiz sessions per mode locally in your browser.")
           ]
         },
         {
@@ -86,11 +86,11 @@ export default function HelpPage() {
           ]
         },
         {
-          question: t("What is the difference between Guest Demo mode and signing in?"),
-          summary: t("Guests can try Otakufy immediately, while signing in unlocks full progression."),
+          question: t("What is the difference between Guest Mode and signing in?"),
+          summary: t("Guests get full Open/Free access to study material, while signing in adds cloud sync and competitive features."),
           points: [
-            t("Guest Demo: Includes up to 30 questions per practice session with no account required."),
-            t("Signed-In Account: Unlocks the full question bank, cloud SRS queue, Daily Quests, XP/Streaks, and Leaderboard.")
+            t("Guest Mode (Open/Free): Full 15,082 JLPT + 245 Kana question bank, dynamic Mock Exams, browser-local XP/SRS/Save Slots, and a quick 12-hour human verification check."),
+            t("Signed-In Account: Cross-device cloud sync, Leaderboard ranking, Friends, Daily Quests, JLPT Badge Exams, and Suggestions.")
           ]
         }
       ]
@@ -190,7 +190,7 @@ export default function HelpPage() {
                 <div>
                     <h3 className="font-bold mb-2 text-[17px]">{t("Practice Modes")}</h3>
                     <ul className="flex flex-col gap-1.5 text-[15px] text-white/60 leading-relaxed list-disc pl-5">
-                        <li><strong className="text-white font-semibold">{t("Kanji & Vocabulary:")}</strong> {t("Flashcard and typing drills with Furigana support and Rolling Wave 100-card decks.")}</li>
+                        <li><strong className="text-white font-semibold">{t("Kanji & Vocabulary:")}</strong> {t("Flashcard and typing drills with Furigana support and browser-local Save Slots.")}</li>
                         <li><strong className="text-white font-semibold">{t("Grammar & Comprehension:")}</strong> {t("Sentence patterns, particles, and JLPT paragraph reading questions.")}</li>
                         <li><strong className="text-white font-semibold">{t("Listening & Random:")}</strong> {t("Native Japanese audio comprehension and mixed N1–N5 review sessions.")}</li>
                         <li><strong className="text-white font-semibold">{t("SRS Review Bucket:")}</strong> {t("Missed questions automatically queue up for focused weak-spot repetition.")}</li>

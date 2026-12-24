@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check, Lock } from 'lucide-react';
+import { Check } from 'lucide-react';
 import Link from 'next/link';
 import { useQuests } from '../hooks/useQuests';
 import { useLanguage } from '@/context/LanguageContext';

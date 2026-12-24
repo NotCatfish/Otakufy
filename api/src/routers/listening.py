@@ -10,20 +10,15 @@ from urllib.parse import parse_qs, urlparse
 import edge_tts
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse, RedirectResponse, Response
-from pydantic import BaseModel, Field
 from src.config.settings import settings
 from src.config.security import (
     RateLimiter,
-    enforce_session_init_quota,
     get_optional_verified_user,
     verify_csrf_token,
-    verify_supabase_user,
 )
-from src.routers.practice import MAX_ACTIVE_BATCH, MIN_SECONDS_PER_CARD, _index_by_id, _now_utc, _pick_unseen_ids
-from src.services.batch_helpers import PUBLIC_CACHE_HEADERS, advance_sticky_batch, load_demo_bank_data
+from src.services.batch_helpers import load_demo_bank_data
 from src.services.batch_store import BaseBatchStore, get_batch_store
-from src.services.data_loader import BoundedBytesCache, dumps_json_bytes, get_deck, get_deck_index
-from src.services.practice_grader import strip_practice_card_answers
+from src.services.data_loader import find_listening_card_by_id
 
 router = APIRouter(prefix="/listening", tags=["listening"])
 
@@ -35,21 +30,8 @@ try:
 except OSError:
     CACHE_DIR = Path("/tmp/otakufy_listening_cache")
 
-VALID_LISTENING_LEVELS = {"N5", "N4", "N3", "N2", "N1", "RANDOM", "GLOBAL", "ALL"}
-VALID_LISTENING_QTYPES = {
-    "task_comprehension",
-    "key_point",
-    "outline",
-    "utterance",
-    "quick_response",
-    "integrated",
-    "random",
-    "all",
-}
-
 _DEMO_BANK: Optional[dict] = None
 _ALLOWED_DEMO_LISTENING_IDS: Optional[set] = None
-_GUEST_QUESTIONS_BYTES_CACHE = BoundedBytesCache(maxsize=128)
 
 
 def _load_demo_bank() -> tuple[dict, set]:
@@ -59,21 +41,6 @@ def _load_demo_bank() -> tuple[dict, set]:
         _ALLOWED_DEMO_LISTENING_IDS = set(str(x) for x in (_DEMO_BANK.get("allowed_demo_listening_ids") or []))
     return _DEMO_BANK, _ALLOWED_DEMO_LISTENING_IDS or set()
 
-
-def _filter_demo_questions(level: Optional[str], question_type: Optional[str]) -> list:
-    demo_bank, _ = _load_demo_bank()
-    practice = demo_bank.get("practice") or {}
-    if level:
-        items = list(practice.get(f"listening_{level.upper()}", []))
-    else:
-        items = []
-        for lvl in ("N5", "N4", "N3", "N2", "N1"):
-            items.extend(practice.get(f"listening_{lvl}", []))
-    if question_type and question_type.lower() not in ("random", "all"):
-        qtype = question_type.lower()
-        items = [q for q in items if q.get("question_type") == qtype]
-    return items[:30]
-
 _QUESTIONS_BY_ID: Optional[dict[str, dict]] = None
 
 VOICE_MAP = {
@@ -82,31 +49,6 @@ VOICE_MAP = {
     "F": "ja-JP-NanamiNeural",
     "M": "ja-JP-KeitaNeural",
 }
-
-
-def _load_questions() -> list[dict]:
-    return get_deck("listening_questions.json")
-
-
-def _filter_questions(level: Optional[str], question_type: Optional[str]) -> list[dict]:
-    items = _load_questions()
-    if level and level.upper() not in ("RANDOM", "GLOBAL", "ALL"):
-        lvl = level.upper()
-        items = [q for q in items if q.get("jlpt_level") == lvl]
-    if question_type and question_type.lower() not in ("random", "all"):
-        qtype = question_type.lower()
-        items = [q for q in items if q.get("question_type") == qtype]
-    return items
-
-
-def _validate_listening_filters(level: Optional[str], question_type: Optional[str]) -> tuple[Optional[str], Optional[str]]:
-    norm_level = level.strip().upper() if level and level.strip() else None
-    if norm_level is not None and norm_level not in VALID_LISTENING_LEVELS:
-        raise HTTPException(status_code=400, detail="Unsupported listening level")
-    norm_qtype = question_type.strip().lower() if question_type and question_type.strip() else None
-    if norm_qtype is not None and norm_qtype not in VALID_LISTENING_QTYPES:
-        raise HTTPException(status_code=400, detail="Unsupported listening question_type")
-    return norm_level, norm_qtype
 
 
 _TTS_SEM = asyncio.Semaphore(4)
@@ -211,8 +153,7 @@ async def get_listening_audio(
     user_id: Optional[str] = Depends(get_optional_verified_user),
     store: BaseBatchStore = Depends(get_batch_store),
 ):
-    by_id = _QUESTIONS_BY_ID if _QUESTIONS_BY_ID is not None else get_deck_index("listening_questions.json")
-    question = by_id.get(question_id)
+    question = _QUESTIONS_BY_ID.get(question_id) if _QUESTIONS_BY_ID is not None else find_listening_card_by_id(question_id)
     if not question:
         raise HTTPException(status_code=404, detail="Listening question not found")
 
@@ -521,7 +462,7 @@ def _is_text_in_corpus_card(clean_text: str, cat: str, card_id: str) -> bool:
         return False
     base_id = raw_id.rsplit("_", 1)[0] if norm_cat == "comprehension" and "_" in raw_id else raw_id
     if norm_cat == "listening":
-        card = get_deck_index("listening_questions.json").get(base_id)
+        card = find_listening_card_by_id(base_id)
         return bool(card and clean_text in _extract_tts_variants(card))
     if norm_cat == "kana":
         for lvl in ("Hiragana", "Katakana"):

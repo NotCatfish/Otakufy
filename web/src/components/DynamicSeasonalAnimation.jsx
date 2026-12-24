@@ -72,7 +72,7 @@ const DynamicSeasonalAnimation = memo(function DynamicSeasonalAnimation() {
       });
       particles = [];
       if (shouldSpawnNext) {
-        const spec = getSeasonalParticleSpec({ isDark });
+        const spec = getSeasonalParticleSpec({ isDark, w: canvas.width, h: canvas.height });
         pendingSpawn = { spec, total: spec.count, spawned: 0, startTime: performance.now() };
       } else {
         pendingSpawn = null;
@@ -291,6 +291,33 @@ const DynamicSeasonalAnimation = memo(function DynamicSeasonalAnimation() {
           p.x *= scaleX;
           p.y *= scaleY;
         });
+        drainingParticles.forEach((p) => {
+          p.w = canvas.width;
+          p.h = canvas.height;
+          p.x *= scaleX;
+          p.y *= scaleY;
+        });
+
+        if (!isForceStopped) {
+          const spec = getSeasonalParticleSpec({ isDark: liveIsDark, w: canvas.width, h: canvas.height });
+          if (pendingSpawn) {
+            pendingSpawn.spec = spec;
+            pendingSpawn.total = spec.count;
+            if (pendingSpawn.spawned > spec.count) pendingSpawn.spawned = spec.count;
+          } else if (particles.length > spec.count) {
+            const excess = particles.splice(spec.count);
+            excess.forEach((p) => {
+              p.noRespawn = true;
+              drainingParticles.push(p);
+            });
+          } else if (particles.length < spec.count && particles.length > 0) {
+            const deficit = spec.count - particles.length;
+            for (let i = 0; i < deficit; i++) {
+              particles.push(spawnOffscreenParticle(spec, canvas.width, canvas.height));
+            }
+            particles.sort((a, b) => a.depth - b.depth);
+          }
+        }
       }
     };
     window.addEventListener("resize", handleResize);
@@ -314,7 +341,7 @@ const DynamicSeasonalAnimation = memo(function DynamicSeasonalAnimation() {
         lastIsDark = isDarkModeActive();
         liveIsDark = lastIsDark;
         if (particles.length === 0 && !pendingSpawn) {
-          const spec = getSeasonalParticleSpec({ isDark: lastIsDark });
+          const spec = getSeasonalParticleSpec({ isDark: lastIsDark, w: canvas.width, h: canvas.height });
           pendingSpawn = { spec, total: spec.count, spawned: 0, startTime: performance.now() };
         }
         targetAlpha = 1.0;
@@ -343,7 +370,7 @@ const DynamicSeasonalAnimation = memo(function DynamicSeasonalAnimation() {
         lastIsDark = isDark;
         liveIsDark = isDark;
         if (particles.length === 0 && !pendingSpawn) {
-          const spec = getSeasonalParticleSpec({ isDark });
+          const spec = getSeasonalParticleSpec({ isDark, w: canvas.width, h: canvas.height });
           pendingSpawn = { spec, total: spec.count, spawned: 0, startTime: performance.now() };
         }
         targetAlpha = 1.0;

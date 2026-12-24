@@ -40,8 +40,8 @@ export default function SuggestionForm({ onSubmit, existingSuggestions, onClose 
   };
 
   return (
-    <div className="bg-[var(--surface)] border border-[var(--strong-border)] rounded-2xl p-8 w-full max-w-2xl relative shadow-2xl">
-      <button onClick={onClose} className="absolute top-6 right-6 text-white/40 hover:text-white transition-colors">
+    <div className="bg-[var(--surface)] border border-[var(--strong-border)] rounded-2xl p-5 sm:p-8 w-full max-w-2xl max-h-[90dvh] overflow-y-auto relative shadow-2xl">
+      <button onClick={onClose} className="absolute top-4 right-4 sm:top-6 sm:right-6 text-white/40 hover:text-white transition-colors">
         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
       </button>
 

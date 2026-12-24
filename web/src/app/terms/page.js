@@ -65,7 +65,7 @@ export default function TermsPage() {
         >
           <span>&larr;</span> {t("Back to Dashboard", "Back to Dashboard")}
         </Link>
-        <h1 className="text-3xl md:text-4xl font-serif font-bold tracking-tight text-[var(--foreground)]">
+        <h1 className="text-2xl sm:text-3xl md:text-4xl font-serif font-bold tracking-tight text-[var(--foreground)]">
           <RevealText text={lang === 'ja' ? '利用規約' : 'Terms of Service'} delay={0.1} />
         </h1>
         <p className="text-[16px] text-[var(--muted-text)] font-sans">
@@ -93,8 +93,8 @@ export default function TermsPage() {
       <div className="flex flex-col gap-6">
         {sections.map((section, idx) => (
           <SmoothFade key={idx} delay={0.2 + idx * 0.05}>
-            <div className="p-6 rounded-2xl bg-[var(--surface)] border border-[var(--strong-border)] space-y-2">
-              <h2 className="text-[22px] font-serif font-bold text-[var(--foreground)]">
+            <div className="p-4 sm:p-6 rounded-2xl bg-[var(--surface)] border border-[var(--strong-border)] space-y-2">
+              <h2 className="text-lg sm:text-[22px] font-serif font-bold text-[var(--foreground)]">
                 {section.title}
               </h2>
               <p className="text-[16px] leading-relaxed text-[var(--muted-text)] font-sans">

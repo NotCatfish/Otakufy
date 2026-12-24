@@ -83,7 +83,7 @@ export default function SessionSummary({ engineState }) {
   const accuracy = initialQueueLength > 0 ? Math.round(((initialQueueLength - failedItems.length) / initialQueueLength) * 100) : 0;
 
   return (
-    <div className="max-w-3xl mx-auto py-24 animate-fade-in text-center relative z-10 font-medium text-sakura-dark dark:text-white">
+    <div className="max-w-3xl mx-auto py-10 sm:py-24 px-4 animate-fade-in text-center relative z-10 font-medium text-sakura-dark dark:text-white">
       
       <div className="mb-12 border-b border-sakura/20 dark:border-white/10 pb-8">
         <h2 className="text-[12px] tracking-widest uppercase text-sakura-dark/60 dark:text-white/60 mb-2 font-semibold">
@@ -138,8 +138,8 @@ export default function SessionSummary({ engineState }) {
 
       {/* Post-Session Review Mode */}
       {failedItems.length > 0 && (
-        <div className="text-left w-full mx-auto bg-sakura/5 dark:bg-black/20 border border-sakura/20 dark:border-white/10 rounded-2xl p-6 md:p-8">
-          <div className="flex items-center justify-between gap-3 mb-6 border-b border-sakura/20 dark:border-white/10 pb-4">
+        <div className="text-left w-full mx-auto bg-sakura/5 dark:bg-black/20 border border-sakura/20 dark:border-white/10 rounded-2xl p-4 sm:p-6 md:p-8">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-5 sm:mb-6 border-b border-sakura/20 dark:border-white/10 pb-4">
             <div className="flex items-center gap-3">
               <svg className="w-5 h-5 text-sakura-dark/60 dark:text-white/60" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
               <h3 className="text-lg font-semibold text-sakura-dark dark:text-white">{t("Review Mistakes")}</h3>
@@ -162,9 +162,9 @@ export default function SessionSummary({ engineState }) {
               <div 
                  key={i} 
                  onClick={() => handleToggleSelect(item)}
-                 className={`flex p-5 rounded-xl border transition-colors cursor-pointer ${isAdded ? 'bg-sakura/5 dark:bg-white/5 border-sakura/20 dark:border-white/10 opacity-70' : isSelected ? 'bg-sakura/10 dark:bg-white/10 border-sakura dark:border-white' : 'bg-white dark:bg-black/40 border-sakura/20 dark:border-white/10 hover:border-sakura/40 dark:hover:border-white/30'}`}
+                 className={`flex p-3.5 sm:p-5 rounded-xl border transition-colors cursor-pointer ${isAdded ? 'bg-sakura/5 dark:bg-white/5 border-sakura/20 dark:border-white/10 opacity-70' : isSelected ? 'bg-sakura/10 dark:bg-white/10 border-sakura dark:border-white' : 'bg-white dark:bg-black/40 border-sakura/20 dark:border-white/10 hover:border-sakura/40 dark:hover:border-white/30'}`}
               >
-                <div className="mr-4 mt-1">
+                <div className="mr-3 sm:mr-4 mt-1 shrink-0">
                    <div className={`w-5 h-5 rounded border flex items-center justify-center transition-colors ${isAdded ? 'border-sakura-dark/20 dark:border-white/20 bg-transparent' : isSelected ? 'border-sakura dark:border-white bg-sakura dark:bg-white text-white dark:text-black' : 'border-sakura-dark/40 dark:border-white/40 bg-transparent'}`}>
                       {(isSelected || isAdded) && <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7"></path></svg>}
                    </div>
@@ -223,8 +223,8 @@ export default function SessionSummary({ engineState }) {
 
       {/* Level Up Modal */}
       {leveledUpTo && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#000000]/90 backdrop-blur-sm animate-fade-in">
-          <div className="flex flex-col items-center justify-center p-16 animate-slide-up transform transition-all relative">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-[#000000]/90 backdrop-blur-sm animate-fade-in">
+          <div className="flex flex-col items-center justify-center p-8 sm:p-16 animate-slide-up transform transition-all relative">
             <span className="text-[#7a7a7a] tracking-widest font-medium uppercase text-[12px] mb-4">{t("Milestone Unlocked")}</span>
             <h2 className="text-4xl font-semibold mb-12 text-[#e5e5e5]">{t("Level Up!")}</h2>
             

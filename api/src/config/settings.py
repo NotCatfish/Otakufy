@@ -1,6 +1,5 @@
 import os
 from pathlib import Path
-import tempfile
 from typing import Optional
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -35,15 +34,6 @@ class Settings(BaseSettings):
             return [i.strip() for i in v.split(",") if i.strip()]
         return v
 
-    # File Upload Security Settings
-    max_file_size: int = 2 * 1024 * 1024  # Strict 2MB Limit
-    upload_dir: Path = Path(tempfile.gettempdir()) / "otakufy_uploads"
-    allowed_signatures: dict[bytes, str] = {
-        b"\xFF\xD8\xFF": "jpg",
-        b"\x89PNG\x0D\x0A\x1A\x0A": "png",
-        b"RIFF": "webp",
-    }
-
     model_config = SettingsConfigDict(
         env_file=(str(_ROOT_ENV), ".env"),
         env_file_encoding="utf-8",
@@ -52,8 +42,3 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
-try:
-    settings.upload_dir.mkdir(parents=True, exist_ok=True)
-except OSError:
-    settings.upload_dir = Path("/tmp/otakufy_uploads")
-    settings.upload_dir.mkdir(parents=True, exist_ok=True)

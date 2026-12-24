@@ -3,7 +3,7 @@ import Kuroshiro from 'kuroshiro';
 import KuromojiAnalyzer from 'kuroshiro-analyzer-kuromoji';
 import path from 'path';
 import { BaseApiRoute } from '@/lib/BaseApiRoute';
-import { consumeUpstashDailyQuota, getClientIp, rateLimitDistributed } from '@/lib/rateLimit';
+import { consumeUpstashDailyQuota } from '@/lib/rateLimit';
 
 const ANON_FURIGANA_RATE_LIMIT = 30;
 const ANON_BATCH_MAX_ITEMS = 100;
@@ -59,7 +59,7 @@ class FuriganaRoute extends BaseApiRoute {
     constructor() {
         super({
             actionName: 'furigana',
-            rateLimitMax: 30,
+            rateLimitMax: ANON_FURIGANA_RATE_LIMIT,
             requireAuth: false,
             requireAdmin: false,
             verifyCsrf: true
@@ -204,15 +204,6 @@ class FuriganaRoute extends BaseApiRoute {
 
         const userId = await this.resolveOptionalUserId(req, supabase);
         const isAuthenticated = Boolean(userId);
-        if (!isAuthenticated) {
-            const anonRl = await rateLimitDistributed(`furigana:anon:${getClientIp(req)}`, ANON_FURIGANA_RATE_LIMIT, 60_000);
-            if (!anonRl.allowed) {
-                return NextResponse.json(
-                    { error: 'Rate limit exceeded. Sign in for higher furigana limits.' },
-                    { status: 429 }
-                );
-            }
-        }
 
         if (text === undefined && texts === undefined) return NextResponse.json({ result: '' });
         if (texts !== undefined && !Array.isArray(texts)) {

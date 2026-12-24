@@ -1,0 +1,38 @@
+# Otakufy — Free JLPT N5–N1 Japanese Learning Platform
+
+> Otakufy is a 100% free Japanese learning web application covering Hiragana, Katakana, and JLPT N5 through N1 with zero login required for practice, mock exams, SRS, and dictionary lookup.
+
+## Core Free Features (No Account Required)
+- **15,082+ JLPT Questions + 245 Kana Cards:**
+  - Kana (Hiragana & Katakana): 245 cards (107 Hiragana, 138 Katakana) in Kotoba-style rapid typing mode
+  - Kanji: 5,910 cards (N5: 720, N4: 669, N3: 1,059, N2: 1,507, N1: 1,955) in Kotoba-style reading & meaning mode
+  - Vocabulary: 4,998 questions (Kanji Reading, Kanji Writing, Paraphrase, Contextual Usage)
+  - Grammar: 1,995 questions (Fill-in-the-blank & Sentence Scramble)
+  - Reading Comprehension: 1,179 passages across N5–N1 with toggleable furigana
+  - Listening: 1,000 questions (200 per level N5–N1) with pre-rendered native Japanese audio
+- **10,000+ Dynamic JLPT Mock Exams:** 2-part official format (Written + Listening audio) in untimed Flexible or Strict timed mode
+- **50,000+ Japanese-English Dictionary:** Readings, romaji, JLPT tags, constituent kanji breakdowns, and example sentences
+- **Browser-Local SRS & Save Slots:** Mistake recovery bucket and mid-quiz resume slots stored locally; optional free sign-in adds cloud sync, daily quests, friends, leaderboards, and JLPT rank badges
+
+## Key URLs
+- Home / Study Hub: https://otakufy.vercel.app/
+- Free JLPT Mock Exam Simulator (N5–N1): https://otakufy.vercel.app/mock-exam
+- Study Guide & Learning Order: https://otakufy.vercel.app/guide
+- 50,000+ Japanese-English Dictionary: https://otakufy.vercel.app/dictionary
+- JLPT Level Guides:
+  - JLPT N5: https://otakufy.vercel.app/jlpt/n5
+  - JLPT N4: https://otakufy.vercel.app/jlpt/n4
+  - JLPT N3: https://otakufy.vercel.app/jlpt/n3
+  - JLPT N2: https://otakufy.vercel.app/jlpt/n2
+  - JLPT N1: https://otakufy.vercel.app/jlpt/n1
+- Practice Modules:
+  - Kana: https://otakufy.vercel.app/practice/kana
+  - Kanji: https://otakufy.vercel.app/practice/kanji
+  - Vocabulary: https://otakufy.vercel.app/practice/vocabulary
+  - Grammar: https://otakufy.vercel.app/practice/grammar
+  - Reading Comprehension: https://otakufy.vercel.app/practice/comprehension
+  - Listening (Audio): https://otakufy.vercel.app/practice/listening
+  - Random Mixed (15,082 items): https://otakufy.vercel.app/practice/random
+- Help & FAQ: https://otakufy.vercel.app/help
+- Global Leaderboard: https://otakufy.vercel.app/leaderboard
+- Sitemap: https://otakufy.vercel.app/sitemap.xml

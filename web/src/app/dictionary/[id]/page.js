@@ -21,6 +21,9 @@ export async function generateMetadata({ params }) {
   return {
     title: `${entry.headword}${readingText} — Meaning${jlptTag} & Examples`,
     description: `${entry.headword}${readingText}${jlptTag}: ${primaryGloss}. View readings, kanji breakdown, and Japanese example sentences on Otakufy.`,
+    alternates: {
+      canonical: `/dictionary/${entry.id}`,
+    },
     openGraph: {
       title: `${entry.headword}${readingText} — Japanese Dictionary | Otakufy`,
       description: `${primaryGloss}${jlptTag}`,
@@ -60,7 +63,7 @@ export default async function DictionaryEntryPage({ params }) {
   };
 
   return (
-    <PageContainer className="py-10 md:py-16 max-w-4xl">
+    <PageContainer className="py-6 sm:py-10 md:py-16 max-w-4xl">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(definedTermJsonLd) }}
@@ -76,7 +79,7 @@ export default async function DictionaryEntryPage({ params }) {
         </Link>
       </div>
 
-      <article className="mb-card rounded-2xl p-6 md:p-10 space-y-8">
+      <article className="mb-card rounded-2xl p-4 sm:p-6 md:p-10 space-y-6 sm:space-y-8">
         <header className="space-y-2 border-b border-[var(--card-border)] pb-6">
           <div className="flex flex-wrap items-center gap-2 mb-3">
             {entry.jlpt_level ? (
@@ -98,7 +101,7 @@ export default async function DictionaryEntryPage({ params }) {
             )}
           </div>
 
-          <h1 className="text-4xl md:text-5xl font-bold text-[var(--heading-color)] leading-tight">
+          <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold text-[var(--heading-color)] leading-tight break-words">
             {entry.headword}
           </h1>
           <p className="text-xl text-[var(--foreground)]/85 font-medium">

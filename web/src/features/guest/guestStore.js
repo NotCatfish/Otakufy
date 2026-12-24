@@ -167,7 +167,6 @@ export async function saveGuestAvatarFile(file) {
 
 export function getGuestProgress() {
   const today = getTodayDateString();
-  const yesterday = getYesterdayDateString(today);
   const saved = readJson(GUEST_KEYS.PROGRESS, null);
   const xp = Math.max(0, Math.floor(Number(saved?.xp) || 0));
   const { calculatedLevel } = calculateLevelStats(xp);
@@ -176,8 +175,12 @@ export function getGuestProgress() {
   const dailyQDate = saved?.daily_questions_date || null;
   const dailyQCount = dailyQDate === today ? Math.max(0, Math.floor(Number(saved?.daily_questions_count) || 0)) : 0;
   const lastActiveDate = saved?.last_active_date || null;
+  const lastActiveAt = saved?.last_active_at || null;
+  const lastActiveMs = lastActiveAt
+    ? Date.parse(lastActiveAt)
+    : (lastActiveDate ? Date.parse(`${lastActiveDate}T00:00:00Z`) : NaN);
   const rawStreak = Math.max(0, Math.floor(Number(saved?.streak) || 0));
-  const streak = lastActiveDate && lastActiveDate < yesterday ? 0 : rawStreak;
+  const streak = Number.isFinite(lastActiveMs) && Date.now() - lastActiveMs <= 86400000 ? rawStreak : 0;
 
   return {
     xp,
@@ -188,6 +191,7 @@ export function getGuestProgress() {
     daily_questions_date: dailyQDate,
     streak,
     last_active_date: lastActiveDate,
+    last_active_at: lastActiveAt,
   };
 }
 
@@ -324,17 +328,21 @@ export function recordGuestCardResult({
 
   let nextStreak = current.streak;
   let nextLastActive = current.last_active_date;
+  let nextLastActiveAt = current.last_active_at;
   if (nextDailyQ >= 5) {
-    if (!current.last_active_date) {
+    const prevMs = current.last_active_at
+      ? Date.parse(current.last_active_at)
+      : (current.last_active_date ? Date.parse(`${current.last_active_date}T00:00:00Z`) : NaN);
+    const within24h = Number.isFinite(prevMs) && Date.now() - prevMs <= 86400000;
+    if (!within24h) {
       nextStreak = 1;
     } else if (current.last_active_date === today) {
       nextStreak = Math.max(current.streak, 1);
-    } else if (current.last_active_date === yesterday) {
-      nextStreak = current.streak + 1;
     } else {
-      nextStreak = 1;
+      nextStreak = current.streak + 1;
     }
     nextLastActive = today;
+    nextLastActiveAt = new Date().toISOString();
   }
 
   let nextProgress = {
@@ -346,6 +354,7 @@ export function recordGuestCardResult({
     daily_questions_date: today,
     streak: nextStreak,
     last_active_date: nextLastActive,
+    last_active_at: nextLastActiveAt,
   };
 
   recordGuestStudyStat(category, card?.jlpt_level || jlptLevel, isCorrect);

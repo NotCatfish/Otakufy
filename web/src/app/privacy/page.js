@@ -44,8 +44,8 @@ export default function PrivacyPage() {
     {
       title: lang === 'ja' ? '6. ブラウザ保存領域・保持期間・利用者の権利（GDPR）' : '6. Browser Storage, Retention & Your GDPR Rights',
       content: lang === 'ja'
-        ? '本サービスは広告トラッキングクッキーを使用しません。ブラウザのlocalStorage（テーマ、学習設定、進捗キャッシュ、同意記録）、sessionStorage（リーダーボード・フレンドの一時キャッシュ）、およびIndexedDB（localforageによる問題デッキキャッシュ）を使用します。アカウントデータは退会まで保持され、プロフィール設定からいつでもデータエクスポート（JSON）およびアカウントの完全削除を実行できます。また、アクセス権、訂正権、処理制限・異議申立権、および監督機関への不服申立権を有します。'
-        : 'We do not use advertising or cross-site tracking cookies. Browser storage is used for functional state: localStorage (theme, user preferences, study saves, and consent state), sessionStorage (temporary leaderboard and friends cache), and IndexedDB via localforage (offline question deck caching). Account data is retained while your account is active. Under GDPR Art. 15–20, you have the right to access, rectify, export (JSON download in Profile Settings), erase (Delete Account in Profile Settings), restrict or object to processing, and lodge a complaint with a supervisory authority.',
+        ? '本サービスは広告トラッキングクッキーを使用しません。ブラウザのlocalStorage（テーマ、学習設定、進捗キャッシュ、同意記録）およびsessionStorage（リーダーボード・フレンドの一時キャッシュ）を使用します。アカウントデータは退会まで保持され、プロフィール設定からいつでもデータエクスポート（JSON）およびアカウントの完全削除を実行できます。また、アクセス権、訂正権、処理制限・異議申立権、および監督機関への不服申立権を有します。'
+        : 'We do not use advertising or cross-site tracking cookies. Browser storage is used for functional state: localStorage (theme, user preferences, study saves, and consent state) and sessionStorage (temporary leaderboard and friends cache). Account data is retained while your account is active. Under GDPR Art. 15–20, you have the right to access, rectify, export (JSON download in Profile Settings), erase (Delete Account in Profile Settings), restrict or object to processing, and lodge a complaint with a supervisory authority.',
     },
   ];
 
@@ -59,7 +59,7 @@ export default function PrivacyPage() {
         >
           <span>&larr;</span> {t("Back to Dashboard", "Back to Dashboard")}
         </Link>
-        <h1 className="text-3xl md:text-4xl font-serif font-bold tracking-tight text-[var(--foreground)]">
+        <h1 className="text-2xl sm:text-3xl md:text-4xl font-serif font-bold tracking-tight text-[var(--foreground)]">
           <RevealText text={lang === 'ja' ? 'プライバシーポリシー' : 'Privacy Policy'} delay={0.1} />
         </h1>
         <p className="text-[16px] text-[var(--muted-text)] font-sans">
@@ -92,8 +92,8 @@ export default function PrivacyPage() {
       <div className="flex flex-col gap-6">
         {sections.map((section, idx) => (
           <SmoothFade key={idx} delay={0.2 + idx * 0.05}>
-            <div className="p-6 rounded-2xl bg-[var(--surface)] border border-[var(--strong-border)] space-y-2">
-              <h2 className="text-[22px] font-serif font-bold text-[var(--foreground)]">
+            <div className="p-4 sm:p-6 rounded-2xl bg-[var(--surface)] border border-[var(--strong-border)] space-y-2">
+              <h2 className="text-lg sm:text-[22px] font-serif font-bold text-[var(--foreground)]">
                 {section.title}
               </h2>
               <p className="text-[16px] leading-relaxed text-[var(--muted-text)] font-sans">

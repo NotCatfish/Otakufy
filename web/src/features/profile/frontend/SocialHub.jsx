@@ -164,7 +164,7 @@ export default function SocialHub({ session }) {
             } 
             value={searchQuery}
             onChange={(e) => { setSearchQuery(e.target.value); setSearchError(''); }}
-            className="w-full bg-[var(--input-bg)] border border-[var(--strong-border)] rounded-2xl py-3.5 pl-5 pr-32 text-sm font-medium text-white focus:outline-none focus:border-white transition-all placeholder:text-white/30 shadow-lg"
+            className="w-full bg-[var(--input-bg)] border border-[var(--strong-border)] rounded-2xl py-3.5 pl-4 sm:pl-5 pr-28 sm:pr-32 text-sm font-medium text-white focus:outline-none focus:border-white transition-all placeholder:text-white/30 shadow-lg"
           />
           <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-2">
             {searchQuery && (
@@ -229,7 +229,7 @@ export default function SocialHub({ session }) {
                   </Link>
                   <button 
                     onClick={() => unfriend(friend.id)} 
-                    className="opacity-0 group-hover:opacity-100 p-2.5 text-red-400 hover:bg-red-500/10 rounded-xl transition-all shrink-0 ml-2" 
+                    className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 p-2.5 text-red-400 hover:bg-red-500/10 rounded-xl transition-all shrink-0 ml-2" 
                     title="Remove Friend"
                   >
                     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="23" y2="12"/><line x1="23" y1="8" x2="19" y2="12"/></svg>

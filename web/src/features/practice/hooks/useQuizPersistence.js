@@ -61,6 +61,7 @@ export function useQuizPersistence({
   setPracticeModeKey,
   initialQueueLength,
   setInitialQueueLength,
+  totalDbCount,
   setFailedItems,
   setReadingInput,
   setMeaningInput,
@@ -102,7 +103,7 @@ export function useQuizPersistence({
       }
     }
 
-    if ((appState === 'playing' || appState === 'setup') && deckData.length === 0 && !isLoading) {
+    if ((appState === 'playing' && deckData.length === 0 && !isLoading) || (appState === 'setup' && totalDbCount === null && deckData.length === 0 && !isLoading)) {
       if (level) {
         if (category === 'vocabulary' || category === 'grammar') {
           if (vocabType) loadDeck(level, vocabType);
@@ -117,7 +118,7 @@ export function useQuizPersistence({
         setVocabType(null);
       }
     }
-  }, [appState, deckData.length, isLoading, level, vocabType, category]);
+  }, [appState, deckData.length, isLoading, level, vocabType, category, totalDbCount]);
 
   // Persist session backup to survive refreshes
   useEffect(() => {
@@ -145,6 +146,7 @@ export function useQuizPersistence({
     const save = saves[slotIndex];
     if (!save) return;
     const enrichedQueue = (save.queue || []).map(enrichCardSenses);
+    setDeckData(enrichedQueue);
     setQueue(enrichedQueue);
     setCurrentIndex(save.currentIndex);
     setScore(save.score);

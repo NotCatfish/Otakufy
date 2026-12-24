@@ -73,6 +73,11 @@ function hashRateLimitKey(rawKey) {
   return crypto.createHash('sha256').update(String(rawKey)).digest('hex').slice(0, 24);
 }
 
+const UPSTASH_INCR_EXPIRE_LUA =
+  "local c=redis.call('INCR',KEYS[1]);if c==1 then redis.call('EXPIRE',KEYS[1],ARGV[1]) end;return c";
+const UPSTASH_INCRBY_EXPIRE_LUA =
+  "local c=redis.call('INCRBY',KEYS[1],ARGV[1]);if c==tonumber(ARGV[1]) then redis.call('EXPIRE',KEYS[1],ARGV[2]) end;return c";
+
 export async function rateLimitDistributed(key, limit = 10, windowMs = 60_000) {
   const { redisUrl, redisToken } = getUpstashConfig();
   if (redisUrl && redisToken) {
@@ -87,7 +92,7 @@ export async function rateLimitDistributed(key, limit = 10, windowMs = 60_000) {
           Authorization: `Bearer ${redisToken}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify([['INCR', redisKey], ['EXPIRE', redisKey, windowSec + 10]]),
+        body: JSON.stringify([['EVAL', UPSTASH_INCR_EXPIRE_LUA, 1, redisKey, windowSec + 10]]),
         signal: AbortSignal.timeout(2_000),
       });
       if (res.ok) {
@@ -128,7 +133,7 @@ export async function consumeUpstashDailyQuota(scope, identifier, amount = 1, da
         Authorization: `Bearer ${redisToken}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify([['INCRBY', redisKey, step], ['EXPIRE', redisKey, 90000]]),
+      body: JSON.stringify([['EVAL', UPSTASH_INCRBY_EXPIRE_LUA, 1, redisKey, step, 90000]]),
       signal: AbortSignal.timeout(2_000),
     });
     if (!res.ok) return false;

@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from 'react';
-import localforage from 'localforage';
 import { supabase } from '../../auth/frontend/supabaseClient';
 
 /**
@@ -107,7 +106,6 @@ export default function GdprAccountSection({
         throw new Error(data.error || 'Deletion failed.');
       }
       await supabase.auth.signOut().catch(() => {});
-      await localforage.clear().catch(() => {});
       localStorage.clear();
       sessionStorage.clear();
       window.location.href = '/login';

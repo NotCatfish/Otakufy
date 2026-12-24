@@ -4,6 +4,9 @@ export const metadata = {
   title: 'Help & FAQ — JLPT SRS, Furigana & Mock Exams',
   description:
     'Answers to frequently asked questions about Otakufy: JLPT N5–N1 levels, adaptive Spaced Repetition (SRS), 10,000+ dynamic mock exams, furigana masking, and daily XP.',
+  alternates: {
+    canonical: '/help',
+  },
 };
 
 export default function HelpLayout({ children }) {
@@ -13,7 +16,7 @@ export default function HelpLayout({ children }) {
     mainEntity: [
       {
         '@type': 'Question',
-        name: 'How does Spaced Repetition (SRS) work on Otakufy?',
+        name: 'How does Spaced Repetition (SRS) work?',
         acceptedAnswer: {
           '@type': 'Answer',
           text: 'Otakufy uses a Mistakes Review Bucket for immediate weak-spot recovery. Missed practice questions enter your SRS queue and clear after you answer them correctly multiple times.',
@@ -21,10 +24,10 @@ export default function HelpLayout({ children }) {
       },
       {
         '@type': 'Question',
-        name: 'What is Rolling Wave Mode and how do Switch Passes work?',
+        name: 'How do large practice sessions and Save Slots work?',
         acceptedAnswer: {
           '@type': 'Answer',
-          text: 'Signed-in practice maintains an active 100-card cloud window that automatically rolls in unseen questions as you master cards, plus 1 free deck switch pass every 30 minutes.',
+          text: 'Open/Free Mode lets you study any category and level with zero deck switch cooldowns. Sessions larger than 100 cards automatically roll in fresh cards as you progress, and you can store up to 2 mid-quiz save slots locally in your browser per mode.',
         },
       },
       {
@@ -40,7 +43,7 @@ export default function HelpLayout({ children }) {
         name: 'What do the JLPT levels (N5 to N1) mean?',
         acceptedAnswer: {
           '@type': 'Answer',
-          text: 'The JLPT ranges from N5 (beginner, ~100 kanji) through N4 (~300 kanji), N3 (~650 kanji), N2 (~1,000 kanji), up to N1 (advanced, 2,000+ kanji). Otakufy supports all five levels across practice modes, study guides, and mock exams.',
+          text: 'The JLPT ranges from N5 (beginner, ~100 kanji) through N4 (~300 kanji), N3 (~650 kanji), N2 (~1,000 kanji), up to N1 (advanced, 2,000+ kanji). Otakufy supports all five levels plus Hiragana & Katakana across practice modes, study guides, and mock exams.',
         },
       },
       {
@@ -48,15 +51,15 @@ export default function HelpLayout({ children }) {
         name: 'How do the JLPT Mock Exams work?',
         acceptedAnswer: {
           '@type': 'Answer',
-          text: 'Otakufy dynamically assembles 10,000+ unique 2-part JLPT N5–N1 mock exams (Written + Listening with native Japanese audio) in both Practice and Strict timed modes.',
+          text: 'Otakufy dynamically assembles 10,000+ unique 2-part JLPT N5–N1 mock exams (Written + Listening with native Japanese audio) in both Practice and Strict timed modes, free with no login required.',
         },
       },
       {
         '@type': 'Question',
-        name: 'What is the difference between Guest Demo mode and signing in?',
+        name: 'What is the difference between Guest Mode and signing in?',
         acceptedAnswer: {
           '@type': 'Answer',
-          text: 'Guest Demo lets you try up to 30 questions per session with no account, while signing in unlocks the full question bank, cloud SRS queue, Daily Quests, XP, streaks, and leaderboard.',
+          text: 'Guest Mode gives full Open/Free access to all 15,082 JLPT + 245 Kana questions, dynamic Mock Exams, and browser-local XP/SRS/Save Slots, while signing in adds cross-device cloud sync, Leaderboard ranking, Friends, Daily Quests, and JLPT Badge Exams.',
         },
       },
       {
@@ -64,7 +67,7 @@ export default function HelpLayout({ children }) {
         name: 'How is XP calculated?',
         acceptedAnswer: {
           '@type': 'Answer',
-          text: 'XP scales by JLPT level: N5 = 10 XP, N4 = 11 XP, N3 = 13 XP, N2 = 16 XP, and N1 = 20 XP per correct answer, with half XP for partially correct flashcards plus Daily Quest bonuses.',
+          text: 'XP scales by JLPT level: Kana/N5 = 1 XP, N4 = 2 XP, N3 = 3 XP, N2 = 4 XP, and N1 = 5 XP per correct answer, with half XP for partially correct flashcards plus Daily Quest bonuses.',
         },
       },
       {

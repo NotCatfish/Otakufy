@@ -35,7 +35,7 @@ export const metadata = {
     default: "Otakufy | Master Japanese with SRS & Gamified Learning",
     template: "%s | Otakufy",
   },
-  description: "Gamified Japanese learning platform featuring Spaced Repetition System (SRS) flashcards, JLPT dictionary, live leaderboards, and custom decks.",
+  description: "Free Japanese learning platform with no login required: 15,000+ JLPT N5–N1 Kanji, Vocabulary, Grammar, Reading & Listening questions, 10,000+ dynamic mock exams with audio, SRS flashcards, and a 50,000+ word dictionary.",
   keywords: ["Japanese learning", "JLPT", "Kanji study", "SRS flashcards", "Japanese dictionary", "learn Hiragana", "learn Katakana", "Otakufy"],
   authors: [{ name: "Otakufy Team" }],
   creator: "Otakufy",
@@ -88,6 +88,11 @@ export default function RootLayout({ children }) {
         "name": "Otakufy",
         "alternateName": ["Otakufy Japanese", "otakufy.vercel.app"],
         "url": siteUrl,
+        "potentialAction": {
+          "@type": "SearchAction",
+          "target": `${siteUrl}/dictionary?q={search_term_string}`,
+          "query-input": "required name=search_term_string",
+        },
       },
       {
         "@type": "WebApplication",

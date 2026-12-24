@@ -7,19 +7,17 @@ import { prefetchCategory } from '../utils/prefetchCategory';
 import { SETTINGS_KEYS, getSetting } from '../../profile/utils/settingsUtils';
 import {
   advancePracticeBatch,
-  buildDeckCacheKey,
   buildSaveKey,
   fetchCardsByIds,
   fetchKanjiWindow,
+  fetchPracticeMeta,
   fetchSrsDueCards,
   getDbVocabType,
   gradePracticeAnswer,
-  readDeckCache,
   revealPracticeCard,
   startOrResumePracticeSession,
   submitKanjiBatch,
   switchPracticeBatch,
-  writeDeckCache,
 } from '../services/deckCacheService';
 import { decodeAnswerBlob, decodeKanjiAnswerBlob } from '../utils/kanjiObfuscator';
 import {
@@ -31,7 +29,6 @@ import {
 import { persistQuizCompletion } from '../services/quizCompletionService';
 import {
   buildNormalizedSessionDeck,
-  calculateCardXP,
   parseInitialQuizParam,
   reshuffleCard,
 } from '../utils/quizDeckBuilder';
@@ -50,15 +47,36 @@ function resolvePracticeApiQuery(category, typeId) {
   return { apiCategory, apiSubType };
 }
 
+const INITIAL_FETCH_BATCH_SIZE = 30;
+const ROLLING_REFILL_BATCH_SIZE = 30;
+
+function normalizePracticeLevelKey(level) {
+  const rawLvl = String(level || '').trim();
+  const upper = rawLvl.toUpperCase();
+  if (upper in { N1: 1, N2: 1, N3: 1, N4: 1, N5: 1 }) return upper;
+  const low = rawLvl.toLowerCase();
+  if (low === 'hiragana') return 'Hiragana';
+  if (low === 'katakana') return 'Katakana';
+  if (low === 'global') return 'Global';
+  return 'Random';
+}
+
+function resolveMetaCount(meta, category, selectedLevel, typeId) {
+  if (!meta || !selectedLevel || selectedLevel === 'SRS') return null;
+  const { apiCategory, apiSubType } = resolvePracticeApiQuery(category, typeId);
+  const normLevel = normalizePracticeLevelKey(selectedLevel);
+  if (apiSubType && !['random', 'all'].includes(String(apiSubType).toLowerCase())) {
+    const val = meta?.sub_type_counts?.[`${apiCategory}_${normLevel}_${String(apiSubType).toLowerCase()}`];
+    return typeof val === 'number' ? val : null;
+  }
+  const val = meta?.full_counts?.[`${apiCategory}_${normLevel}`];
+  return typeof val === 'number' ? val : null;
+}
+
 function buildPracticeModeKey(category, level, typeId) {
   if (!level || level === 'SRS') return null;
   const { apiCategory, apiSubType } = resolvePracticeApiQuery(category, typeId);
-  const rawLvl = String(level).trim();
-  const lvl = rawLvl.toUpperCase() in { N1: 1, N2: 1, N3: 1, N4: 1, N5: 1 }
-    ? rawLvl.toUpperCase()
-    : rawLvl.toLowerCase() === 'global'
-      ? 'Global'
-      : 'Random';
+  const lvl = normalizePracticeLevelKey(level);
   if (apiSubType && !['random', 'all'].includes(String(apiSubType).toLowerCase())) {
     return `practice:${apiCategory}:${lvl}:${String(apiSubType).toLowerCase()}`;
   }
@@ -83,12 +101,6 @@ export const useQuizEngine = (category) => {
   const [practiceModeKey, setPracticeModeKey] = useState(() =>
     buildPracticeModeKey(category, initialEntryLevel, initialEntryVocabType)
   );
-  const [gateModalState, setGateModalState] = useState({
-    isOpen: false,
-    variant: 'guest_limit',
-    requestedAmount: 40,
-    remainingSeconds: 0,
-  });
 
   useEffect(() => {
     let active = true;
@@ -241,11 +253,11 @@ export const useQuizEngine = (category) => {
   // Auto-load deck when landing directly on ?state=setup&level=N4 (e.g. from /jlpt/n4)
   useEffect(() => {
     if (initialSetupLoadedRef.current) return;
-    if (appState === 'setup' && level && deckData.length === 0 && !isLoading) {
+    if (appState === 'setup' && level && totalDbCount === null && deckData.length === 0 && !isLoading) {
       initialSetupLoadedRef.current = true;
       loadDeckRef.current?.(level, vocabType);
     }
-  }, [appState, level, vocabType, deckData.length, isLoading]);
+  }, [appState, level, vocabType, totalDbCount, deckData.length, isLoading]);
 
   // Prefetch category shards when browsing setup screens
   useEffect(() => {
@@ -341,6 +353,7 @@ export const useQuizEngine = (category) => {
     setPracticeModeKey,
     initialQueueLength,
     setInitialQueueLength,
+    totalDbCount,
     setFailedItems,
     setReadingInput,
     setMeaningInput,
@@ -361,39 +374,63 @@ export const useQuizEngine = (category) => {
     }
 
     const saveKey = buildSaveKey(category, resolvedLevel, typeId);
+    const localSaves = JSON.parse(localStorage.getItem('otakufy_saves') || '{}');
+    persistence.setSaves(localSaves[saveKey] || [null, null]);
 
-    setIsLoading(true);
-    try {
-      let combinedData = [];
-
-      if (resolvedLevel === 'SRS') {
+    if (resolvedLevel === 'SRS') {
+      setIsLoading(true);
+      try {
         const srsRows = await loadSrsDeck(resolvedLevel, typeId);
         if (!srsRows) return;
-        combinedData = srsRows;
+        const combinedData = srsRows.map((d) => ({ ...d, _source: d._source || (category === 'random' ? d._source : category) }));
         setTotalDbCount(combinedData.length);
         setPracticeModeKey(null);
-      } else {
-        const { apiCategory, apiSubType } = resolvePracticeApiQuery(category, typeId);
-        const sessionRes = await startOrResumePracticeSession({
+        if (combinedData.length === 0) {
+          setAppState('deck_empty');
+          setLevel(null);
+          if (category === 'vocabulary' || category === 'grammar' || category === 'listening') {
+            setVocabType(null);
+          }
+          return;
+        }
+        setDeckData(combinedData);
+        setCardAmount(Math.min(20, combinedData.length));
+        setAppState('setup');
+      } catch (err) {
+        console.error('Failed to load SRS deck:', err);
+        setAppState('db_error');
+        setLevel(null);
+        if (category === 'vocabulary' || category === 'grammar' || category === 'listening') {
+          setVocabType(null);
+        }
+      } finally {
+        setIsLoading(false);
+      }
+      return;
+    }
+
+    // Non-SRS: open QuizSetup immediately using cached /api/practice/meta count (no blocking 100-card fetch)
+    setDeckData([]);
+    setTotalDbCount(null);
+    setValidationError('');
+    setPracticeModeKey(buildPracticeModeKey(category, resolvedLevel, typeId));
+    setIsLoading(true);
+    try {
+      const { apiCategory, apiSubType } = resolvePracticeApiQuery(category, typeId);
+      const metaSummary = await fetchPracticeMeta().catch(() => null);
+      let fullCount = resolveMetaCount(metaSummary, category, resolvedLevel, typeId);
+      if (typeof fullCount !== 'number') {
+        const filtered = await fetchPracticeMeta({
           category: apiCategory,
           level: resolvedLevel,
           subType: apiSubType,
-          amount: null,
         });
-        let rows = Array.isArray(sessionRes?.cards) ? sessionRes.cards : [];
-        if (category === 'vocabulary' && typeId === 'random') {
-          const allowed = new Set(['kanji_reading', 'kanji_writing', 'paraphrase', 'usage']);
-          rows = rows.filter((row) => allowed.has(row.question_type));
-        } else if (category === 'grammar' && typeId === 'random') {
-          const allowed = new Set(['fill_in_the_blank', 'scramble']);
-          rows = rows.filter((row) => allowed.has(row.question_type));
-        }
-        combinedData = rows.map((d) => ({ ...d, _source: d._source || (category === 'random' ? d._source : category) }));
-        setTotalDbCount(sessionRes?.full_total_in_pool ?? sessionRes?.total_in_pool ?? combinedData.length);
-        setPracticeModeKey(sessionRes?.mode_key || null);
+        fullCount = filtered?.full_count ?? filtered?.count;
       }
-
-      if (!combinedData || combinedData.length === 0) {
+      if (typeof fullCount !== 'number') {
+        throw new Error('Could not resolve deck size.');
+      }
+      if (fullCount === 0) {
         setAppState('deck_empty');
         setLevel(null);
         if (category === 'vocabulary' || category === 'grammar' || category === 'listening') {
@@ -401,18 +438,11 @@ export const useQuizEngine = (category) => {
         }
         return;
       }
-
-      if (resolvedLevel !== 'SRS') {
-        await writeDeckCache(buildDeckCacheKey(category, resolvedLevel, typeId), combinedData);
-      }
-
-      setDeckData(combinedData);
-      setCardAmount(Math.min(20, combinedData.length));
-      const localSaves = JSON.parse(localStorage.getItem('otakufy_saves') || '{}');
-      persistence.setSaves(localSaves[saveKey] || [null, null]);
+      setTotalDbCount(fullCount);
+      setCardAmount(Math.min(20, fullCount));
       setAppState('setup');
     } catch (err) {
-      console.error('Failed to load deck:', err);
+      console.error('Failed to load deck metadata:', err);
       setAppState('db_error');
       setLevel(null);
       if (category === 'vocabulary' || category === 'grammar' || category === 'listening') {
@@ -432,19 +462,60 @@ export const useQuizEngine = (category) => {
 
   const startNewSession = async (overrideAmount = null) => {
     const amount = overrideAmount !== null ? parseInt(overrideAmount, 10) : parseInt(cardAmount, 10);
-    const minRequired = Math.min(1, deckData.length);
+    const maxPossible = level !== 'SRS'
+      ? Math.max(deckData.length, Number(totalDbCount) || 0)
+      : deckData.length;
+    const minRequired = Math.min(1, maxPossible);
     if (isNaN(amount) || amount < minRequired) {
       setValidationError(`Minimum card amount should be ${minRequired}.`);
       return;
     }
 
-    const maxPossible = level !== 'SRS'
-      ? Math.max(deckData.length, Number(totalDbCount) || 0)
-      : deckData.length;
     const effectiveAmount = Math.min(amount, maxPossible);
-    const initialBatchAmount = Math.min(effectiveAmount, deckData.length);
-    const { sessionDeck, finalAmount } = buildNormalizedSessionDeck(deckData, category, initialBatchAmount);
-    const targetSessionLength = effectiveAmount > deckData.length ? effectiveAmount : sessionDeck.length;
+    let activeDeck = deckData;
+    let activeModeKey = practiceModeKey;
+
+    if (level !== 'SRS' && activeDeck.length === 0) {
+      setIsLoading(true);
+      setValidationError('');
+      try {
+        const { apiCategory, apiSubType } = resolvePracticeApiQuery(category, vocabType);
+        const fetchAmount = Math.min(effectiveAmount, INITIAL_FETCH_BATCH_SIZE);
+        const sessionRes = await startOrResumePracticeSession({
+          category: apiCategory,
+          level,
+          subType: apiSubType,
+          amount: fetchAmount,
+        });
+        let rows = Array.isArray(sessionRes?.cards) ? sessionRes.cards : [];
+        if (category === 'vocabulary' && vocabType === 'random') {
+          const allowed = new Set(['kanji_reading', 'kanji_writing', 'paraphrase', 'usage']);
+          rows = rows.filter((row) => allowed.has(row.question_type));
+        } else if (category === 'grammar' && vocabType === 'random') {
+          const allowed = new Set(['fill_in_the_blank', 'scramble']);
+          rows = rows.filter((row) => allowed.has(row.question_type));
+        }
+        activeDeck = rows.map((d) => ({ ...d, _source: d._source || (category === 'random' ? d._source : category) }));
+        if (activeDeck.length === 0) {
+          setAppState('deck_empty');
+          return;
+        }
+        setDeckData(activeDeck);
+        setTotalDbCount(sessionRes?.full_total_in_pool ?? sessionRes?.total_in_pool ?? totalDbCount ?? activeDeck.length);
+        activeModeKey = sessionRes?.mode_key || activeModeKey;
+        setPracticeModeKey(activeModeKey);
+      } catch (err) {
+        console.error('Failed to start session:', err);
+        setValidationError(err?.message || 'Could not load questions. Please try again.');
+        return;
+      } finally {
+        setIsLoading(false);
+      }
+    }
+
+    const initialBatchAmount = Math.min(effectiveAmount, activeDeck.length);
+    const { sessionDeck } = buildNormalizedSessionDeck(activeDeck, category, initialBatchAmount);
+    const targetSessionLength = effectiveAmount > activeDeck.length ? effectiveAmount : sessionDeck.length;
     targetQueueLengthRef.current = targetSessionLength;
     batchStartIndexRef.current = 0;
     rollingAdvancePromiseRef.current = null;
@@ -471,7 +542,7 @@ export const useQuizEngine = (category) => {
     setAppState('playing');
 
     if (!isGuest) {
-      ensureQuizSessionId(finalAmount, { forceNew: true }).catch((e) => {
+      ensureQuizSessionId(targetSessionLength, { forceNew: true }).catch((e) => {
         console.error('Failed to generate secure session token', e);
       });
       if (isWindowBatchedCategory && level !== 'SRS') {
@@ -479,7 +550,7 @@ export const useQuizEngine = (category) => {
         kanjiWindowInFlightRef.current.clear();
         kanjiBatchBufferRef.current = [];
         pendingSyncPromisesRef.current.clear();
-        prefetchKanjiWindow(sessionDeck.slice(0, 3));
+        prefetchKanjiWindow(sessionDeck.slice(0, 3), activeModeKey);
       }
     }
   };
@@ -530,10 +601,6 @@ export const useQuizEngine = (category) => {
     setCurrentStreak(0);
     setFailedItems((prev) => (prev.find((item) => item.id === card.id) ? prev : [...prev, card]));
     setQueue((prev) => [...prev, reshuffleCard(card)]);
-  };
-
-  const recordOutcome = (card, outcome) => {
-    applyOutcomeState(card, outcome, undefined, false);
   };
 
   const decodeGuestReveal = (card) => {
@@ -848,7 +915,7 @@ export const useQuizEngine = (category) => {
             category: apiCategory,
             level,
             subType: apiSubType,
-            amount: Math.min(100, remainingNeeded),
+            amount: Math.min(ROLLING_REFILL_BATCH_SIZE, remainingNeeded),
             excludeIds,
           });
           returnedCards = Array.isArray(res?.cards) ? res.cards : [];
@@ -896,7 +963,8 @@ export const useQuizEngine = (category) => {
     if (!Array.isArray(queue) || queue.length === 0) return;
     const loadedUniqueCount = new Set(queue.map((item) => String(item.id)).filter(Boolean)).size;
     if (loadedUniqueCount >= targetQueueLengthRef.current) return;
-    if (currentIndex >= queue.length - 15) {
+    const refillThreshold = Math.min(12, Math.max(4, Math.floor(queue.length / 2)));
+    if (currentIndex >= queue.length - refillThreshold) {
       refillNextRollingBatch(currentIndex, { throwOnError: false });
     }
   }, [appState, isGuest, practiceModeKey, level, queue, currentIndex]);
@@ -1010,6 +1078,7 @@ export const useQuizEngine = (category) => {
     setVocabType,
     category,
     setDeckData,
+    setTotalDbCount,
     returnTo,
     initialEntryState,
     initialEntryLevel,
@@ -1052,12 +1121,6 @@ export const useQuizEngine = (category) => {
     }
   };
 
-  const confirmDemoLimitStart = () => {
-    setGateModalState((prev) => ({ ...prev, isOpen: false }));
-    setCardAmount(30);
-    startNewSession(30);
-  };
-
   const handleSwitchDeck = async () => {
     try {
       if (isGuest) {
@@ -1085,9 +1148,6 @@ export const useQuizEngine = (category) => {
     appState,
     isGuest,
     practiceModeKey,
-    gateModalState,
-    setGateModalState,
-    confirmDemoLimitStart,
     handleSwitchDeck,
     setAppState,
     level,

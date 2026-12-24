@@ -26,6 +26,7 @@ const STATUS_STYLE = {
 };
 
 export default function KanjiQuizFeed({
+  category = 'kanji',
   history = [],
   currentCard,
   levelLabel,
@@ -40,15 +41,17 @@ export default function KanjiQuizFeed({
   children,
 }) {
   const bottomAnchorRef = useRef(null);
+  const isKana = category === 'kana';
 
   useEffect(() => {
     bottomAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [history.length, currentCard?.id]);
 
-  const quizTitle = `JLPT ${levelLabel || currentCard?.jlpt_level || 'N5'} Reading Quiz`;
+  const activeLabel = levelLabel || currentCard?.jlpt_level || (isKana ? 'Kana' : 'N5');
+  const quizTitle = isKana ? `${activeLabel} Reading Quiz` : `JLPT ${activeLabel} Reading Quiz`;
 
   return (
-    <div className="w-full flex flex-col gap-3 sm:gap-3.5 pb-4">
+    <div className="w-full min-w-0 flex flex-col gap-3 sm:gap-3.5 pb-4">
       {/* Completed compact result cards (Kotoba Discord-style vertical feed) */}
       {history.length > 0 && (
         <div className="w-full flex flex-col gap-2.5 sm:gap-3">
@@ -56,7 +59,9 @@ export default function KanjiQuizFeed({
             const st = STATUS_STYLE[entry.status] || STATUS_STYLE.incorrect;
             const reading = getDisplayReading(entry.card);
             const meaning = getDisplayMeaning(entry.card);
-            const cardLevel = entry.card?.jlpt_level || levelLabel || 'N5';
+            const cardLevel = entry.card?.jlpt_level || levelLabel || (isKana ? 'Kana' : 'N5');
+            const entryTitle = isKana ? `${cardLevel} Reading Quiz` : `JLPT ${cardLevel} Reading Quiz`;
+            const entryPrompt = entry.card?.kanji || entry.card?.text || '';
             const cardExample = entry.example;
 
             return (
@@ -71,7 +76,7 @@ export default function KanjiQuizFeed({
                     onSelectHistoryCard(entry);
                   }
                 }}
-                aria-label={`View details for ${entry.card?.kanji || ''}`}
+                aria-label={`View details for ${entryPrompt}`}
                 style={{ borderLeftColor: st.stripeColor }}
                 className="group w-full text-left rounded-xl border-t border-r border-b border-l-4 border-t-[var(--strong-border)] border-r-[var(--strong-border)] border-b-[var(--strong-border)] dark:border-t-white/10 dark:border-r-white/10 dark:border-b-white/10 bg-[var(--card-bg)] dark:bg-[#1e1f22] hover:bg-[var(--surface)] dark:hover:bg-[#26282c] px-3 py-3 sm:px-5 sm:py-3.5 transition-all cursor-pointer shadow-sm"
               >
@@ -79,7 +84,7 @@ export default function KanjiQuizFeed({
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                   <div className="flex flex-wrap items-center gap-2 min-w-0">
                     <span className="text-[12px] sm:text-[13px] font-bold text-[var(--heading-color)] dark:text-sky-400 tracking-wide">
-                      JLPT {cardLevel} Reading Quiz
+                      {entryTitle}
                     </span>
                     <span className={`text-[10px] font-bold uppercase tracking-[0.14em] px-2.5 py-0.5 rounded-full border ${st.badge}`}>
                       {tLocal(st.label)}
@@ -120,13 +125,13 @@ export default function KanjiQuizFeed({
                 </div>
 
                 {/* Compact reading / meaning grid (matches Kotoba card layout) */}
-                <div className="grid grid-cols-1 sm:grid-cols-[auto_1fr_1.4fr] gap-2 sm:gap-5 items-start">
+                <div className={`grid grid-cols-1 gap-2 sm:gap-5 items-start ${isKana ? 'sm:grid-cols-[auto_1fr]' : 'sm:grid-cols-[auto_1fr_1.4fr]'}`}>
                   <div className="flex flex-col">
                     <span className="text-[10px] uppercase tracking-[0.16em] text-[var(--muted-text)] font-semibold mb-0.5">
-                      Kanji
+                      {isKana ? 'Kana' : 'Kanji'}
                     </span>
                     <span className="text-xl sm:text-2xl font-serif font-normal text-[var(--foreground)] dark:text-white leading-tight">
-                      <FuriganaText text={entry.card?.kanji || ''} showFurigana={false} />
+                      <FuriganaText text={entryPrompt} showFurigana={false} />
                     </span>
                   </div>
 
@@ -137,21 +142,23 @@ export default function KanjiQuizFeed({
                     <span className="text-sm sm:text-[15px] font-medium text-[var(--foreground)] dark:text-white/95 break-words">
                       {reading || '—'}
                     </span>
-                    {showRomaji && reading && (
+                    {(showRomaji || isKana) && reading && (
                       <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--muted-text)] mt-0.5">
                         {toRomaji(reading)}
                       </span>
                     )}
                   </div>
 
-                  <div className="flex flex-col min-w-0">
-                    <span className="text-[10px] uppercase tracking-[0.16em] text-[var(--muted-text)] font-semibold mb-0.5">
-                      {tLocal('Meaning')}
-                    </span>
-                    <span className="text-sm sm:text-[15px] font-normal text-[var(--foreground)]/90 dark:text-white/85 break-words">
-                      {meaning || '—'}
-                    </span>
-                  </div>
+                  {!isKana && (
+                    <div className="flex flex-col min-w-0">
+                      <span className="text-[10px] uppercase tracking-[0.16em] text-[var(--muted-text)] font-semibold mb-0.5">
+                        {tLocal('Meaning')}
+                      </span>
+                      <span className="text-sm sm:text-[15px] font-normal text-[var(--foreground)]/90 dark:text-white/85 break-words">
+                        {meaning || '—'}
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 {cardExample?.ja && (
@@ -187,11 +194,11 @@ export default function KanjiQuizFeed({
         </div>
 
         {/* Theme-matched kanji prompt card (follows seasonal Light & Dark theme tokens) */}
-        <div className="w-full max-w-md rounded-lg border border-[var(--strong-border)] dark:border-white/15 bg-[var(--background)] dark:bg-[#111214] px-4 py-6 sm:py-8 flex items-center justify-center text-center shadow-inner mb-5 min-h-[116px] sm:min-h-[140px]">
+        <div className="w-full max-w-md rounded-lg border border-[var(--strong-border)] dark:border-white/15 bg-[var(--background)] dark:bg-[#111214] px-3 sm:px-4 py-6 sm:py-8 flex items-center justify-center text-center shadow-inner mb-4 sm:mb-5 min-h-[116px] sm:min-h-[140px] overflow-hidden">
           <div className="[&_span]:!text-[var(--foreground)] dark:[&_span]:!text-white font-serif">
             <FlashcardPrompt
               currentCard={currentCard}
-              displayCategory="kanji"
+              displayCategory={isKana ? 'kana' : 'kanji'}
               status={status}
               effectiveShowFurigana={false}
               resolveAudioUrl={resolveAudioUrl}

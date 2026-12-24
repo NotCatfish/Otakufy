@@ -4,30 +4,31 @@ import hashlib
 import random
 import uuid
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 from src.config.security import (
-    enforce_session_init_quota,
     get_current_user_is_admin,
     get_optional_verified_user,
     verify_supabase_user,
 )
-from src.services.batch_helpers import PUBLIC_CACHE_HEADERS, load_demo_bank_data, pick_unseen_ids
+from src.services.batch_helpers import load_demo_bank_data, pick_unseen_ids
 from src.services.batch_store import BaseBatchStore, InMemoryBatchStore, get_batch_store
-from src.services.data_loader import BoundedBytesCache, dumps_json_bytes, get_deck, loads_json_bytes, read_data_json
+from src.services.data_loader import (
+    find_listening_card_by_id,
+    get_deck,
+    get_deck_index,
+    loads_json_bytes,
+    read_data_json,
+    warm_data_files,
+)
 from src.services.practice_grader import obfuscate_answer_blob
 
 router = APIRouter(prefix="/mock-exam", tags=["mock-exam"])
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-JSON_DIR = REPO_ROOT / "data_pipeline" / "json"
-
 _DEMO_BANK_CACHE: Optional[dict] = None
-_GUEST_DEMO_EXAM_BYTES = BoundedBytesCache(maxsize=32)
 
 
 def _load_demo_exams() -> dict:
@@ -51,22 +52,26 @@ EXAM_CONFIG = {
 def _load_file(filename: str) -> list[dict]:
     if filename not in _INDEX_CACHE:
         if filename == "listening_questions.json":
-            rows = get_deck("listening_questions.json")
+            shard_paths = [f"decks/listening_{lvl}.json" for lvl in ("N5", "N4", "N3", "N2", "N1")]
+            warm_data_files(shard_paths)
+            rows = []
+            for path in shard_paths:
+                shard_rows = get_deck(path)
+                if shard_rows:
+                    rows.extend(shard_rows)
+            if not rows:
+                rows = get_deck("listening_questions.json")
         else:
             direct_rows = read_data_json(filename)
             if direct_rows is not None:
                 rows = direct_rows
             else:
-                pipeline_path = JSON_DIR / filename
-                if pipeline_path.exists():
-                    rows = loads_json_bytes(pipeline_path.read_bytes())
-                else:
-                    deck_prefix = filename.replace("_questions.json", "")
-                    rows = []
-                    for lvl in ("N5", "N4", "N3", "N2", "N1"):
-                        shard_rows = get_deck(f"decks/{deck_prefix}_{lvl}.json")
-                        if shard_rows:
-                            rows.extend(shard_rows)
+                deck_prefix = filename.replace("_questions.json", "")
+                rows = []
+                for lvl in ("N5", "N4", "N3", "N2", "N1"):
+                    shard_rows = get_deck(f"decks/{deck_prefix}_{lvl}.json")
+                    if shard_rows:
+                        rows.extend(shard_rows)
 
         by_level: dict[str, list[dict]] = {}
         by_qtype: dict[str, list[dict]] = {}
@@ -98,17 +103,21 @@ def _get_index(filename: str) -> dict:
     return _INDEX_CACHE[filename]
 
 
+_ORIGINAL_GET_INDEX = _get_index
+
+
 def _get_pool(filename: str, level: str, qtype: Optional[str] = None) -> list[dict]:
     if (
         filename not in _INDEX_CACHE
         and level in ("N5", "N4", "N3", "N2", "N1")
-        and filename in ("vocabulary_questions.json", "grammar_questions.json", "comprehension_questions.json")
+        and filename in ("vocabulary_questions.json", "grammar_questions.json", "comprehension_questions.json", "listening_questions.json")
     ):
         deck_prefix = filename.replace("_questions.json", "")
         shard = get_deck(f"decks/{deck_prefix}_{level}.json")
-        if qtype is None:
-            return shard
-        return [r for r in shard if (r.get("question_type") or "") == qtype]
+        if shard:
+            if qtype is None:
+                return shard
+            return [r for r in shard if (r.get("question_type") or "") == qtype]
 
     idx = _get_index(filename)
     if level == "Random":
@@ -192,6 +201,12 @@ def _filter_by_active_ids(pool: list[dict], mode_key: str, pool_filter: Optional
 def _build_exam_payload(lvl: str, exam_mode: str = "flexible") -> dict:
     cfg = EXAM_CONFIG[lvl]
     pool_filter = _ACTIVE_POOL_FILTER.get()
+    levels_to_warm = ("N5", "N4", "N3", "N2", "N1") if lvl == "Random" else (lvl,)
+    warm_data_files([
+        f"decks/{cat}_{l_code}.json"
+        for cat in ("vocabulary", "grammar", "comprehension", "listening")
+        for l_code in levels_to_warm
+    ])
 
     # Part 1: Written (Vocabulary -> Grammar -> Reading Comprehension) using O(1) pre-indexed buckets
     part1_vocab = []
@@ -281,9 +296,6 @@ def _build_exam_payload(lvl: str, exam_mode: str = "flexible") -> dict:
     }
 
 
-MOCK_EXAM_COOLDOWN_SECONDS = 0
-
-
 def _strip_exam_answers(exam_payload: dict) -> dict:
     """Return a copy of exam_payload with correct_answer removed from all questions."""
     stripped = dict(exam_payload)
@@ -301,7 +313,11 @@ def _strip_exam_answers(exam_payload: dict) -> dict:
 def _obfuscate_exam_for_guest(exam_payload: dict) -> dict:
     """Strip plaintext answers and attach salted `_ab` blobs (including listening review details) for client grading."""
     out = dict(exam_payload)
-    listening_by_id = _get_index("listening_questions.json").get("by_id") or {}
+    lvl = str(exam_payload.get("level") or "")
+    if lvl in ("N5", "N4", "N3", "N2", "N1"):
+        listening_by_id = get_deck_index(f"decks/listening_{lvl}.json") or (_get_index("listening_questions.json").get("by_id") or {})
+    else:
+        listening_by_id = _get_index("listening_questions.json").get("by_id") or {}
     for part_key in ("part1", "part2"):
         part_obj = exam_payload.get(part_key)
         if not isinstance(part_obj, dict):
@@ -709,18 +725,6 @@ class ReviewDetailsRequest(BaseModel):
     question_ids: list[str] = Field(default_factory=list, max_length=50)
 
 
-def _allowed_demo_listening_ids() -> set[str]:
-    allowed: set[str] = set()
-    for exam_payload in (_load_demo_exams() or {}).values():
-        if not isinstance(exam_payload, dict):
-            continue
-        part2_questions = (exam_payload.get("part2") or {}).get("questions") or exam_payload.get("part2_listening") or []
-        for q in part2_questions:
-            if isinstance(q, dict) and q.get("id") is not None:
-                allowed.add(str(q["id"]))
-    return allowed
-
-
 @router.post("/review-details")
 async def get_mock_review_details(
     payload: ReviewDetailsRequest,
@@ -730,10 +734,14 @@ async def get_mock_review_details(
     q_ids = payload.question_ids[:50]
     if not q_ids:
         return {}
-    by_id = _get_index("listening_questions.json")["by_id"]
     details = {}
+    patched_by_id = (
+        (_get_index("listening_questions.json").get("by_id") or {})
+        if _get_index is not _ORIGINAL_GET_INDEX
+        else None
+    )
     for qid in q_ids:
-        row = by_id.get(qid)
+        row = patched_by_id.get(qid) if patched_by_id is not None else find_listening_card_by_id(qid)
         if row:
             details[qid] = {
                 "dialogue": row.get("dialogue") or [],

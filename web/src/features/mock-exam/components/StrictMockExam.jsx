@@ -57,7 +57,7 @@ export default function StrictMockExam({
     const breakMin = exam?.config?.break_min || 15;
 
     return (
-      <div className="max-w-xl mx-auto py-28 px-4 text-center relative z-10 flex flex-col items-center gap-6">
+      <div className="max-w-xl mx-auto py-16 sm:py-28 px-4 text-center relative z-10 flex flex-col items-center gap-5 sm:gap-6">
         <div className="w-14 h-14 rounded-full border border-[var(--strong-border)] bg-[var(--surface)] flex items-center justify-center text-[var(--theme-color,#F59E0B)]">
           <Coffee size={24} />
         </div>
@@ -103,34 +103,35 @@ export default function StrictMockExam({
   return (
     <div className="max-w-4xl mx-auto px-4 pb-24 pt-6 relative z-10">
       {/* Fixed Top Control Bar (NO Save, NO Pause, anchored below navbar across Part 1 & Part 2) */}
-      <div className="fixed top-20 left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] max-w-4xl z-40 rounded-2xl border border-[var(--strong-border)] bg-[var(--background)]/92 backdrop-blur-md px-5 py-3.5 shadow-lg flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <span className={`px-3 py-1 rounded-full border text-[11px] font-bold uppercase tracking-[0.15em] ${
+      <div className="fixed top-[72px] sm:top-20 left-1/2 -translate-x-1/2 w-[calc(100%-1rem)] sm:w-[calc(100%-2rem)] max-w-4xl z-40 rounded-2xl border border-[var(--strong-border)] bg-[var(--background)]/95 backdrop-blur-md px-3 py-2.5 sm:px-5 sm:py-3.5 shadow-lg flex flex-wrap items-center justify-between gap-2 sm:gap-4">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <span className={`px-2.5 sm:px-3 py-1 rounded-full border text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.1em] sm:tracking-[0.15em] whitespace-nowrap ${
             isBadgeMode
               ? 'border-[var(--heading-color)] bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--heading-color)]'
               : 'border-red-500/40 bg-red-500/10 text-red-400'
           }`}>
             {isBadgeMode ? 'Badge Exam' : 'Strict Exam'}
           </span>
-          <span className="text-xs font-mono text-[var(--muted-text)]">
-            <span className="text-[var(--foreground)] font-bold">{answeredCount}</span> / {questions.length} Answered
+          <span className="text-[11px] sm:text-xs font-mono text-[var(--muted-text)] whitespace-nowrap">
+            <span className="text-[var(--foreground)] font-bold">{answeredCount}</span> / {questions.length}
+            <span className="hidden sm:inline"> Answered</span>
           </span>
         </div>
 
         {!isFinished && (
           <div
-            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border font-mono text-sm font-semibold ${
+            className={`inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-full border font-mono text-xs sm:text-sm font-semibold whitespace-nowrap ${
               remainingSec <= 300
                 ? 'border-red-500/60 text-red-400 bg-red-500/10'
                 : 'border-[var(--strong-border)] text-[var(--foreground)] bg-[var(--surface)]'
             }`}
           >
-            <Clock size={14} />
+            <Clock size={13} />
             <span>{formatTimer(remainingSec)}</span>
           </div>
         )}
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto">
           {!isFinished ? (
             <>
               {isBadgeMode ? (
@@ -143,7 +144,7 @@ export default function StrictMockExam({
                       onAdvanceStage('finished', Date.now());
                     }
                   }}
-                  className="px-4 py-2 rounded-full border border-[var(--strong-border)] text-xs uppercase tracking-[0.15em] text-[var(--muted-text)] hover:text-red-400 hover:border-red-400/50 transition-colors cursor-pointer"
+                  className="flex-1 sm:flex-none px-3 sm:px-4 py-1.5 sm:py-2 rounded-full border border-[var(--strong-border)] text-[11px] sm:text-xs uppercase tracking-[0.12em] sm:tracking-[0.15em] text-[var(--muted-text)] hover:text-red-400 hover:border-red-400/50 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   Quit
                 </button>
@@ -151,7 +152,7 @@ export default function StrictMockExam({
                 <button
                   type="button"
                   onClick={() => setConfirmAbandon(true)}
-                  className="px-4 py-2 rounded-full border border-[var(--strong-border)] text-xs uppercase tracking-[0.15em] text-[var(--muted-text)] hover:text-red-400 hover:border-red-400/50 transition-colors cursor-pointer"
+                  className="flex-1 sm:flex-none px-3 sm:px-4 py-1.5 sm:py-2 rounded-full border border-[var(--strong-border)] text-[11px] sm:text-xs uppercase tracking-[0.12em] sm:tracking-[0.15em] text-[var(--muted-text)] hover:text-red-400 hover:border-red-400/50 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   Quit
                 </button>
@@ -159,7 +160,7 @@ export default function StrictMockExam({
                 <button
                   type="button"
                   onClick={onAbandon}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-red-500 bg-red-500/15 text-red-400 text-xs font-bold uppercase tracking-[0.12em] cursor-pointer"
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full border border-red-500 bg-red-500/15 text-red-400 text-[11px] sm:text-xs font-bold uppercase tracking-[0.1em] sm:tracking-[0.12em] cursor-pointer whitespace-nowrap"
                 >
                   <XCircle size={13} />
                   <span>Confirm Quit</span>
@@ -177,7 +178,7 @@ export default function StrictMockExam({
                     onAdvanceStage('finished', Date.now());
                   }
                 }}
-                className="px-5 py-2 rounded-full border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] text-xs font-bold uppercase tracking-[0.15em] transition-all cursor-pointer"
+                className="flex-1 sm:flex-none px-3.5 sm:px-5 py-1.5 sm:py-2 rounded-full border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] text-[11px] sm:text-xs font-bold uppercase tracking-[0.12em] sm:tracking-[0.15em] transition-all cursor-pointer whitespace-nowrap"
               >
                 {stage === 'part1' ? 'Submit Part 1' : 'Submit Exam'}
               </button>
@@ -186,14 +187,14 @@ export default function StrictMockExam({
             <button
               type="button"
               onClick={onAbandon}
-              className="px-5 py-2 rounded-full border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] text-xs font-bold uppercase tracking-[0.15em] transition-all cursor-pointer"
+              className="flex-1 sm:flex-none px-4 sm:px-5 py-1.5 sm:py-2 rounded-full border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] text-[11px] sm:text-xs font-bold uppercase tracking-[0.12em] sm:tracking-[0.15em] transition-all cursor-pointer whitespace-nowrap"
             >
               Finish & Exit
             </button>
           )}
         </div>
       </div>
-      <div className="h-24" />
+      <div className="h-28 sm:h-24" />
 
       {showEarlySubmitModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-fade-in">

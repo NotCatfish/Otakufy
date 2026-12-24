@@ -267,7 +267,6 @@ class TestListeningAndMockExamContracts:
     def test_mock_exam_guest_vs_signed_in_sticky_and_submit_validation(self, signed_in_user):
         uid, store = signed_in_user
         rate_limit_records.clear()
-        mock_mod._GUEST_DEMO_EXAM_BYTES.clear()
         client = TestClient(app)
 
         vocab_pool = [
@@ -355,7 +354,6 @@ class TestListeningAndMockExamContracts:
 
     def test_mock_exam_guest_strips_answers_and_grades_demo(self):
         rate_limit_records.clear()
-        mock_mod._GUEST_DEMO_EXAM_BYTES.clear()
         client = TestClient(app)
 
         fake_exam = {
@@ -559,7 +557,6 @@ class TestPhase2ServerVerifiedGrading:
 
         with (
             patch.object(practice_mod, "_load_practice_pool", side_effect=_pool),
-            patch.object(listening_mod, "_filter_questions", return_value=[listen_card]),
         ):
             r_sess = client.post("/api/v1/practice/session", json={"category": "kanji", "level": "N3"})
             assert r_sess.status_code == 200
@@ -982,7 +979,6 @@ class TestRound7Phase1AndPhase2:
         # Listening audio + batch-pack are open to valid IDs (404 when audio missing, not 403)
         listening_mod.batch_pack_rate_limiter.clear()
         with (
-            patch.object(listening_mod, "_load_questions"),
             patch.dict(listening_mod.__dict__, {"_QUESTIONS_BY_ID": {}}),
         ):
             r_missing_audio = client.get("/api/v1/listening/audio/unowned_lq")
@@ -1083,7 +1079,6 @@ class TestRound7Phase1AndPhase2:
             patch.object(listening_mod, "CACHE_DIR", tmp_path),
             patch.object(settings_mod.settings, "listening_audio_cdn_url", ""),
             patch.object(listening_mod, "_load_demo_bank", return_value=({}, {"demo_only_id"})),
-            patch.object(listening_mod, "_load_questions"),
             patch.dict(listening_mod.__dict__, {"_QUESTIONS_BY_ID": {"owned_r7_p4": {"id": "owned_r7_p4", "dialogue": []}}}),
         ):
             r_priv = client.get("/api/v1/listening/audio/owned_r7_p4")
@@ -1493,9 +1488,6 @@ class TestWholeSiteCoreSecurityAndInfra:
         from fastapi.responses import RedirectResponse
 
         rate_limit_records.clear()
-        practice_mod._GUEST_DEMO_BYTES_CACHE.clear()
-        listening_mod._GUEST_QUESTIONS_BYTES_CACHE.clear()
-        mock_mod._GUEST_DEMO_EXAM_BYTES.clear()
         client = TestClient(app)
         r_meta = client.get("/api/v1/practice/meta")
         assert r_meta.status_code == 200 and "s-maxage=300" in r_meta.headers.get("cache-control", "")
@@ -1760,6 +1752,58 @@ class TestBadgeExamsAndXpScaling:
             assert r_stat.status_code == 200
             assert r_stat.json()["active_attempt"] is None
             assert r_stat.json()["global_cooldown_until"] is not None
+
+
+class TestLoadingSpeedOptimizations:
+    def test_meta_includes_sub_type_counts_and_avoids_pool_load(self):
+        rate_limit_records.clear()
+        client = TestClient(app)
+
+        r_all = client.get("/api/v1/practice/meta")
+        assert r_all.status_code == 200
+        body = r_all.json()
+        assert "sub_type_counts" in body
+        assert body["sub_type_counts"].get("vocabulary_N5_kanji_reading", 0) > 0
+        assert body["sub_type_counts"].get("listening_N1_task_comprehension", 0) > 0
+
+        with (
+            patch.object(practice_mod, "warm_data_files", side_effect=AssertionError("should use O(1) meta cache")),
+            patch.object(practice_mod, "get_listening_level_deck", side_effect=AssertionError("should use O(1) meta cache")),
+            patch.object(practice_mod, "get_deck", side_effect=AssertionError("should use O(1) meta cache")),
+        ):
+            r_filt = client.get(
+                "/api/v1/practice/meta",
+                params={"category": "listening", "level": "N1", "sub_type": "task_comprehension"},
+            )
+            assert r_filt.status_code == 200
+            assert r_filt.json()["full_count"] == body["sub_type_counts"]["listening_N1_task_comprehension"]
+
+            r_lvl = client.get(
+                "/api/v1/practice/meta",
+                params={"category": "kanji", "level": "N5"},
+            )
+            assert r_lvl.status_code == 200
+            assert r_lvl.json()["full_count"] == body["full_counts"]["kanji_N5"]
+
+    def test_sharded_listening_deck_and_card_lookup(self):
+        from src.services.data_loader import clear_deck_registry, find_listening_card_by_id, get_listening_level_deck
+
+        clear_deck_registry()
+        n5 = get_listening_level_deck("N5")
+        assert len(n5) == 200
+        assert all(r.get("jlpt_level") == "N5" for r in n5)
+
+        sample_id = n5[0]["id"]
+        found = find_listening_card_by_id(sample_id)
+        assert found is not None
+        assert found["id"] == sample_id
+        assert found.get("jlpt_level") == "N5"
+
+        r_exam = TestClient(app).get("/api/v1/mock-exam/generate", params={"level": "N5"})
+        assert r_exam.status_code == 200
+        exam_body = r_exam.json()
+        assert len(exam_body["part2"]["questions"]) > 0
+
 
 
 

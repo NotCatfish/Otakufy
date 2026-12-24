@@ -57,10 +57,17 @@ export async function GET(req, context) {
       }
     }
 
+    const lastActiveMs = profile.last_active ? Date.parse(profile.last_active) : NaN;
+    const effectiveStreak =
+      Number.isFinite(lastActiveMs) && Date.now() - lastActiveMs <= 86400000
+        ? (profile.streak || 0)
+        : 0;
+
     return NextResponse.json(
       {
         profile: {
           ...profile,
+          streak: effectiveStreak,
           overall_accuracy: overallAccuracy,
         },
       },
