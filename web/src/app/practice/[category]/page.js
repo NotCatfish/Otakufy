@@ -6,7 +6,7 @@ export const revalidate = 86400;
 
 const CATEGORY_SEO = {
   kana: {
-    title: 'Free Hiragana & Katakana Practice Flashcards',
+    title: 'Free Hiragana & Katakana Flashcards',
     description:
       'Master all 245 Hiragana & Katakana characters (gojuon, dakuten, yoon, extended katakana) with instant Kotoba-style quizzes and SRS — free, no login.',
     heading: 'Japanese Kana Practice Guide (Hiragana & Katakana)',
@@ -18,7 +18,7 @@ const CATEGORY_SEO = {
     ],
   },
   kanji: {
-    title: 'Free JLPT Kanji Practice & SRS Flashcards (N5–N1)',
+    title: 'Free JLPT Kanji Flashcards & SRS (N5–N1)',
     description:
       'Master 5,910+ JLPT N5–N1 Japanese kanji readings and meanings with Kotoba-style rapid flashcards and adaptive SRS — 100% free, no login required.',
     heading: 'Japanese Kanji Practice Guide (JLPT N5–N1)',
@@ -32,7 +32,7 @@ const CATEGORY_SEO = {
     ],
   },
   vocabulary: {
-    title: 'Free JLPT Vocabulary Practice & SRS Quizzes (N5–N1)',
+    title: 'Free JLPT Vocabulary Quizzes & SRS (N5–N1)',
     description:
       'Practice 4,998+ high-frequency Japanese vocabulary questions across reading, writing, paraphrase, and usage for JLPT N5–N1 — free with no login required.',
     heading: 'Japanese Vocabulary Practice Guide (JLPT N5–N1)',
@@ -46,7 +46,7 @@ const CATEGORY_SEO = {
     ],
   },
   grammar: {
-    title: 'Free JLPT Grammar Practice & Sentence Quizzes (N5–N1)',
+    title: 'Free JLPT Grammar Practice Quizzes (N5–N1)',
     description:
       'Drill 1,995+ Japanese grammar patterns, particles, sentence scrambles, and JLPT N5–N1 fill-in-the-blank quizzes with instant feedback — free with no login.',
     heading: 'Japanese Grammar Practice Guide (JLPT N5–N1)',
@@ -60,7 +60,7 @@ const CATEGORY_SEO = {
     ],
   },
   comprehension: {
-    title: 'Free JLPT Reading Comprehension Practice (N5–N1)',
+    title: 'Free JLPT Reading Comprehension (N5–N1)',
     description:
       'Train Japanese reading speed and comprehension with 1,179+ JLPT N5–N1 passages, toggleable furigana, and multi-question drills — free with no login.',
     heading: 'Japanese Reading Comprehension Guide (JLPT N5–N1)',
@@ -73,7 +73,7 @@ const CATEGORY_SEO = {
     ],
   },
   listening: {
-    title: 'Free JLPT Listening Practice with Audio (N5–N1)',
+    title: 'Free JLPT Listening Audio Drills (N5–N1)',
     description:
       'Improve Japanese listening comprehension with 1,000+ pre-rendered native Japanese audio questions across JLPT N5–N1 — free with no login required.',
     heading: 'Japanese Listening Practice Guide (JLPT N5–N1)',
@@ -86,7 +86,7 @@ const CATEGORY_SEO = {
     ],
   },
   random: {
-    title: 'Free Random JLPT Mixed Practice (15,000+ Questions)',
+    title: 'Free Random JLPT Practice (15,000+ Qs)',
     description:
       'Drill a randomized mix of 15,082+ JLPT N5–N1 Kanji, Vocabulary, Grammar, Reading, and Listening questions in one continuous session — free with no login.',
     heading: 'Mixed JLPT Random Practice (All Categories)',

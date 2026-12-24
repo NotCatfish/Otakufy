@@ -2,7 +2,7 @@ import MockExamClient from '@/features/mock-exam/components/MockExamClient';
 import { serializeJsonLd } from '@/lib/sanitize';
 
 export const metadata = {
-  title: 'Free JLPT Mock Exam Online (N5–N1) — 10,000+ Dynamic Tests',
+  title: 'Free JLPT Mock Exam Online (N5–N1) with Audio',
   description:
     'Take 10,000+ free dynamically generated JLPT N5–N1 mock exams with no login. Official 2-part Written & Listening simulation with timers and Japanese audio.',
   alternates: {
@@ -20,7 +20,7 @@ export const metadata = {
     'Otakufy',
   ],
   openGraph: {
-    title: 'Free JLPT Mock Exam Online (N5–N1) | 10,000+ Dynamic Tests',
+    title: 'Free JLPT Mock Exam Online (N5–N1) with Audio | Otakufy',
     description:
       '10,000+ dynamically generated JLPT N5–N1 mock exams — no two tests are ever the same. Written + Listening simulation with official timing.',
     url: '/mock-exam',
