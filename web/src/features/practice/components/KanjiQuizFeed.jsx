@@ -73,7 +73,7 @@ export default function KanjiQuizFeed({
                 }}
                 aria-label={`View details for ${entry.card?.kanji || ''}`}
                 style={{ borderLeftColor: st.stripeColor }}
-                className="group w-full text-left rounded-xl border-t border-r border-b border-l-4 border-t-[var(--strong-border)] border-r-[var(--strong-border)] border-b-[var(--strong-border)] dark:border-t-white/10 dark:border-r-white/10 dark:border-b-white/10 bg-[var(--card-bg)] dark:bg-[#1e1f22] hover:bg-[var(--surface)] dark:hover:bg-[#26282c] px-4 py-3 sm:px-5 sm:py-3.5 transition-all cursor-pointer shadow-sm"
+                className="group w-full text-left rounded-xl border-t border-r border-b border-l-4 border-t-[var(--strong-border)] border-r-[var(--strong-border)] border-b-[var(--strong-border)] dark:border-t-white/10 dark:border-r-white/10 dark:border-b-white/10 bg-[var(--card-bg)] dark:bg-[#1e1f22] hover:bg-[var(--surface)] dark:hover:bg-[#26282c] px-3 py-3 sm:px-5 sm:py-3.5 transition-all cursor-pointer shadow-sm"
               >
                 {/* Top metadata row */}
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-2">

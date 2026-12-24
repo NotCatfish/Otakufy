@@ -276,11 +276,9 @@ export default function DashboardClient({ initialProfile }) {
                 <div className="text-[10px] text-[var(--muted-text)] tracking-[0.16em] uppercase mb-1">
                   <RevealText text={t("LEVEL")} baseDelay={1.2}  />
                 </div>
-                <div className="text-[12px] text-[var(--foreground)] mb-mono tnum">
-                  <RevealText text={`${toKanji(currentLevelXp)}`} baseDelay={1.4}  />
-                  <span className="opacity-50">
-                    <RevealText text={` / ${toKanji(xpForNext)}`} baseDelay={1.4}  />
-                  </span>
+                <div className="text-[12px] text-[var(--foreground)] mb-mono tnum inline-flex items-baseline justify-center whitespace-nowrap">
+                  <span>{toKanji(currentLevelXp)}</span>
+                  <span className="opacity-50 ml-1">/ {toKanji(xpForNext)}</span>
                 </div>
               </div>
           </div>

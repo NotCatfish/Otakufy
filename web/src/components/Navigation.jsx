@@ -112,13 +112,11 @@ export default function Navigation() {
           </div>
         </div>
 
-        {/* Far Right: Theme Controls & Profile Icon Dropdown */}
-        <div className="flex items-center gap-1.5 sm:gap-4 ml-auto shrink-0">
-          <div className="flex items-center gap-1.5 sm:gap-2 lg:gap-4">
+        {/* Far Right: Theme Controls (desktop) & Profile Icon Dropdown + Hamburger */}
+        <div className="flex items-center gap-1.5 sm:gap-3 ml-auto shrink-0">
+          <div className="hidden md:flex items-center gap-2 lg:gap-4">
             <LanguageToggle />
-            <div className="scale-90 sm:scale-100 origin-center">
-              <ThemeToggle />
-            </div>
+            <ThemeToggle />
           </div>
           <UserMenu />
 
@@ -126,20 +124,29 @@ export default function Navigation() {
           <button
             type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="md:hidden min-w-[40px] min-h-[40px] p-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 flex flex-col justify-center items-center gap-1.5 transition-all text-white"
+            className="md:hidden min-w-[38px] min-h-[38px] p-2 rounded-xl border border-[var(--strong-border)] bg-[var(--card-bg)] text-[var(--foreground)] dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10 dark:text-white flex flex-col justify-center items-center gap-1.5 transition-all shrink-0"
             aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
             aria-expanded={mobileMenuOpen}
           >
-            <span className={`block w-5 h-0.5 bg-current transition-transform duration-300 ${mobileMenuOpen ? "rotate-45 translate-y-2" : ""}`} />
-            <span className={`block w-5 h-0.5 bg-current transition-opacity duration-300 ${mobileMenuOpen ? "opacity-0" : ""}`} />
-            <span className={`block w-5 h-0.5 bg-current transition-transform duration-300 ${mobileMenuOpen ? "-rotate-45 -translate-y-2" : ""}`} />
+            <span className={`block w-4.5 h-0.5 bg-current transition-transform duration-300 ${mobileMenuOpen ? "rotate-45 translate-y-[7px]" : ""}`} />
+            <span className={`block w-4.5 h-0.5 bg-current transition-opacity duration-300 ${mobileMenuOpen ? "opacity-0" : ""}`} />
+            <span className={`block w-4.5 h-0.5 bg-current transition-transform duration-300 ${mobileMenuOpen ? "-rotate-45 -translate-y-[7px]" : ""}`} />
           </button>
         </div>
       </SmoothFade>
 
       {/* Mobile Drawer (< 768px) */}
       {mobileMenuOpen && (
-        <div data-modal="true" role="dialog" className="md:hidden px-4 pt-4 pb-6 mt-3 border-t border-white/10 flex flex-col gap-2 animate-fade-in font-serif">
+        <div data-modal="true" role="dialog" className="md:hidden px-4 pt-3.5 pb-6 mt-3 border-t border-[var(--strong-border)] dark:border-white/10 flex flex-col gap-2 animate-fade-in font-serif">
+          <div className="flex items-center justify-between gap-3 pb-3 mb-1 border-b border-[var(--strong-border)]/60 dark:border-white/10">
+            <span className="text-xs font-sans uppercase tracking-[0.16em] text-[var(--muted-text)] font-semibold">
+              {t("Settings")}
+            </span>
+            <div className="flex items-center gap-2">
+              <LanguageToggle />
+              <ThemeToggle />
+            </div>
+          </div>
           {NAV_LINKS.map(link => {
             const isActive = pathname === link.href || (link.href !== "/" && pathname?.startsWith(link.href));
             return (
@@ -152,7 +159,7 @@ export default function Navigation() {
                   }`}
               >
                 <span>{t(link.label)}</span>
-                {isActive && <span className="text-xs bg-white text-black font-sans px-2 py-0.5 rounded-full uppercase tracking-wider font-bold">{t("Active")}</span>}
+                {isActive && <span className="text-xs bg-[var(--background)] text-[var(--foreground)] font-sans px-2 py-0.5 rounded-full uppercase tracking-wider font-bold">{t("Active")}</span>}
               </TransitionLink>
             );
           })}

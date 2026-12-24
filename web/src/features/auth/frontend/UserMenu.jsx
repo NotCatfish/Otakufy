@@ -259,10 +259,10 @@ export default function UserMenu() {
 
   if (!user) {
     return (
-      <div className="relative flex items-center gap-2">
+      <div className="relative flex items-center gap-1.5 sm:gap-2 shrink-0">
         <Link 
           href="/login"
-          className="min-h-[40px] px-4 py-2 rounded-xl bg-sakura/10 hover:bg-sakura/20 text-sakura border border-sakura/30 dark:bg-white/10 dark:hover:bg-white/20 dark:text-white dark:border-white/20 flex items-center justify-center text-[13px] font-medium tracking-wide transition-all shadow-sm hover:shadow-sakura/10 dark:hover:shadow-none"
+          className="min-h-[36px] sm:min-h-[40px] px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl bg-sakura/10 hover:bg-sakura/20 text-sakura border border-sakura/30 dark:bg-white/10 dark:hover:bg-white/20 dark:text-white dark:border-white/20 flex items-center justify-center text-[12px] sm:text-[13px] font-medium tracking-wide transition-all shadow-sm hover:shadow-sakura/10 dark:hover:shadow-none whitespace-nowrap"
         >
           {t("Sign In")}
         </Link>
@@ -270,11 +270,11 @@ export default function UserMenu() {
           type="button"
           data-trigger="true"
           onClick={() => setDropdownOpen(!dropdownOpen)}
-          className="min-w-[40px] min-h-[40px] flex items-center justify-center cursor-pointer group focus:outline-none"
+          className="min-w-[36px] sm:min-w-[40px] min-h-[36px] sm:min-h-[40px] flex items-center justify-center cursor-pointer group focus:outline-none shrink-0"
           aria-label="Guest profile menu"
           aria-expanded={dropdownOpen}
         >
-          <div className={`rounded-full flex items-center justify-center ring-2 transition-all overflow-hidden w-9 h-9 ${
+          <div className={`rounded-full flex items-center justify-center ring-2 transition-all overflow-hidden w-8 h-8 sm:w-9 sm:h-9 ${
             dropdownOpen
               ? 'ring-[var(--theme-color)] ring-offset-2 ring-offset-[var(--background)]'
               : 'ring-[var(--strong-border)] hover:ring-[var(--theme-color)]'
@@ -286,7 +286,7 @@ export default function UserMenu() {
         {dropdownOpen && (
           <div
             data-dropdown="true"
-            className="absolute top-full right-0 mt-3 w-64 bg-[var(--surface)] border border-[var(--strong-border)] rounded-2xl shadow-2xl overflow-hidden z-[100] animate-slide-up font-serif divide-y divide-[var(--divider)]"
+            className="absolute top-full right-0 mt-3 w-64 max-w-[calc(100vw-2rem)] bg-[var(--surface)] border border-[var(--strong-border)] rounded-2xl shadow-2xl overflow-hidden z-[100] animate-slide-up font-serif divide-y divide-[var(--divider)]"
           >
             <div className="p-4 bg-[var(--surface)] flex items-center gap-3">
               <div className="w-10 h-10 rounded-full shrink-0 overflow-hidden ring-1 ring-[var(--strong-border)]">
@@ -349,7 +349,7 @@ export default function UserMenu() {
       {dropdownOpen && (
         <div 
           data-dropdown="true" 
-          className="absolute top-full right-0 mt-3 w-64 bg-[var(--surface)] border border-[var(--strong-border)] rounded-2xl shadow-2xl overflow-hidden z-[100] animate-slide-up font-serif divide-y divide-[var(--divider)]"
+          className="absolute top-full right-0 mt-3 w-64 max-w-[calc(100vw-2rem)] bg-[var(--surface)] border border-[var(--strong-border)] rounded-2xl shadow-2xl overflow-hidden z-[100] animate-slide-up font-serif divide-y divide-[var(--divider)]"
         >
           {/* User Header Info */}
           <div className="p-4 bg-[var(--surface)] flex items-center gap-3">
