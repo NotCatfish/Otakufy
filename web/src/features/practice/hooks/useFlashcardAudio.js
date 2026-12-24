@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { SETTINGS_KEYS, getSetting } from '../../profile/utils/settingsUtils';
+import { fetchWithGuestPass } from '../../../lib/guestPassClient';
 
 /**
  * Manages TTS audio preloading, LRU Blob URL cache, playback, and auto-audio for FlashcardView.
@@ -41,7 +42,8 @@ export function useFlashcardAudio({
       try {
         const headers = await getAuthHeaders();
         const fetchOpts = signal ? { signal, headers } : { headers };
-        const res = await fetch(url, fetchOpts);
+        const fetcher = headers.Authorization ? fetch : fetchWithGuestPass;
+        const res = await fetcher(url, fetchOpts);
         if (!res.ok) return null;
         const blob = await res.blob();
         if (signal?.aborted || !blob.size) return null;

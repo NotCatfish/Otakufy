@@ -51,50 +51,6 @@ export default function DailyObjectives({ userId, isInitialLoad = false }) {
     const { t, lang } = useLanguage();
     const { quests, loading } = useQuests(userId);
 
-    if (!userId) {
-        return (
-            <div className="mb-card mb-card-static rounded-lg relative overflow-hidden min-h-[220px] flex flex-col">
-                {/* Blurred template background */}
-                <div className="absolute inset-0 p-6 opacity-30 pointer-events-none filter blur-[3px]">
-                    <div className="flex items-center justify-between mb-6">
-                        <div className="w-32 h-6 bg-[var(--foreground)] rounded-md opacity-40"></div>
-                        <div className="w-12 h-4 bg-[var(--foreground)] rounded-md opacity-20"></div>
-                    </div>
-                    <div className="space-y-5">
-                        <div className="flex items-center gap-3">
-                            <div className="w-4 h-4 rounded-sm border border-[var(--foreground)] opacity-30"></div>
-                            <div className="w-48 h-4 bg-[var(--foreground)] rounded-md opacity-20"></div>
-                        </div>
-                        <div className="flex items-center gap-3">
-                            <div className="w-4 h-4 rounded-sm border border-[var(--foreground)] opacity-30"></div>
-                            <div className="w-40 h-4 bg-[var(--foreground)] rounded-md opacity-20"></div>
-                        </div>
-                        <div className="flex items-center gap-3">
-                            <div className="w-4 h-4 rounded-sm border border-[var(--foreground)] opacity-30"></div>
-                            <div className="w-52 h-4 bg-[var(--foreground)] rounded-md opacity-20"></div>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Overlay content */}
-                <div className="absolute inset-0 flex flex-col items-center justify-center bg-[var(--background)]/60 backdrop-blur-[2px] z-10 text-center p-6">
-                    <div className="w-12 h-12 rounded-full bg-[var(--card-bg)] border border-[var(--card-border)] flex items-center justify-center mb-4 shadow-xl">
-                        <Lock className="w-5 h-5 text-[var(--muted-text)]" />
-                    </div>
-                    <h3 className="text-[14px] font-semibold tracking-wide text-[var(--foreground)] mb-1.5">
-                        {t("Authentication Required")}
-                    </h3>
-                    <p className="text-[12px] text-[var(--muted-text)] max-w-[220px] leading-relaxed mb-4">
-                        {t("Log in or create an account to unlock daily quests and earn XP.")}
-                    </p>
-                    <Link href="/login" className="text-[11px] uppercase font-bold border border-[var(--strong-border)] dark:border-white/25 bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] rounded-sm py-1.5 px-4 transition-all">
-                        {t("Log In")}
-                    </Link>
-                </div>
-            </div>
-        );
-    }
-
     if (loading) {
         return (
             <div className="mb-card mb-card-static rounded-lg p-6 flex flex-col justify-center min-h-[200px]">

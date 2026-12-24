@@ -30,11 +30,13 @@ function normalizeQuizRow(row, category) {
     if (typeof opts === 'string') opts = JSON.parse(opts);
     return {
       id: row.id,
+      jlpt_level: row.jlpt_level || 'N5',
       type: row.question_type,
       target: row.target_word,
       text: row.question_text,
       options: Array.isArray(opts) ? shuffleArray(opts) : [],
       answer: row.correct_answer,
+      _ab: row._ab || null,
       _source: effectiveCategory,
       example: row.example_ja
         ? { ja: row.example_ja, ro: row.example_ro, en: row.example_en }
@@ -47,6 +49,7 @@ function normalizeQuizRow(row, category) {
     const finalOpts = row.hide_options_until_reveal ? [...opts] : shuffleArray(opts);
     return {
       id: row.id,
+      jlpt_level: row.jlpt_level || 'N5',
       type: 'listening',
       listeningType: row.question_type,
       situation: row.situation,
@@ -54,6 +57,7 @@ function normalizeQuizRow(row, category) {
       dialogue: row.dialogue || [],
       options: finalOpts,
       answer: row.answer,
+      _ab: row._ab || null,
       hide_options_until_reveal: Boolean(row.hide_options_until_reveal),
       explanation: row.explanation || null,
       audioUrl: `/api/listening/audio/${row.id}`,
@@ -72,12 +76,15 @@ function normalizeQuizRow(row, category) {
       return Object.keys(subQ).map((key) => ({
         id: `${row.id}_${key}`,
         parent_id: row.id,
+        jlpt_level: row.jlpt_level || 'N5',
         type: 'comprehension',
         title: row.target_word,
         passage: row.question_text,
         text: subQ[key].text,
         options: shuffleArray(subQ[key].options || []),
         answer: subA[key],
+        _parent_ab: row._ab || null,
+        _sub_key: key,
         _source: effectiveCategory,
       }));
     } catch (e) {
@@ -89,10 +96,12 @@ function normalizeQuizRow(row, category) {
   const enriched = enrichCardSenses(row);
   return {
     id: row.id,
+    jlpt_level: row.jlpt_level || (effectiveCategory === 'kana' ? 'Hiragana' : 'N5'),
     kanji: row.kanji,
     reading: row.readings || [],
     meaning: row.meanings || [],
     senses: enriched.senses,
+    _ab: row._ab || null,
     example: row.example_ja
       ? { ja: row.example_ja, ro: row.example_ro, en: row.example_en }
       : null,

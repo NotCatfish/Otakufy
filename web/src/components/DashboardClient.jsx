@@ -10,6 +10,7 @@ import DailyObjectives from '@/features/quests/frontend/DailyObjectives';
 import { prefetchCategory } from '@/features/practice/utils/prefetchCategory';
 import { fetchPracticeMeta } from '@/features/practice/services/deckCacheService';
 import { calculateLevelStats, getAutoJlptLevel } from '@/features/profile/utils/levelUtils';
+import { getGuestProgress } from '@/features/guest/guestStore';
 import PageContainer from './PageContainer';
 import RevealText from './RevealText';
 import SmoothFade from './SmoothFade';
@@ -92,6 +93,13 @@ export default function DashboardClient({ initialProfile }) {
 
   useEffect(() => {
     let active = true;
+    const syncGuest = () => {
+      if (!active || initialProfile?.id) return;
+      const gp = getGuestProgress();
+      setDailyXp(gp.daily_xp || 0);
+      setProfile((prev) => (prev?.id ? prev : { xp: gp.xp, streak: gp.streak, daily_xp: gp.daily_xp, daily_xp_date: gp.daily_xp_date, _isGuestLocal: true }));
+    };
+
     if (!initialProfile?.id) {
       const fetchProfile = async () => {
         try {
@@ -101,16 +109,20 @@ export default function DashboardClient({ initialProfile }) {
             if (active) {
               setProfile(data || { id: session.user.id });
             }
+          } else if (active) {
+            syncGuest();
           }
         } finally {
           if (active) setAuthResolved(true);
         }
       };
       fetchProfile();
+      window.addEventListener('otakufy_guest_updated', syncGuest);
     }
 
     return () => {
       active = false;
+      window.removeEventListener('otakufy_guest_updated', syncGuest);
     };
   }, [initialProfile?.id]);
 
@@ -302,11 +314,6 @@ export default function DashboardClient({ initialProfile }) {
             <h2 className="text-lg sm:text-[22px] font-semibold text-[var(--foreground)] tracking-wide">
               <RevealText text={t("study_modules")} baseDelay={2.0} />
             </h2>
-            {authResolved && !profile?.id && (
-              <span className="text-xs sm:text-[14px] tracking-wide px-3 sm:px-3.5 py-1 sm:py-1.5 rounded-full border border-[var(--strong-border)] bg-[var(--surface)] text-[var(--muted-text)] self-start sm:self-auto">
-                {lang === 'ja' ? 'デモモード：30問セット制限中（ログインで全問解放）' : 'Demo Mode: Limited to 30-question set — Sign in to unlock all access'}
-              </span>
-            )}
           </div>
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4 md:gap-6">
             {[

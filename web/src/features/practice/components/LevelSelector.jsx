@@ -47,16 +47,9 @@ export default function LevelSelector({ category, currentTheme, engineState }) {
         <SmoothFade as="h1" delay={0.1} className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-bold mb-6 tracking-tight capitalize text-white">
           {lang === 'ja' ? (category === 'kana' ? '文字' : category === 'vocabulary' ? '単語' : category === 'grammar' ? '文法' : category === 'kanji' ? '漢字' : category === 'comprehension' ? '読解' : category === 'listening' ? '聴解' : category === 'random' ? 'ランダム' : category) : (category === 'kana' ? 'Kana' : category)}
         </SmoothFade>
-        <p className="text-xl md:text-2xl font-medium opacity-60 mb-6 text-white">
+        <p className="text-xl md:text-2xl font-medium opacity-60 mb-12 text-white">
           <RevealText text={lang === 'ja' ? '開始するレベルを選択してください' : 'Select a proficiency level to begin'} baseDelay={0.1} charDelay={0.02} />
         </p>
-        {isGuest && (
-          <span className="text-xs tracking-wide px-4 py-1.5 rounded-full border border-white/15 bg-white/5 text-white/75 mb-12">
-            {lang === 'ja'
-              ? 'デモモード：各レベル30問セットに制限中 — ログインで全問解放'
-              : 'Demo Mode: Limited to 30-question set per level — Sign in to unlock all access'}
-          </span>
-        )}
       </SmoothFade>
 
       <SmoothFade delay={0.1} className="flex flex-wrap justify-center gap-5 w-full max-w-[1040px] mt-4">

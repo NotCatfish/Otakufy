@@ -1,4 +1,5 @@
 import { getClientIp } from './rateLimit.js';
+import { verifyGuestPassCookie } from './guestPass.js';
 
 const PROXY_SECRET =
   process.env.PROXY_SHARED_SECRET ||
@@ -34,10 +35,23 @@ export function buildCleanForwardHeaders(request) {
 }
 
 const ALLOWED_SERVICE_ROUTES = {
-  practice: ['meta', 'demo', 'session', 'advance', 'switch', 'srs-due', 'grade', 'reveal', 'srs-add', 'complete-session', 'kanji-window', 'kanji-batch'],
+  practice: ['meta', 'demo', 'session', 'advance', 'switch', 'srs-due', 'grade', 'reveal', 'srs-add', 'complete-session', 'kanji-window', 'kanji-batch', 'cards-by-ids'],
   listening: ['announcement', 'batch-pack', 'tts', /^audio\/[A-Za-z0-9_-]+$/],
   'mock-exam': ['generate', 'submit-part', 'grade-demo', 'review-details', 'badge/status', 'badge/start', 'badge/save-draft', 'badge/submit'],
 };
+
+function requiresGuestPass(servicePrefix, subPath) {
+  if (servicePrefix === 'practice') {
+    return subPath === 'session' || subPath === 'demo' || subPath === 'cards-by-ids';
+  }
+  if (servicePrefix === 'mock-exam') {
+    return subPath === 'generate' || subPath === 'review-details';
+  }
+  if (servicePrefix === 'listening') {
+    return subPath === 'batch-pack' || subPath === 'tts' || /^audio\/[A-Za-z0-9_-]+$/.test(subPath);
+  }
+  return false;
+}
 
 function isSafeAllowedSubPath(servicePrefix, rawSubPath) {
   let decoded;
@@ -78,6 +92,20 @@ export async function forwardToFastApi(request, { params }, servicePrefix, fallb
 
   try {
     const headers = buildCleanForwardHeaders(request);
+    if (!headers.Authorization && requiresGuestPass(servicePrefix, subPath) && !verifyGuestPassCookie(request)) {
+      return new Response(
+        JSON.stringify({
+          detail: {
+            code: 'TURNSTILE_REQUIRED',
+            message: 'Please complete the quick human verification check to continue.',
+          },
+        }),
+        {
+          status: 403,
+          headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' },
+        }
+      );
+    }
     const isPublicGet = (request.method === 'GET' || request.method === 'HEAD') && !headers.Authorization;
     const init = {
       method: request.method,
@@ -137,8 +165,13 @@ export async function forwardToFastApi(request, { params }, servicePrefix, fallb
       !upstreamCache.includes('no-store') &&
       !upstreamCache.includes('private') &&
       !upstreamCache.includes('no-cache');
-    const isGuestOnlyEdgeRoute = servicePrefix === 'practice' && subPath === 'demo';
-    if (isCacheablePublic && isGuestOnlyEdgeRoute) {
+    const isDynamicGuestRoute =
+      (servicePrefix === 'practice' && (subPath === 'session' || subPath === 'demo' || subPath === 'cards-by-ids')) ||
+      (servicePrefix === 'mock-exam' && subPath === 'generate');
+    const isEdgeCacheableMeta = servicePrefix === 'practice' && subPath === 'meta';
+    if (isDynamicGuestRoute) {
+      respHeaders['Cache-Control'] = 'private, no-store';
+    } else if (isCacheablePublic && isEdgeCacheableMeta) {
       const publicCdnHeader = 'public, s-maxage=300, stale-while-revalidate=86400';
       respHeaders['Cache-Control'] = 'public, max-age=60, s-maxage=300, stale-while-revalidate=86400';
       respHeaders['CDN-Cache-Control'] = publicCdnHeader;

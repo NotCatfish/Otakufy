@@ -9,6 +9,7 @@ import {
   advancePracticeBatch,
   buildDeckCacheKey,
   buildSaveKey,
+  fetchCardsByIds,
   fetchKanjiWindow,
   fetchSrsDueCards,
   getDbVocabType,
@@ -20,7 +21,13 @@ import {
   switchPracticeBatch,
   writeDeckCache,
 } from '../services/deckCacheService';
-import { decodeKanjiAnswerBlob } from '../utils/kanjiObfuscator';
+import { decodeAnswerBlob, decodeKanjiAnswerBlob } from '../utils/kanjiObfuscator';
+import {
+  getGuestDueSrsItems,
+  recordGuestCardResult,
+  recordGuestSessionComplete,
+  recordGuestSrsAttempt,
+} from '../../guest/guestStore';
 import { persistQuizCompletion } from '../services/quizCompletionService';
 import {
   buildNormalizedSessionDeck,
@@ -159,7 +166,7 @@ export const useQuizEngine = (category) => {
     if (!activeMk) return;
 
     while (kanjiBatchBufferRef.current.length > 0) {
-      const chunk = kanjiBatchBufferRef.current.splice(0, 5);
+      const chunk = kanjiBatchBufferRef.current.splice(0, 3);
       const syncPromise = ensureQuizSessionId(initialQueueLength || queue.length)
         .then((activeSessionId) =>
           submitKanjiBatch(
@@ -184,7 +191,7 @@ export const useQuizEngine = (category) => {
     const neededIds = (cardsSlice || [])
       .map((c) => (c?.id != null ? String(c.id) : ''))
       .filter((id) => id && !kanjiWindowCacheRef.current.has(id) && !kanjiWindowInFlightRef.current.has(id))
-      .slice(0, 5);
+      .slice(0, 3);
     if (neededIds.length === 0) return;
 
     neededIds.forEach((id) => kanjiWindowInFlightRef.current.add(id));
@@ -281,13 +288,17 @@ export const useQuizEngine = (category) => {
     const {
       data: { user },
     } = await supabase.auth.getUser();
+    let hydratedCards = [];
     if (!user) {
-      setAppState('srs_unauth');
-      setLevel(null);
-      return null;
+      const dueLocal = getGuestDueSrsItems(category === 'random' ? null : category, 100);
+      if (dueLocal.length > 0) {
+        hydratedCards = await fetchCardsByIds(
+          dueLocal.map((r) => ({ item_id: r.item_id, category: r.category }))
+        );
+      }
+    } else {
+      hydratedCards = await fetchSrsDueCards(category === 'random' ? null : category);
     }
-
-    const hydratedCards = await fetchSrsDueCards(category === 'random' ? null : category);
     if (!hydratedCards || hydratedCards.length === 0) {
       const fallback = parseInitialQuizParam('fallback', null);
       if (fallback) {
@@ -427,22 +438,10 @@ export const useQuizEngine = (category) => {
       return;
     }
 
-    if (isGuest && amount > 30 && level !== 'SRS') {
-      setGateModalState({
-        isOpen: true,
-        variant: 'guest_limit',
-        requestedAmount: amount,
-        remainingSeconds: 0,
-      });
-      return;
-    }
-
-    const maxPossible = (!isGuest && level !== 'SRS')
+    const maxPossible = level !== 'SRS'
       ? Math.max(deckData.length, Number(totalDbCount) || 0)
       : deckData.length;
-    const effectiveAmount = isGuest
-      ? Math.min(amount, 30, deckData.length)
-      : Math.min(amount, maxPossible);
+    const effectiveAmount = Math.min(amount, maxPossible);
     const initialBatchAmount = Math.min(effectiveAmount, deckData.length);
     const { sessionDeck, finalAmount } = buildNormalizedSessionDeck(deckData, category, initialBatchAmount);
     const targetSessionLength = effectiveAmount > deckData.length ? effectiveAmount : sessionDeck.length;
@@ -480,7 +479,7 @@ export const useQuizEngine = (category) => {
         kanjiWindowInFlightRef.current.clear();
         kanjiBatchBufferRef.current = [];
         pendingSyncPromisesRef.current.clear();
-        prefetchKanjiWindow(sessionDeck.slice(0, 5));
+        prefetchKanjiWindow(sessionDeck.slice(0, 3));
       }
     }
   };
@@ -537,6 +536,71 @@ export const useQuizEngine = (category) => {
     applyOutcomeState(card, outcome, undefined, false);
   };
 
+  const decodeGuestReveal = (card) => {
+    if (!card) return {};
+    if (card._source === 'comprehension' && card._parent_ab && card.parent_id && card._sub_key) {
+      const parentDecoded = decodeAnswerBlob(String(card.parent_id), card._parent_ab);
+      const ans = parentDecoded?.answers?.[card._sub_key];
+      return ans !== undefined ? { answer: ans } : {};
+    }
+    if (card._ab && card.id != null) {
+      return decodeAnswerBlob(String(card.id), card._ab) || {};
+    }
+    return {};
+  };
+
+  const applyGuestLocalOutcome = (card, outcome, isReveal = false) => {
+    const isCorrect = outcome === 'correct' && !isReveal;
+    const itemId = String(card.id);
+    const isFirstAttempt = !sessionAttemptsRef.current.has(itemId);
+    sessionAttemptsRef.current.add(itemId);
+    const nextStreak = isCorrect ? currentStreak + 1 : 0;
+
+    let passedSrs = isCorrect;
+    if (level === 'SRS') {
+      const srsRes = recordGuestSrsAttempt(
+        card._source || category,
+        String(card.parent_id || card.id),
+        isCorrect,
+        isReveal
+      );
+      passedSrs = Boolean(srsRes?.passed_srs);
+    }
+
+    if (isFirstAttempt) {
+      const gRes = recordGuestCardResult({
+        category: card._source || category,
+        jlptLevel: card.jlpt_level || (level && level !== 'SRS' ? level : 'N5'),
+        isCorrect,
+        currentStreak: nextStreak,
+        awardXp: true,
+        card,
+      });
+      if (gRes?.earnedXp > 0) {
+        setScore((prev) => prev + gRes.earnedXp);
+      }
+      if (gRes?.leveledUpTo) {
+        setLeveledUpTo(gRes.leveledUpTo);
+      }
+    }
+
+    if (isCorrect) {
+      setStatus('correct');
+      setCorrectCount((prev) => prev + 1);
+      setCurrentStreak((prev) => {
+        const next = prev + 1;
+        setMaxStreak((m) => Math.max(m, next));
+        return next;
+      });
+      if (!passedSrs) setQueue((prev) => [...prev, reshuffleCard(card)]);
+    } else {
+      setStatus(outcome);
+      setCurrentStreak(0);
+      setFailedItems((prev) => (prev.find((item) => item.id === card.id) ? prev : [...prev, card]));
+      setQueue((prev) => [...prev, reshuffleCard(card)]);
+    }
+  };
+
   const handleVocabAnswer = async (selectedOption) => {
     if (status !== 'idle' || gradingInFlightRef.current) return;
     setReadingInput(selectedOption);
@@ -544,7 +608,12 @@ export const useQuizEngine = (category) => {
     if (!currentCard) return;
 
     if (isGuest) {
-      recordOutcome(currentCard, selectedOption === currentCard.answer ? 'correct' : 'incorrect');
+      const reveal = decodeGuestReveal(currentCard);
+      const updatedCard = { ...currentCard, ...reveal };
+      applyServerRevealToCurrentCard(reveal);
+      const expected = updatedCard.answer;
+      const isOk = expected !== undefined && expected !== null && String(selectedOption) === String(expected);
+      applyGuestLocalOutcome(updatedCard, isOk ? 'correct' : 'incorrect', false);
       return;
     }
 
@@ -590,18 +659,24 @@ export const useQuizEngine = (category) => {
     if (!currentCard) return false;
 
     if (isGuest) {
+      const reveal = decodeGuestReveal(currentCard);
+      const updatedCard = { ...currentCard, ...reveal };
+      applyServerRevealToCurrentCard(reveal);
       const isReadingCorrect = isReadingFilled
-        ? validateField(readingInput, currentCard.reading, true)
+        ? validateField(readingInput, updatedCard.reading, true)
         : false;
       const isMeaningCorrect = isMeaningFilled
-        ? validateField(meaningInput, currentCard.meaning, false)
+        ? validateField(meaningInput, updatedCard.meaning, false)
         : false;
       const isCardCorrect =
         skipEnglish && !isMeaningFilled ? isReadingCorrect : isReadingCorrect && isMeaningCorrect;
 
-      if (isCardCorrect) recordOutcome(currentCard, 'correct');
-      else if (isReadingCorrect || isMeaningCorrect) recordOutcome(currentCard, 'partial');
-      else recordOutcome(currentCard, 'incorrect');
+      const outcome = isCardCorrect
+        ? 'correct'
+        : isReadingCorrect || isMeaningCorrect
+          ? 'partial'
+          : 'incorrect';
+      applyGuestLocalOutcome(updatedCard, outcome, false);
       return true;
     }
 
@@ -634,7 +709,7 @@ export const useQuizEngine = (category) => {
           meaning_input: meaningInput,
           skip_english: Boolean(skipEnglish),
         });
-        if (kanjiBatchBufferRef.current.length >= 5) {
+        if (kanjiBatchBufferRef.current.length >= 3) {
           flushKanjiBatch();
         }
         return true;
@@ -678,7 +753,10 @@ export const useQuizEngine = (category) => {
     if (!currentCard) return;
 
     if (isGuest) {
-      recordOutcome(currentCard, 'incorrect');
+      const reveal = decodeGuestReveal(currentCard);
+      const updatedCard = { ...currentCard, ...reveal };
+      applyServerRevealToCurrentCard(reveal);
+      applyGuestLocalOutcome(updatedCard, 'incorrect', true);
       return;
     }
 
@@ -697,7 +775,7 @@ export const useQuizEngine = (category) => {
           meaning_input: '',
           skip_english: category === 'kana',
         });
-        if (kanjiBatchBufferRef.current.length >= 5) {
+        if (kanjiBatchBufferRef.current.length >= 3) {
           flushKanjiBatch();
         }
         return;
@@ -746,7 +824,7 @@ export const useQuizEngine = (category) => {
   };
 
   const refillNextRollingBatch = async (uptoIdx, { throwOnError = false } = {}) => {
-    if (isGuest || !practiceModeKey || level === 'SRS') return 0;
+    if (!practiceModeKey || level === 'SRS') return 0;
     if (rollingAdvancePromiseRef.current) return rollingAdvancePromiseRef.current;
 
     const currentQueue = queueRef.current;
@@ -758,8 +836,25 @@ export const useQuizEngine = (category) => {
 
     const run = (async () => {
       try {
-        const res = await advancePracticeBatch({ modeKey: practiceModeKey, completedIds });
-        const returnedCards = Array.isArray(res?.cards) ? res.cards : [];
+        let returnedCards = [];
+        if (isGuest) {
+          const { apiCategory, apiSubType } = resolvePracticeApiQuery(category, vocabType);
+          const excludeIds = currentQueue
+            .map((item) => String(item.parent_id || item.id))
+            .filter(Boolean)
+            .slice(-200);
+          const res = await startOrResumePracticeSession({
+            category: apiCategory,
+            level,
+            subType: apiSubType,
+            amount: Math.min(100, remainingNeeded),
+            excludeIds,
+          });
+          returnedCards = Array.isArray(res?.cards) ? res.cards : [];
+        } else {
+          const res = await advancePracticeBatch({ modeKey: practiceModeKey, completedIds });
+          returnedCards = Array.isArray(res?.cards) ? res.cards : [];
+        }
         if (returnedCards.length === 0) return 0;
 
         setDeckData(returnedCards);
@@ -795,7 +890,7 @@ export const useQuizEngine = (category) => {
   };
 
   useEffect(() => {
-    if (appState !== 'playing' || isGuest || !practiceModeKey || level === 'SRS') return;
+    if (appState !== 'playing' || !practiceModeKey || level === 'SRS') return;
     if (!Array.isArray(queue) || queue.length === 0) return;
     if (queue.length >= targetQueueLengthRef.current) return;
     if (currentIndex >= queue.length - 15) {
@@ -811,7 +906,7 @@ export const useQuizEngine = (category) => {
     }, 300);
 
     if (currentIndex + 1 >= queue.length) {
-      if (!isGuest && practiceModeKey && level !== 'SRS' && queue.length < targetQueueLengthRef.current) {
+      if (practiceModeKey && level !== 'SRS' && queue.length < targetQueueLengthRef.current) {
         try {
           const added = await refillNextRollingBatch(currentIndex, { throwOnError: true });
           if (added > 0) {
@@ -828,6 +923,16 @@ export const useQuizEngine = (category) => {
       }
 
       setAppState('finished');
+      if (isGuest) {
+        const gComp = recordGuestSessionComplete({
+          queueLength: initialQueueLength || queue.length,
+          correctCount,
+          hadFailure: failedItems.length > 0,
+        });
+        if (gComp?.leveledUpTo) setTimeout(() => setLeveledUpTo(gComp.leveledUpTo), 500);
+        setXpSaved(true);
+        return;
+      }
       setIsSavingXP(true);
       if (!isGuest && practiceModeKey && level !== 'SRS') {
         const completedIds = getCompletedIdsUpTo(queue, queue.length - 1);
@@ -875,10 +980,10 @@ export const useQuizEngine = (category) => {
   useEffect(() => {
     if (appState !== 'playing' || !isWindowBatchedCategory || isGuest || level === 'SRS') return;
     if (!Array.isArray(queue) || queue.length === 0) return;
-    const windowStart = Math.floor(currentIndex / 5) * 5;
-    prefetchKanjiWindow(queue.slice(windowStart, windowStart + 5));
-    if (currentIndex >= windowStart + 2 && windowStart + 5 < queue.length) {
-      prefetchKanjiWindow(queue.slice(windowStart + 5, windowStart + 10));
+    const windowStart = Math.floor(currentIndex / 3) * 3;
+    prefetchKanjiWindow(queue.slice(windowStart, windowStart + 3));
+    if (currentIndex >= windowStart + 1 && windowStart + 3 < queue.length) {
+      prefetchKanjiWindow(queue.slice(windowStart + 3, windowStart + 6));
     }
   }, [appState, currentIndex, queue, category, isGuest, level, practiceModeKey]);
 
@@ -950,31 +1055,25 @@ export const useQuizEngine = (category) => {
   };
 
   const handleSwitchDeck = async () => {
-    if (isGuest || !practiceModeKey) {
-      setGateModalState({
-        isOpen: true,
-        variant: 'guest_limit',
-        requestedAmount: 31,
-        remainingSeconds: 0,
-      });
-      return;
-    }
     try {
+      if (isGuest) {
+        const { apiCategory, apiSubType } = resolvePracticeApiQuery(category, vocabType);
+        const res = await startOrResumePracticeSession({
+          category: apiCategory,
+          level,
+          subType: apiSubType,
+          amount: Math.min(100, parseInt(cardAmount, 10) || 100),
+          excludeIds: deckData.map((c) => String(c.id)).slice(0, 200),
+        });
+        if (Array.isArray(res?.cards)) setDeckData(res.cards);
+        return;
+      }
       const res = await switchPracticeBatch({ modeKey: practiceModeKey, amount: parseInt(cardAmount, 10) || 100 });
       if (Array.isArray(res?.cards)) {
         setDeckData(res.cards);
       }
     } catch (err) {
-      if (err?.status === 429) {
-        setGateModalState({
-          isOpen: true,
-          variant: 'switch_cooldown',
-          requestedAmount: 0,
-          remainingSeconds: err?.detail?.remaining_seconds || 1800,
-        });
-      } else {
-        setValidationError(err?.message || 'Unable to switch deck.');
-      }
+      setValidationError(err?.message || 'Unable to switch deck.');
     }
   };
 

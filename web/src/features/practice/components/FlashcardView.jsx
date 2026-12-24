@@ -112,7 +112,9 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
     }
     textToSpeak = (textToSpeak || '').trim();
     if (!textToSpeak) return null;
-    return `/api/listening/tts?text=${encodeURIComponent(textToSpeak.slice(0, 600))}`;
+    const cardId = encodeURIComponent(String(card.parent_id || card.id || ''));
+    const qsCat = encodeURIComponent(String(cardCat || 'kanji'));
+    return `/api/listening/tts?text=${encodeURIComponent(textToSpeak.slice(0, 600))}&cat=${qsCat}&id=${cardId}`;
   };
 
   const { playAudio, stopAudio, resolveAudioUrl } = useFlashcardAudio({

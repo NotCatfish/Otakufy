@@ -269,9 +269,8 @@ def _derive_kanji_xorshift_seed(item_id: str, salt: bytes) -> int:
     return h or 0x6D2B79F5
 
 
-def obfuscate_kanji_answer_blob(card: dict, item_id: str) -> str:
-    """Obfuscate a Kanji card's reveal payload with a per-card random salt for 5-card windows."""
-    payload = build_card_reveal(card, "kanji")
+def obfuscate_answer_blob(payload: dict, item_id: str) -> str:
+    """Obfuscate a reveal/answer payload with a per-card random salt (light anti-cheat XOR)."""
     plain = dumps_json_bytes(payload)
     salt = os.urandom(8)
     x = _derive_kanji_xorshift_seed(str(item_id), salt)
@@ -282,6 +281,29 @@ def obfuscate_kanji_answer_blob(card: dict, item_id: str) -> str:
         x ^= (x << 5) & 0xFFFFFFFF
         out[i] = b ^ (x & 0xFF)
     return base64.b64encode(salt + bytes(out)).decode("ascii")
+
+
+def obfuscate_kanji_answer_blob(card: dict, item_id: str) -> str:
+    """Obfuscate a Kanji/Kana card's reveal payload with a per-card random salt."""
+    return obfuscate_answer_blob(build_card_reveal(card, "kanji"), str(item_id))
+
+
+def build_guest_obfuscated_card(card: dict, category: str) -> dict:
+    """Strip plaintext answers from a card and attach a salted obfuscated `_ab` blob for client grading."""
+    cat = (category or card.get("_source") or "kanji").strip().lower()
+    if cat == "all":
+        cat = str(card.get("_source") or "kanji").strip().lower()
+    stripped = strip_practice_card_answers(card)
+    item_id = str(card.get("id") or "")
+    if not item_id:
+        return stripped
+    if cat == "comprehension":
+        sub_a = _parse_json_field(card.get("correct_answer"), {})
+        blob_payload = {"answers": sub_a if isinstance(sub_a, dict) else {}}
+    else:
+        blob_payload = build_card_reveal(card, cat)
+    stripped["_ab"] = obfuscate_answer_blob(blob_payload, item_id)
+    return stripped
 
 
 def grade_practice_card(

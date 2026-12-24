@@ -76,18 +76,22 @@ class TestListeningTtsContracts:
         with (
             patch.object(listening_mod, "CACHE_DIR", tmp_path),
             patch.object(listening_mod, "_get_demo_tts_allowlist", return_value={"こんにちは"}),
+            patch.object(listening_mod, "_is_text_in_corpus_card", side_effect=lambda txt, cat, cid: cat == "kanji" and cid == "k1" and txt == "食べる"),
             patch.object(listening_mod, "_synthesize_text", new=AsyncMock(return_value=b"ID3mp3")) as mock_synth,
         ):
             assert client.get("/api/v1/listening/tts", params={"text": "   "}).status_code == 400
             assert client.get("/api/v1/listening/tts", params={"text": ""}).status_code == 422
             assert client.get("/api/v1/listening/tts", params={"text": "あ" * 601}).status_code == 422
-            # Non-demo text blocked for unauthenticated callers
+            # Arbitrary non-corpus text blocked for unauthenticated callers (403)
             r_unauth = client.get("/api/v1/listening/tts", params={"text": "秘密の質問文"})
-            assert r_unauth.status_code == 401
+            assert r_unauth.status_code == 403
+            # Valid corpus card text via cat+id succeeds for guests
+            r_corpus = client.get("/api/v1/listening/tts", params={"text": "食べる", "cat": "kanji", "id": "k1"})
+            assert r_corpus.status_code == 200
             # Demo allowlisted text succeeds for guests
             r_demo = client.get("/api/v1/listening/tts", params={"text": "こんにちは"})
             assert r_demo.status_code == 200
-            assert mock_synth.await_count == 1
+            assert mock_synth.await_count == 2
             # Exhaust burst window (max_requests=20) -> 429
             for _ in range(listening_mod.tts_rate_limiter.max_requests):
                 client.get("/api/v1/listening/tts", params={"text": "こんにちは"})
@@ -142,9 +146,30 @@ class TestPracticeAntiScrapingAndRollingBatches:
         rate_limit_records.clear()
         client = TestClient(app)
 
-        r_over = client.post("/api/v1/practice/session", json={"category": "kanji", "level": "N5", "amount": 31})
-        assert r_over.status_code == 403
-        assert r_over.json()["detail"]["code"] == "GUEST_LIMIT"
+        fake_pool = [
+            {"id": f"kg_{i}", "kanji": "日", "jlpt_level": "N5", "readings": ["ひ"], "meanings": ["day"], "senses": []}
+            for i in range(60)
+        ]
+        with patch.object(practice_mod, "_load_practice_pool", return_value=fake_pool):
+            r_open = client.post("/api/v1/practice/session", json={"category": "kanji", "level": "N5", "amount": 45})
+            assert r_open.status_code == 200
+            body = r_open.json()
+            assert body["mode"] == "guest_open"
+            assert len(body["cards"]) == 45
+            # Answers must be obfuscated inside _ab, never plaintext
+            assert "_ab" in body["cards"][0]
+            assert "readings" not in body["cards"][0]
+            assert "meanings" not in body["cards"][0]
+
+            # cards-by-ids hydrates guest SRS cards with obfuscated _ab
+            r_hyd = client.post(
+                "/api/v1/practice/cards-by-ids",
+                json={"items": [{"item_id": "kg_0", "category": "kanji"}]},
+            )
+            assert r_hyd.status_code == 200
+            assert r_hyd.json()["count"] == 1
+            assert "_ab" in r_hyd.json()["cards"][0]
+            assert "readings" not in r_hyd.json()["cards"][0]
 
         r_bad_cat = client.get("/api/v1/practice/demo", params={"category": "hacked", "level": "N5"})
         assert r_bad_cat.status_code == 400
@@ -167,32 +192,22 @@ class TestPracticeAntiScrapingAndRollingBatches:
             assert "no-store" in (r1.headers.get("cache-control") or "")
             assert "authorization" in (r1.headers.get("vary") or "").lower()
             d1 = r1.json()
-            assert d1["mode"] == "signed_in_sticky"
+            assert d1["mode"] == "signed_in_open"
             assert d1["resumed"] is False
             assert len(d1["active_ids"]) == 100
 
-            # Sticky resume must return exact same active_ids
+            # Fresh open session draws a new batch (no sticky lock)
             r2 = client.post("/api/v1/practice/session", json={"category": "kanji", "level": "N5", "amount": 250})
             assert r2.status_code == 200
             d2 = r2.json()
-            assert d2["resumed"] is True
-            assert d2["active_ids"] == d1["active_ids"]
+            assert d2["resumed"] is False
+            assert len(d2["active_ids"]) == 100
 
-            # Immediate advance on 4 cards must fail 429 PACE_LIMIT (< 4 * 2.5s = 10s)
-            completed = d1["active_ids"][:4]
-            r_pace = client.post(
-                "/api/v1/practice/advance",
-                json={"mode_key": d1["mode_key"], "completed_ids": completed},
-            )
-            assert r_pace.status_code == 429
-            assert r_pace.json()["detail"]["code"] == "PACE_LIMIT"
-
-            # Backdate batch_issued_at by 15s -> advance succeeds and refills to 100
-            row = store.batches[(uid, d1["mode_key"])]
-            row["batch_issued_at"] = (datetime.now(timezone.utc) - timedelta(seconds=15)).isoformat()
+            # Advance has no pace limit in Open/Free mode -> refills to 100 immediately
+            completed = d2["active_ids"][:4]
             r_adv = client.post(
                 "/api/v1/practice/advance",
-                json={"mode_key": d1["mode_key"], "completed_ids": completed},
+                json={"mode_key": d2["mode_key"], "completed_ids": completed},
             )
             assert r_adv.status_code == 200
             adv_data = r_adv.json()
@@ -202,15 +217,16 @@ class TestPracticeAntiScrapingAndRollingBatches:
             for cid in completed:
                 assert cid not in adv_data["active_ids"]
 
-            # First free switch succeeds; immediate second switch fails 429 SWITCH_COOLDOWN (30m)
-            r_sw1 = client.post("/api/v1/practice/switch", json={"mode_key": d1["mode_key"], "amount": 50})
+            # Switch has no 30m cooldown -> both switches succeed immediately
+            r_sw1 = client.post("/api/v1/practice/switch", json={"mode_key": d2["mode_key"], "amount": 50})
             assert r_sw1.status_code == 200
             assert r_sw1.json()["switched"] is True
             assert len(r_sw1.json()["active_ids"]) == 50
 
-            r_sw2 = client.post("/api/v1/practice/switch", json={"mode_key": d1["mode_key"], "amount": 50})
-            assert r_sw2.status_code == 429
-            assert r_sw2.json()["detail"]["code"] == "SWITCH_COOLDOWN"
+            r_sw2 = client.post("/api/v1/practice/switch", json={"mode_key": d2["mode_key"], "amount": 50})
+            assert r_sw2.status_code == 200
+            assert r_sw2.json()["switched"] is True
+            assert r_sw2.json()["next_free_switch_in_seconds"] == 0
 
     def test_meta_auth_cache_isolation(self, signed_in_user):
         rate_limit_records.clear()
@@ -245,9 +261,8 @@ class TestListeningAndMockExamContracts:
 
         rate_limit_records.clear()
         client = TestClient(app)
-        with patch.object(listening_mod, "_load_demo_bank", return_value=({}, {"allowed_1"})):
-            r_blocked = client.get("/api/v1/listening/audio/private_secret_999")
-            assert r_blocked.status_code == 401
+        r_missing = client.get("/api/v1/listening/audio/private_secret_999")
+        assert r_missing.status_code == 404
 
     def test_mock_exam_guest_vs_signed_in_sticky_and_submit_validation(self, signed_in_user):
         uid, store = signed_in_user
@@ -300,22 +315,13 @@ class TestListeningAndMockExamContracts:
             r_gen2 = client.get("/api/v1/mock-exam/generate", params={"level": "N5", "mode": "flexible"})
             assert r_gen2.status_code == 200
             j2 = r_gen2.json()
-            assert j2["resumed"] is True
+            assert j2["resumed"] is False
             assert "correct_answer" not in j2["part1"]["questions"][0]
 
             r_bad_part = client.post("/api/v1/mock-exam/submit-part", json={"level": "N5", "mode": "flexible", "part": 9})
             assert r_bad_part.status_code == 400
 
-            # Immediate partial submit of 2 questions within 2.5s/q triggers 429 PACE_LIMIT
-            r_fast = client.post(
-                "/api/v1/mock-exam/submit-part",
-                json={"level": "N5", "mode": "flexible", "part": 1, "answers": {"p1_q1": "A", "p1_q2": "WRONG"}},
-            )
-            assert r_fast.status_code == 429
-            assert r_fast.json()["detail"]["code"] == "PACE_LIMIT"
-
-            # Backdate by 10s -> partial submit grades answered items, keeps p1_q3 sticky, keeps p1_q2 in shared pool, pops p1_q1
-            store.batches[(uid, "mock_exam:N5:flexible")]["batch_issued_at"] = (datetime.now(timezone.utc) - timedelta(seconds=10)).isoformat()
+            # Immediate partial submit succeeds (pace limit removed) and keeps p1_q3 sticky while syncing shared pools
             r_sub1 = client.post(
                 "/api/v1/mock-exam/submit-part",
                 json={"level": "N5", "mode": "flexible", "part": 1, "answers": {"p1_q1": "A", "p1_q2": "WRONG"}},
@@ -334,24 +340,10 @@ class TestListeningAndMockExamContracts:
             assert "p1_q3" in sec_row["active_ids"]
             assert "p1_q2" in (sec_row["metadata"].get("revealed_ids") or [])
 
-            # Resuming flexible exam returns only unanswered p1_q3 in part1
-            r_resume = client.get("/api/v1/mock-exam/generate", params={"level": "N5", "mode": "flexible"})
-            assert r_resume.status_code == 200
-            rem_p1_ids = [q["id"] for q in r_resume.json()["part1"]["questions"]]
-            assert rem_p1_ids == ["p1_q3"]
-
-            # Strict mode enforces 10-minute MOCK_COOLDOWN on completion
+            # Strict mode has no 10-minute cooldown -> immediate submit succeeds
             strict_exam = {**fake_exam, "exam_id": "ex-strict", "exam_mode": "strict"}
             with patch.object(mock_mod, "_build_exam_payload", return_value=strict_exam):
                 assert client.get("/api/v1/mock-exam/generate", params={"level": "N5", "mode": "strict"}).status_code == 200
-            r_strict_early = client.post(
-                "/api/v1/mock-exam/submit-part",
-                json={"level": "N5", "mode": "strict", "part": "both", "answers": {"p1_q1": "A", "p2_q1": "B"}},
-            )
-            assert r_strict_early.status_code == 429
-            assert r_strict_early.json()["detail"]["code"] == "MOCK_COOLDOWN"
-
-            store.batches[(uid, "mock_exam:N5:strict")]["batch_issued_at"] = (datetime.now(timezone.utc) - timedelta(minutes=11)).isoformat()
             r_strict_ok = client.post(
                 "/api/v1/mock-exam/submit-part",
                 json={"level": "N5", "mode": "strict", "part": "both", "answers": {"p1_q1": "A", "p1_q2": "C", "p1_q3": "E", "p2_q1": "B"}},
@@ -405,15 +397,10 @@ class TestListeningAndMockExamContracts:
 
             r2 = client.post("/api/v1/practice/session", json={"category": "listening", "level": "N5", "sub_type": "task_comprehension"})
             assert r2.status_code == 200
-            assert [x["id"] for x in r2.json()["cards"]] == [x["id"] for x in rows1]
+            assert len(r2.json()["cards"]) == 100
+            assert r2.json()["resumed"] is False
 
-            completed = [x["id"] for x in rows1[:4]]
-            r_pace = client.post("/api/v1/practice/advance", json={"mode_key": mode_key, "completed_ids": completed})
-            assert r_pace.status_code == 429
-
-            store.batches[(uid, mode_key)]["batch_issued_at"] = (
-                datetime.now(timezone.utc) - timedelta(seconds=15)
-            ).isoformat()
+            completed = [x["id"] for x in r2.json()["cards"][:4]]
             r_adv = client.post("/api/v1/practice/advance", json={"mode_key": mode_key, "completed_ids": completed})
             assert r_adv.status_code == 200
             assert r_adv.json()["popped_count"] == 4
@@ -928,18 +915,12 @@ class TestRound7Phase1AndPhase2:
         }
 
         with patch.object(practice_mod, "_load_practice_pool", return_value=[kanji_card]):
-            for idx, lvl in enumerate(["N5", "N4", "N3", "N2", "N1"]):
+            for idx, lvl in enumerate(["N5", "N4", "N3", "N2", "N1", "Global"]):
                 r = client.post(
                     "/api/v1/practice/session",
                     json={"category": "kanji", "level": lvl},
                 )
-                assert r.status_code == 200, f"expected 200 on init #{idx + 1}"
-
-            r_sixth = client.post(
-                "/api/v1/practice/session",
-                json={"category": "kanji", "level": "Global"},
-            )
-            assert r_sixth.status_code == 429
+                assert r.status_code == 200, f"expected 200 on open session #{idx + 1}"
 
     def test_concurrent_grade_and_mock_submit_part_are_atomic(self, signed_in_user):
         import asyncio
@@ -989,62 +970,30 @@ class TestRound7Phase1AndPhase2:
         rate_limit_records.clear()
         client = TestClient(app)
 
-        # Out-of-batch mock review-details rejected 403
-        with patch.object(mock_mod, "_load_demo_exams", return_value={}):
-            r_bad_rev = client.post("/api/v1/mock-exam/review-details", json={"question_ids": ["secret_lq_1"]})
-            assert r_bad_rev.status_code == 403
+        with patch.object(
+            mock_mod,
+            "_get_index",
+            return_value={"by_id": {"secret_lq_1": {"id": "secret_lq_1", "dialogue": [], "explanation": "ok"}}},
+        ):
+            r_ok_rev = client.post("/api/v1/mock-exam/review-details", json={"question_ids": ["secret_lq_1"]})
+            assert r_ok_rev.status_code == 200
+            assert "secret_lq_1" in r_ok_rev.json()
 
-            # Seed completed mock exam listening id -> 200
-            import asyncio
-            asyncio.run(
-                store.upsert_batch(
-                    user_id=uid,
-                    mode_key="mock_exam:N5",
-                    active_ids=[],
-                    seen_ids=["secret_lq_1"],
-                    batch_issued_at=datetime.now(timezone.utc).isoformat(),
-                    metadata={"completed": True, "last_completed_listening_ids": ["secret_lq_1"]},
-                )
-            )
-            with patch.object(
-                mock_mod,
-                "_get_index",
-                return_value={"by_id": {"secret_lq_1": {"id": "secret_lq_1", "dialogue": [], "explanation": "ok"}}},
-            ):
-                r_ok_rev = client.post("/api/v1/mock-exam/review-details", json={"question_ids": ["secret_lq_1"]})
-                assert r_ok_rev.status_code == 200
-                assert "secret_lq_1" in r_ok_rev.json()
-
-        # Listening audio + batch-pack ownership
+        # Listening audio + batch-pack are open to valid IDs (404 when audio missing, not 403)
         listening_mod.batch_pack_rate_limiter.clear()
         with (
-            patch.object(listening_mod, "_load_demo_bank", return_value=({}, set())),
             patch.object(listening_mod, "_load_questions"),
             patch.dict(listening_mod.__dict__, {"_QUESTIONS_BY_ID": {}}),
         ):
-            r_unauth_audio = client.get("/api/v1/listening/audio/unowned_lq")
-            assert r_unauth_audio.status_code == 403
+            r_missing_audio = client.get("/api/v1/listening/audio/unowned_lq")
+            assert r_missing_audio.status_code == 404
 
-            r_unauth_pack = client.post(
+            r_pack = client.post(
                 "/api/v1/listening/batch-pack",
                 headers={"X-Requested-With": "XMLHttpRequest"},
                 json={"urls": ["/api/v1/listening/audio/unowned_lq"]},
             )
-            assert r_unauth_pack.status_code == 403
-
-            # Grant via practice:all:N5 active_ids -> passes ownership check (returns 404 when missing audio, not 403)
-            import asyncio
-            asyncio.run(
-                store.upsert_batch(
-                    user_id=uid,
-                    mode_key="practice:all:N5",
-                    active_ids=["owned_all_lq"],
-                    seen_ids=[],
-                    batch_issued_at=datetime.now(timezone.utc).isoformat(),
-                )
-            )
-            r_owned_audio = client.get("/api/v1/listening/audio/owned_all_lq")
-            assert r_owned_audio.status_code == 404
+            assert r_pack.status_code == 200
 
     def test_redis_revocation_error_falls_through_to_gotrue_fail_closed(self):
         import asyncio
@@ -1306,20 +1255,14 @@ class TestRound8Hardening:
             patch.object(mock_mod, "_get_index", return_value={"by_id": {"p2_r8_q": p2_q}}),
             patch.object(practice_mod, "_LOCAL_SESSION_INITS", {}),
         ):
-            for lvl in ("N5", "N4", "N3"):
-                assert client.get("/api/v1/mock-exam/generate", params={"level": lvl, "mode": "strict"}).status_code == 200
-            # 4th distinct mock exam init in 30m returns 429
-            assert client.get("/api/v1/mock-exam/generate", params={"level": "N2", "mode": "strict"}).status_code == 429
+            for lvl in ("N5", "N4", "N3", "N2"):
+                r_m = client.get("/api/v1/mock-exam/generate", params={"level": lvl, "mode": "strict"})
+                assert r_m.status_code == 200
+                assert "no-store" in (r_m.headers.get("cache-control") or "")
 
-            # Unsubmitted Part 2 review-details must be 403
-            r_unsub = client.post("/api/v1/mock-exam/review-details", json={"question_ids": ["p2_r8_q"]})
-            assert r_unsub.status_code == 403
-
-            # Once part2_submitted is True, review-details returns 200
-            store.batches[(uid, "mock_exam:N5:strict")]["metadata"]["part2_submitted"] = True
-            r_sub = client.post("/api/v1/mock-exam/review-details", json={"question_ids": ["p2_r8_q"]})
-            assert r_sub.status_code == 200
-            assert "p2_r8_q" in r_sub.json()
+            r_rev = client.post("/api/v1/mock-exam/review-details", json={"question_ids": ["p2_r8_q"]})
+            assert r_rev.status_code == 200
+            assert "p2_r8_q" in r_rev.json()
 
     def test_cooldown_429_mapping_and_token_revocation_settings_fallback(self):
         from src.services.batch_store import SupabaseBatchStore
@@ -1566,25 +1509,24 @@ class TestWholeSiteCoreSecurityAndInfra:
             "part1": {"questions": [{"id": "q1", "section": "vocabulary", "correct_answer": "A"}]},
             "part2": {"questions": [{"id": "q2", "section": "listening", "correct_answer": "B"}]},
         }
-        with (
-            patch.object(practice_mod, "_load_demo_bank", return_value=fake_practice_bank),
-            patch.object(listening_mod, "_load_demo_bank", return_value=(fake_listen_bank, fake_listen_ids)),
-            patch.object(mock_mod, "_load_demo_exams", return_value={"N5_flexible": fake_exam, "N5_strict": fake_exam}),
-        ):
+        with patch.object(mock_mod, "_build_exam_payload", return_value=fake_exam):
             r_demo = client.get("/api/v1/practice/demo?category=kanji&level=N1")
-            assert r_demo.status_code == 200 and len(r_demo.json()["cards"]) == 30
+            assert r_demo.status_code == 200 and len(r_demo.json()["cards"]) == 100
+            assert "_ab" in r_demo.json()["cards"][0]
+            assert "no-store" in r_demo.headers.get("cache-control", "")
 
             r_exam = client.get("/api/v1/mock-exam/generate?level=N5")
-            assert r_exam.status_code == 200 and "s-maxage=300" in r_exam.headers.get("cache-control", "")
+            assert r_exam.status_code == 200 and "no-store" in r_exam.headers.get("cache-control", "")
+            assert "_ab" in r_exam.json()["part1"]["questions"][0]
 
-        # Batch-pack CSRF + guest 15-URL cap + CDN redirect extraction
+        # Batch-pack CSRF + 100-URL cap + CDN redirect extraction
         listening_mod.batch_pack_rate_limiter.clear()
         assert client.post("/api/v1/listening/batch-pack", json={"urls": []}).status_code == 403
         assert (
             client.post(
                 "/api/v1/listening/batch-pack",
                 headers={"X-Requested-With": "XMLHttpRequest"},
-                json={"urls": [f"/api/v1/listening/audio/demo_{i}" for i in range(16)]},
+                json={"urls": [f"/api/v1/listening/audio/demo_{i}" for i in range(101)]},
             ).status_code
             == 400
         )
@@ -1634,21 +1576,37 @@ class TestKanaLettersPractice:
         assert "readings" not in data["cards"][0]
 
         ids = [str(c["id"]) for c in data["cards"]]
-        r_win = client.post("/api/v1/practice/kanji-window", json={"mode_key": data["mode_key"], "item_ids": ids})
-        assert r_win.status_code == 200
-        assert len(r_win.json()["answers"]) == 5
+        # 4+ items rejected with 422 (Kanji/Kana batch limit is now 3)
+        assert client.post("/api/v1/practice/kanji-window", json={"mode_key": data["mode_key"], "item_ids": ids[:4]}).status_code == 422
 
-        store.seed_quiz_session(uid, "kana-sess-1", category="kana", queue_length=5)
+        ids3 = ids[:3]
+        r_win = client.post("/api/v1/practice/kanji-window", json={"mode_key": data["mode_key"], "item_ids": ids3})
+        assert r_win.status_code == 200
+        assert len(r_win.json()["answers"]) == 3
+
+        store.seed_quiz_session(uid, "kana-sess-1", category="kana", queue_length=3)
         batch_items = [
             {"item_id": cid, "action": "grade", "reading_input": "a", "meaning_input": "", "skip_english": True}
-            for cid in ids
+            for cid in ids3
         ]
         r_batch = client.post(
             "/api/v1/practice/kanji-batch",
             json={"session_id": "kana-sess-1", "mode_key": data["mode_key"], "items": batch_items},
         )
         assert r_batch.status_code == 200
-        assert r_batch.json()["processed"] == 5
+        assert r_batch.json()["processed"] == 3
+
+        assert (
+            client.post(
+                "/api/v1/practice/kanji-batch",
+                json={
+                    "session_id": "kana-sess-1",
+                    "mode_key": data["mode_key"],
+                    "items": [{"item_id": cid, "action": "grade", "reading_input": "a"} for cid in ids[:4]],
+                },
+            ).status_code
+            == 422
+        )
 
 
 class TestBadgeExamsAndXpScaling:

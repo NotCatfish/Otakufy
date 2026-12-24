@@ -38,3 +38,5 @@ export function decodeKanjiAnswerBlob(itemId, blob) {
     return null;
   }
 }
+
+export const decodeAnswerBlob = decodeKanjiAnswerBlob;

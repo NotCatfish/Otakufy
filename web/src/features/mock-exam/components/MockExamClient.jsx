@@ -14,6 +14,32 @@ import {
   saveStrictSessionDebounced,
 } from '../utils/mockExamStorage';
 import { getAuthHeaders } from '@/features/practice/services/deckCacheService';
+import { fetchWithGuestPass } from '@/lib/guestPassClient';
+import { decodeAnswerBlob } from '@/features/practice/utils/kanjiObfuscator';
+import { computeMockScorecard } from '../utils/mockScoring';
+
+function decodeGuestMockPart(exam, part) {
+  if (!exam) return exam;
+  const includeP1 = part === 1 || part === '1' || part === 'both';
+  const includeP2 = part === 2 || part === '2' || part === 'both';
+  const decodeList = (qs) =>
+    (qs || []).map((q) => {
+      if (!q?._ab || !q?.id) return q;
+      const decoded = decodeAnswerBlob(String(q.id), q._ab);
+      if (!decoded) return q;
+      return {
+        ...q,
+        correct_answer: decoded.answer !== undefined ? decoded.answer : q.correct_answer,
+        dialogue: decoded.dialogue !== undefined ? decoded.dialogue : q.dialogue,
+        explanation: decoded.explanation !== undefined ? decoded.explanation : q.explanation,
+      };
+    });
+  return {
+    ...exam,
+    part1: includeP1 && exam.part1 ? { ...exam.part1, questions: decodeList(exam.part1.questions) } : exam.part1,
+    part2: includeP2 && exam.part2 ? { ...exam.part2, questions: decodeList(exam.part2.questions) } : exam.part2,
+  };
+}
 
 function mergeCorrectAnswersIntoExam(exam, correctAnswers) {
   if (!exam || !correctAnswers || typeof correctAnswers !== 'object') return exam;
@@ -192,7 +218,8 @@ export default function MockExamClient() {
     setErrorMsg('');
     try {
       const headers = await getAuthHeaders();
-      const res = await fetch(
+      const fetcher = headers.Authorization ? fetch : fetchWithGuestPass;
+      const res = await fetcher(
         `/api/mock-exam/generate?level=${encodeURIComponent(selectedLevel)}&mode=${encodeURIComponent(mode)}`,
         { headers }
       );
@@ -311,6 +338,21 @@ export default function MockExamClient() {
           setErrorMsg(err?.message || 'Could not submit Badge Exam.');
           return;
         }
+      } else if (!isSignedIn && strictSession?.exam) {
+        const decodedExam = decodeGuestMockPart(strictSession.exam, 'both');
+        const localScorecard = computeMockScorecard(decodedExam, strictSession?.answers || {});
+        setStrictSession((prev) => {
+          if (!prev) return prev;
+          const next = {
+            ...prev,
+            stage: 'finished',
+            exam: decodedExam,
+            scorecard: localScorecard,
+          };
+          saveStrictSession(next);
+          return next;
+        });
+        return;
       } else {
         const result = await syncMockPartSubmit(
           strictSession?.level || selectedLevel,
@@ -529,6 +571,21 @@ export default function MockExamClient() {
   const handleSubmitPart = useCallback(
     async (partKey) => {
       const flag = partKey === 'part1' ? 'part1Submitted' : 'part2Submitted';
+      if (!isSignedIn && activeSession?.exam) {
+        const partNum = partKey === 'part1' ? 1 : 2;
+        updateActiveSession((session) => {
+          const decodedExam = decodeGuestMockPart(session.exam, partNum);
+          const nextScorecard = computeMockScorecard(decodedExam, session.answers || {});
+          return {
+            ...session,
+            [flag]: true,
+            exam: decodedExam,
+            scorecard: nextScorecard,
+            updatedAt: new Date().toISOString(),
+          };
+        });
+        return;
+      }
       const examLevel = activeSession?.exam?.level || selectedLevel;
       const p2Questions = partKey === 'part2' ? activeSession?.exam?.part2?.questions || [] : null;
       const result = await syncMockPartSubmit(
@@ -567,10 +624,25 @@ export default function MockExamClient() {
         });
       }
     },
-    [activeSession, enrichPart2Review, selectedLevel, syncMockPartSubmit, updateActiveSession]
+    [activeSession, enrichPart2Review, isSignedIn, selectedLevel, syncMockPartSubmit, updateActiveSession]
   );
 
   const handleSubmitAll = useCallback(async () => {
+    if (!isSignedIn && activeSession?.exam) {
+      updateActiveSession((session) => {
+        const decodedExam = decodeGuestMockPart(session.exam, 'both');
+        const nextScorecard = computeMockScorecard(decodedExam, session.answers || {});
+        return {
+          ...session,
+          part1Submitted: true,
+          part2Submitted: true,
+          exam: decodedExam,
+          scorecard: nextScorecard,
+          updatedAt: new Date().toISOString(),
+        };
+      });
+      return;
+    }
     const examLevel = activeSession?.exam?.level || selectedLevel;
     const p2Questions = activeSession?.exam?.part2?.questions || [];
     const result = await syncMockPartSubmit(examLevel, 'flexible', 'both', activeSession?.answers || {});
@@ -660,12 +732,6 @@ export default function MockExamClient() {
         <h1 className="text-3xl sm:text-5xl md:text-6xl font-bold mb-4 sm:mb-6 tracking-tight text-[var(--foreground)]">
           JLPT Mock Exam
         </h1>
-
-        {!isSignedIn && (
-          <p className="text-xs tracking-wide px-4 py-1.5 rounded-full border border-[var(--strong-border)] bg-[var(--surface)] text-[var(--muted-text)] mb-12">
-            Demo Mode: Limited to 30-question set — Sign in to unlock all access
-          </p>
-        )}
 
         <div className="flex flex-wrap justify-center gap-5 w-full max-w-[1040px] mt-4">
           {MOCK_LEVELS.map((lvl) => (

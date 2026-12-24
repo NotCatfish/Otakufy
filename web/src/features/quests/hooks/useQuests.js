@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import QuestRepository from '../repositories/QuestRepository';
 import { getTodayDateString } from '../../profile/utils/timeUtils';
+import { getOrAssignGuestDailyQuests } from '../../guest/guestStore';
 
 export const useQuests = (userId) => {
     const [quests, setQuests] = useState([]);
@@ -9,7 +10,19 @@ export const useQuests = (userId) => {
     const fetchingRef = useRef(false);
 
     useEffect(() => {
-        if (!userId || fetchingRef.current) return;
+        if (!userId) {
+            const loadLocal = () => {
+                setQuests(getOrAssignGuestDailyQuests());
+                setLoading(false);
+            };
+            loadLocal();
+            if (typeof window !== 'undefined') {
+                window.addEventListener('otakufy_guest_updated', loadLocal);
+                return () => window.removeEventListener('otakufy_guest_updated', loadLocal);
+            }
+            return undefined;
+        }
+        if (fetchingRef.current) return undefined;
         fetchingRef.current = true;
         
         const fetchOrAssignQuests = async () => {

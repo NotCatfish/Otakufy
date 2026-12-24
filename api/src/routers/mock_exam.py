@@ -19,6 +19,7 @@ from src.config.security import (
 from src.services.batch_helpers import PUBLIC_CACHE_HEADERS, load_demo_bank_data, pick_unseen_ids
 from src.services.batch_store import BaseBatchStore, InMemoryBatchStore, get_batch_store
 from src.services.data_loader import BoundedBytesCache, dumps_json_bytes, get_deck, loads_json_bytes, read_data_json
+from src.services.practice_grader import obfuscate_answer_blob
 
 router = APIRouter(prefix="/mock-exam", tags=["mock-exam"])
 
@@ -280,7 +281,7 @@ def _build_exam_payload(lvl: str, exam_mode: str = "flexible") -> dict:
     }
 
 
-MOCK_EXAM_COOLDOWN_SECONDS = 600
+MOCK_EXAM_COOLDOWN_SECONDS = 0
 
 
 def _strip_exam_answers(exam_payload: dict) -> dict:
@@ -295,6 +296,30 @@ def _strip_exam_answers(exam_payload: dict) -> dict:
                 "questions": [{k: v for k, v in q.items() if k != "correct_answer"} for q in questions],
             }
     return stripped
+
+
+def _obfuscate_exam_for_guest(exam_payload: dict) -> dict:
+    """Strip plaintext answers and attach salted `_ab` blobs (including listening review details) for client grading."""
+    out = dict(exam_payload)
+    listening_by_id = _get_index("listening_questions.json").get("by_id") or {}
+    for part_key in ("part1", "part2"):
+        part_obj = exam_payload.get(part_key)
+        if not isinstance(part_obj, dict):
+            continue
+        new_qs = []
+        for q in part_obj.get("questions") or []:
+            qid = str(q.get("id") or "")
+            cleaned = {k: v for k, v in q.items() if k != "correct_answer"}
+            blob_payload = {"answer": q.get("correct_answer")}
+            if part_key == "part2" and qid in listening_by_id:
+                row = listening_by_id[qid]
+                blob_payload["dialogue"] = row.get("dialogue") or []
+                blob_payload["explanation"] = row.get("explanation")
+            if qid:
+                cleaned["_ab"] = obfuscate_answer_blob(blob_payload, qid)
+            new_qs.append(cleaned)
+        out[part_key] = {**part_obj, "questions": new_qs}
+    return out
 
 
 def _grade_exam_answers(
@@ -539,60 +564,30 @@ async def generate_mock_exam(
     lvl = level if level in EXAM_CONFIG else "N5"
     exam_mode = "strict" if (mode or "").lower() == "strict" else "flexible"
     response.headers["Vary"] = "Authorization"
-
-    if user_id is None:
-        key = (lvl, exam_mode)
-        cached = _GUEST_DEMO_EXAM_BYTES.get(key)
-        if cached is None:
-            demo_exams = _load_demo_exams()
-            demo_payload = demo_exams.get(f"{lvl}_{exam_mode}")
-            if not demo_payload:
-                raise HTTPException(status_code=404, detail=f"Demo mock exam not found for {lvl} ({exam_mode}).")
-            stripped_demo = _strip_exam_answers({**demo_payload, "mode": "guest_demo", "exam_mode": exam_mode})
-            cached = dumps_json_bytes(stripped_demo)
-            _GUEST_DEMO_EXAM_BYTES.set(key, cached)
-        return Response(content=cached, media_type="application/json", headers=PUBLIC_CACHE_HEADERS)
-
     response.headers["Cache-Control"] = "private, no-store"
 
-    mode_key = f"mock_exam:{lvl}:{exam_mode}"
-    existing = await store.get_batch(user_id, mode_key)
-    if existing:
-        meta = existing.get("metadata") or {}
-        if not meta.get("completed", False) and meta.get("exam_payload"):
-            return {
-                **_strip_exam_answers(meta["exam_payload"]),
-                "mode": "signed_in_sticky",
-                "resumed": True,
-                "part1_submitted": bool(meta.get("part1_submitted", False)),
-                "part2_submitted": bool(meta.get("part2_submitted", False)),
-            }
-
-    if existing is None:
-        await enforce_session_init_quota(
-            user_id,
-            prefix="mock_init",
-            max_inits=3,
-            detail="Too many new mock exams initialized. Please complete an active mock exam or wait 30 minutes.",
-        )
-
-    pool_filter = await _ensure_sticky_section_pools(user_id, store, lvl)
-    token = _ACTIVE_POOL_FILTER.set(pool_filter)
-    try:
+    if user_id is None:
         payload = _build_exam_payload(lvl, exam_mode)
-    finally:
-        _ACTIVE_POOL_FILTER.reset(token)
+        return {
+            **_obfuscate_exam_for_guest(payload),
+            "mode": "guest_open",
+            "resumed": False,
+            "part1_submitted": False,
+            "part2_submitted": False,
+        }
+
+    mode_key = f"mock_exam:{lvl}:{exam_mode}"
+    payload = _build_exam_payload(lvl, exam_mode)
     p1_ids = [str(q["id"]) for q in payload["part1"]["questions"]]
     p2_ids = [str(q["id"]) for q in payload["part2"]["questions"]]
     all_ids = p1_ids + p2_ids
-    prior_seen = list(existing.get("seen_ids") or []) if existing else []
     now_iso = datetime.now(timezone.utc).isoformat()
 
     await store.upsert_batch(
         user_id=user_id,
         mode_key=mode_key,
         active_ids=all_ids,
-        seen_ids=prior_seen,
+        seen_ids=[],
         batch_issued_at=now_iso,
         metadata={
             "completed": False,
@@ -604,7 +599,7 @@ async def generate_mock_exam(
     )
     return {
         **_strip_exam_answers(payload),
-        "mode": "signed_in_sticky",
+        "mode": "signed_in_open",
         "resumed": False,
         "part1_submitted": False,
         "part2_submitted": False,
@@ -665,9 +660,9 @@ async def submit_mock_exam_part(
         mode_key=mode_key,
         part=str(part),
         new_answers=payload.answers or {},
-        cooldown_seconds=MOCK_EXAM_COOLDOWN_SECONDS,
+        cooldown_seconds=0,
         partial_prune=is_flexible,
-        pace_seconds=2.5,
+        pace_seconds=0.0,
     )
     status = submission.get("status")
     if status == "NOT_FOUND":
@@ -732,18 +727,9 @@ async def get_mock_review_details(
     user_id: Optional[str] = Depends(get_optional_verified_user),
     store: BaseBatchStore = Depends(get_batch_store),
 ):
-    q_ids = payload.question_ids
+    q_ids = payload.question_ids[:50]
     if not q_ids:
         return {}
-    if user_id is None:
-        allowed_ids = _allowed_demo_listening_ids()
-        q_ids = [qid for qid in q_ids if str(qid) in allowed_ids]
-        if not q_ids:
-            return {}
-    else:
-        allowed_ids = _allowed_demo_listening_ids() | await store.get_user_authorized_mock_listening_ids(user_id)
-        if any(str(qid) not in allowed_ids for qid in q_ids):
-            raise HTTPException(status_code=403, detail="One or more question IDs are not in your mock exam.")
     by_id = _get_index("listening_questions.json")["by_id"]
     details = {}
     for qid in q_ids:

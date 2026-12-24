@@ -218,12 +218,15 @@ test('Practice UX & TTS: zero speechSynthesis fallback, TTS preload, reveal lock
 
   const backendProxy = readRel(WEB_DIR, 'src/lib/backendProxy.js');
   assert.match(backendProxy, /'tts'/);
-  assert.match(backendProxy, /servicePrefix === 'practice' && subPath === 'demo'/);
+  assert.match(backendProxy, /'cards-by-ids'/);
+  assert.match(backendProxy, /verifyGuestPassCookie/);
+  assert.match(backendProxy, /TURNSTILE_REQUIRED/);
+  assert.match(backendProxy, /isEdgeCacheableMeta = servicePrefix === 'practice' && subPath === 'meta'/);
   assert.match(backendProxy, /NODE_ENV === 'production' \? '' : 'otakufy-local-proxy-secret'/);
 
   const proxyMw = readRel(WEB_DIR, 'src/proxy.js');
   assert.match(proxyMw, /media-src 'self' blob:/);
-  assert.match(proxyMw, /protectedPaths = \['\/profile', '\/friends'\]/);
+  assert.match(proxyMw, /protectedPaths = \['\/friends'\]/);
   assert.match(proxyMw, /reset.*true/);
   assert.match(proxyMw, /api\//);
 });
@@ -638,11 +641,11 @@ test('Round 7 Phase 3 & 4: Dead RPC cleanup, consolidated migration order, workf
     assert.equal(spec, locked, `${dep} version mismatch with package-lock.json`);
   }
 
-  // 5. Furigana unauthenticated caps + authenticated Upstash daily write quota
+  // 5. Furigana Open/Free unauthenticated caps + authenticated Upstash daily write quota
   const furiganaSrc = readRel(WEB_DIR, 'src/app/api/furigana/route.js');
-  assert.match(furiganaSrc, /ANON_FURIGANA_RATE_LIMIT\s*=\s*10/);
-  assert.match(furiganaSrc, /ANON_BATCH_MAX_ITEMS\s*=\s*20/);
-  assert.match(furiganaSrc, /ANON_BATCH_MAX_CHARS\s*=\s*2000/);
+  assert.match(furiganaSrc, /ANON_FURIGANA_RATE_LIMIT\s*=\s*30/);
+  assert.match(furiganaSrc, /ANON_BATCH_MAX_ITEMS\s*=\s*100/);
+  assert.match(furiganaSrc, /ANON_BATCH_MAX_CHARS\s*=\s*10000/);
   assert.match(furiganaSrc, /AUTH_DAILY_CACHE_ROW_LIMIT\s*=\s*200/);
   assert.match(furiganaSrc, /consumeUpstashDailyQuota/);
 
@@ -955,4 +958,100 @@ test('Whole-Site Security Contracts: FuriganaText, Cron, Image SSRF, GDPR Export
   const { getTodayDateString, getRelativeTime } = await import('../src/features/profile/utils/timeUtils.js');
   assert.match(getTodayDateString(), /^\d{4}-\d{2}-\d{2}$/);
   assert.equal(getRelativeTime(new Date().toISOString()), 'Just now');
+});
+
+test('Open/Free Edition: guestPass HMAC signing, guestStore isolation & 3-card Kanji batch contracts', async () => {
+  const {
+    GUEST_PASS_COOKIE_NAME,
+    mintGuestPassCookieValue,
+    verifyGuestPassCookie,
+  } = await import('../src/lib/guestPass.js');
+
+  const origEnv = process.env.NODE_ENV;
+  const origTurnstile = process.env.TURNSTILE_SECRET_KEY;
+  const origSecret = process.env.GUEST_PASS_SECRET;
+
+  try {
+    process.env.NODE_ENV = 'production';
+    process.env.TURNSTILE_SECRET_KEY = 'prod-ts-secret';
+    process.env.GUEST_PASS_SECRET = 'test-guest-pass-hmac-secret-32b';
+
+    const baseReq = new Request('https://otakufy.vercel.app/api/practice/session', {
+      headers: { 'x-vercel-forwarded-for': '203.0.113.25' },
+    });
+    assert.equal(verifyGuestPassCookie(baseReq), false);
+
+    const token = mintGuestPassCookieValue(baseReq, 600);
+    assert.ok(token && token.split('.').length === 3);
+
+    const okReq = new Request('https://otakufy.vercel.app/api/practice/session', {
+      headers: {
+        'x-vercel-forwarded-for': '203.0.113.99', // same /24 subnet
+        cookie: `${GUEST_PASS_COOKIE_NAME}=${encodeURIComponent(token)}`,
+      },
+    });
+    assert.equal(verifyGuestPassCookie(okReq), true);
+
+    const wrongSubnetReq = new Request('https://otakufy.vercel.app/api/practice/session', {
+      headers: {
+        'x-vercel-forwarded-for': '198.51.100.10',
+        cookie: `${GUEST_PASS_COOKIE_NAME}=${encodeURIComponent(token)}`,
+      },
+    });
+    assert.equal(verifyGuestPassCookie(wrongSubnetReq), false);
+
+    const tamperedReq = new Request('https://otakufy.vercel.app/api/practice/session', {
+      headers: {
+        'x-vercel-forwarded-for': '203.0.113.25',
+        cookie: `${GUEST_PASS_COOKIE_NAME}=${encodeURIComponent(token.slice(0, -3) + 'xyz')}`,
+      },
+    });
+    assert.equal(verifyGuestPassCookie(tamperedReq), false);
+  } finally {
+    process.env.NODE_ENV = origEnv;
+    if (origTurnstile === undefined) delete process.env.TURNSTILE_SECRET_KEY;
+    else process.env.TURNSTILE_SECRET_KEY = origTurnstile;
+    if (origSecret === undefined) delete process.env.GUEST_PASS_SECRET;
+    else process.env.GUEST_PASS_SECRET = origSecret;
+  }
+
+  const mem = new Map();
+  const prevStorage = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v)),
+    removeItem: (k) => mem.delete(k),
+  };
+  try {
+    const gs = await import('../src/features/guest/guestStore.js');
+    gs.saveGuestProfile({ username: 'LocalOtaku' });
+    assert.equal(gs.getGuestProfile().username, 'LocalOtaku');
+
+    for (let i = 1; i <= 5; i += 1) {
+      gs.recordGuestCardResult({ category: 'kanji', jlptLevel: 'N5', isCorrect: true, currentStreak: i });
+    }
+    const prog = gs.getGuestProgress();
+    assert.ok(prog.xp >= 5);
+    assert.equal(prog.streak, 1);
+    assert.equal(gs.getGuestStudyStats().kanji.N5.attempts, 5);
+    assert.equal(gs.getOrAssignGuestDailyQuests().length, 4);
+
+    gs.addGuestSrsItems([{ item_id: 's1', category: 'kanji', level: 'N5' }]);
+    assert.equal(gs.getGuestDueSrsItems('kanji').length, 1);
+    assert.equal(gs.recordGuestSrsAttempt('kanji', 's1', true, false).passed_srs, true);
+    assert.equal(gs.getGuestDueSrsItems('kanji').length, 0);
+  } finally {
+    globalThis.localStorage = prevStorage;
+  }
+
+  const guestPassRoute = readRel(WEB_DIR, 'src/app/api/auth/guest-pass/route.js');
+  assert.match(guestPassRoute, /verifyTurnstileToken/);
+  assert.match(guestPassRoute, /httpOnly:\s*true/);
+  assert.match(guestPassRoute, /BaseApiRoute/);
+
+  const engineSrc = readRel(WEB_DIR, 'src/features/practice/hooks/useQuizEngine.js');
+  assert.match(engineSrc, /splice\(0,\s*3\)/);
+  assert.match(engineSrc, /kanjiBatchBufferRef\.current\.length >= 3/);
+  assert.match(engineSrc, /recordGuestCardResult/);
+  assert.match(engineSrc, /decodeGuestReveal/);
 });

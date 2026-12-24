@@ -32,6 +32,7 @@ from src.services.data_loader import (
 )
 from src.services.practice_grader import (
     build_card_reveal,
+    build_guest_obfuscated_card,
     calculate_card_xp,
     calculate_question_xp,
     grade_practice_card,
@@ -41,10 +42,11 @@ from src.services.practice_grader import (
 
 router = APIRouter(prefix="/practice", tags=["practice"])
 
-GUEST_DEMO_LIMIT = 30
+GUEST_DEMO_LIMIT = 100
 MAX_ACTIVE_BATCH = 100
-MIN_SECONDS_PER_CARD = 2.5
-SWITCH_COOLDOWN_SECONDS = 30 * 60
+KANJI_BATCH_MAX = 3
+MIN_SECONDS_PER_CARD = 0.0
+SWITCH_COOLDOWN_SECONDS = 0
 
 VALID_CATEGORIES = ("kanji", "kana", "vocabulary", "grammar", "comprehension", "listening", "all")
 VALID_LEVELS = ("N5", "N4", "N3", "N2", "N1", "Hiragana", "Katakana", "Random", "Global")
@@ -120,35 +122,66 @@ def preload_practice_caches() -> None:
     _build_meta_summary()
 
 
-def _build_guest_demo_payload(cat: str, lvl: str, sub_type: Optional[str], requested: int) -> dict:
-    if requested > GUEST_DEMO_LIMIT:
-        raise HTTPException(
-            status_code=403,
-            detail={
-                "code": "GUEST_LIMIT",
-                "limit": GUEST_DEMO_LIMIT,
-                "requested": requested,
-                "message": "Guest demo is limited to 30 cards per module. Sign in to unlock full decks.",
-            },
-        )
-    demo_bank = _load_demo_bank()
-    demo_pool = _get_demo_practice_items(demo_bank, cat, lvl)
-    if sub_type and sub_type.lower() not in ("random", "all"):
-        st = sub_type.lower()
-        demo_pool = [r for r in demo_pool if (r.get("question_type") or "").lower() == st]
-    full_total = len(_load_practice_pool(cat, lvl, sub_type))
-    cards = demo_pool[: min(requested, GUEST_DEMO_LIMIT)]
+def _infer_card_source(card: dict, fallback_cat: str) -> str:
+    if fallback_cat and fallback_cat != "all":
+        return fallback_cat
+    if card.get("_source"):
+        return str(card["_source"]).lower()
+    if card.get("dialogue") is not None or card.get("audio_url"):
+        return "listening"
+    if card.get("kanji") and card.get("readings") is not None:
+        return "kanji"
+    qt = str(card.get("question_type") or "").lower()
+    if qt in ("kanji_reading", "kanji_writing", "paraphrase", "usage"):
+        return "vocabulary"
+    if qt in ("fill_in_the_blank", "scramble"):
+        return "grammar"
+    if qt == "comprehension" or isinstance(card.get("options"), dict):
+        return "comprehension"
+    return "kanji"
+
+
+def _build_guest_open_payload(
+    cat: str,
+    lvl: str,
+    sub_type: Optional[str],
+    requested: int,
+    exclude_ids: Optional[list[str]] = None,
+) -> dict:
+    pool = _load_practice_pool(cat, lvl, sub_type)
+    target_size = min(max(1, requested), MAX_ACTIVE_BATCH, len(pool)) if pool else 0
+    excl = {str(x) for x in (exclude_ids or []) if x is not None}
+    picked_ids, _ = _pick_unseen_ids(pool, target_size, [], exclude_ids=excl)
+    if len(picked_ids) < target_size and excl:
+        extra_ids, _ = _pick_unseen_ids(pool, target_size - len(picked_ids), [], exclude_ids=set(picked_ids))
+        picked_ids.extend(extra_ids)
+    by_id = _index_by_id(pool)
+    cards = []
+    for qid in picked_ids:
+        raw_card = by_id.get(qid)
+        if not raw_card:
+            continue
+        src_cat = _infer_card_source(raw_card, cat)
+        obf = build_guest_obfuscated_card(raw_card, src_cat)
+        if cat == "all":
+            obf["_source"] = src_cat
+        cards.append(obf)
     return {
-        "mode": "guest_demo",
+        "mode": "guest_open",
         "mode_key": _build_mode_key(cat, lvl, sub_type),
         "cards": cards,
         "active_ids": [str(c["id"]) for c in cards if c.get("id") is not None],
-        "total_in_pool": full_total,
-        "full_total_in_pool": full_total,
-        "demo_pool_count": len(demo_pool),
+        "total_in_pool": len(pool),
+        "full_total_in_pool": len(pool),
+        "demo_pool_count": len(pool),
         "active_count": len(cards),
-        "is_rolling": False,
+        "is_rolling": requested > MAX_ACTIVE_BATCH,
+        "requested_amount": requested,
     }
+
+
+def _build_guest_demo_payload(cat: str, lvl: str, sub_type: Optional[str], requested: int) -> dict:
+    return _build_guest_open_payload(cat, lvl, sub_type, requested)
 
 
 def _now_utc() -> datetime:
@@ -279,45 +312,39 @@ async def get_practice_meta(
         lvl = _normalize_level(level)
         norm_sub_type = _normalize_sub_type(sub_type)
         full_count = len(_load_practice_pool(cat, lvl, norm_sub_type))
-        demo_items = _get_demo_practice_items(demo_bank, cat, lvl)
-        if norm_sub_type and norm_sub_type not in ("random", "all"):
-            demo_items = [r for r in demo_items if (r.get("question_type") or "").lower() == norm_sub_type]
-        demo_count = len(demo_items)
         return {
-            "mode": "guest_demo" if user_id is None else "signed_in_sticky",
-            "limit": GUEST_DEMO_LIMIT if user_id is None else MAX_ACTIVE_BATCH,
-            "count": demo_count if user_id is None else full_count,
+            "mode": "guest_open" if user_id is None else "signed_in_open",
+            "limit": MAX_ACTIVE_BATCH,
+            "count": full_count,
             "full_count": full_count,
-            "demo_count": demo_count,
+            "demo_count": full_count,
         }
 
     summary = _build_meta_summary()
     full_counts = summary["full_counts"]
-    demo_counts = summary["demo_counts"]
     category_totals = summary["category_totals"]
-    counts = demo_counts if user_id is None else full_counts
 
     if user_id is None:
         global _GUEST_META_BYTES_CACHE
         if _GUEST_META_BYTES_CACHE is None:
             _GUEST_META_BYTES_CACHE = dumps_json_bytes(
                 {
-                    "mode": "guest_demo",
-                    "limit": GUEST_DEMO_LIMIT,
-                    "counts": demo_counts,
+                    "mode": "guest_open",
+                    "limit": MAX_ACTIVE_BATCH,
+                    "counts": full_counts,
                     "full_counts": full_counts,
-                    "demo_counts": demo_counts,
+                    "demo_counts": full_counts,
                     "category_totals": category_totals,
                 }
             )
         return Response(content=_GUEST_META_BYTES_CACHE, media_type="application/json", headers=PUBLIC_CACHE_HEADERS)
 
     return {
-        "mode": "signed_in_sticky",
+        "mode": "signed_in_open",
         "limit": MAX_ACTIVE_BATCH,
-        "counts": counts,
+        "counts": full_counts,
         "full_counts": full_counts,
-        "demo_counts": demo_counts,
+        "demo_counts": full_counts,
         "category_totals": category_totals,
     }
 
@@ -334,18 +361,11 @@ async def get_guest_demo_deck(
     cat = _normalize_category(category)
     lvl = _normalize_level(level)
     norm_sub_type = _normalize_sub_type(sub_type)
-    requested = int(amount) if amount is not None else GUEST_DEMO_LIMIT
+    requested = int(amount) if amount is not None else MAX_ACTIVE_BATCH
     if requested <= 0:
         raise HTTPException(status_code=400, detail="Requested card amount must be positive.")
-    if user_id is None and requested <= GUEST_DEMO_LIMIT:
-        cache_key = (cat, lvl, norm_sub_type, requested)
-        cached = _GUEST_DEMO_BYTES_CACHE.get(cache_key)
-        if cached is None:
-            cached = dumps_json_bytes(_build_guest_demo_payload(cat, lvl, norm_sub_type, requested))
-            _GUEST_DEMO_BYTES_CACHE.set(cache_key, cached)
-        return Response(content=cached, media_type="application/json", headers=PUBLIC_CACHE_HEADERS)
-    _apply_cache_headers(response, is_public=(user_id is None))
-    return _build_guest_demo_payload(cat, lvl, norm_sub_type, requested)
+    _apply_cache_headers(response, is_public=False)
+    return _build_guest_open_payload(cat, lvl, norm_sub_type, requested)
 
 
 class PracticeSessionRequest(BaseModel):
@@ -353,6 +373,7 @@ class PracticeSessionRequest(BaseModel):
     level: Optional[str] = "N5"
     sub_type: Optional[str] = None
     amount: Optional[StrictInt] = Field(default=None, gt=0, le=500)
+    exclude_ids: list[str] = Field(default_factory=list, max_length=200)
 
 
 class PracticeAdvanceRequest(BaseModel):
@@ -408,7 +429,7 @@ class PracticeCompleteSessionRequest(BaseModel):
 
 class KanjiWindowRequest(BaseModel):
     mode_key: str
-    item_ids: list[str] = Field(min_length=1, max_length=5)
+    item_ids: list[str] = Field(min_length=1, max_length=KANJI_BATCH_MAX)
 
 
 class KanjiBatchItem(BaseModel):
@@ -422,7 +443,16 @@ class KanjiBatchItem(BaseModel):
 class KanjiBatchRequest(BaseModel):
     session_id: str
     mode_key: str
-    items: list[KanjiBatchItem] = Field(min_length=1, max_length=5)
+    items: list[KanjiBatchItem] = Field(min_length=1, max_length=KANJI_BATCH_MAX)
+
+
+class CardsByIdsItem(BaseModel):
+    item_id: str
+    category: str = "kanji"
+
+
+class CardsByIdsRequest(BaseModel):
+    items: list[CardsByIdsItem] = Field(default_factory=list, max_length=100)
 
 
 _OWNERSHIP_CACHE_TTL_SECONDS = 60.0
@@ -543,41 +573,22 @@ async def start_or_resume_practice_session(
     cat = _normalize_category(payload.category)
     lvl = _normalize_level(payload.level)
     sub_type = _normalize_sub_type(payload.sub_type)
-    requested = payload.amount if payload.amount is not None else (GUEST_DEMO_LIMIT if user_id is None else MAX_ACTIVE_BATCH)
+    requested = payload.amount if payload.amount is not None else MAX_ACTIVE_BATCH
 
     mode_key = _build_mode_key(cat, lvl, sub_type)
 
     if user_id is None:
-        return _build_guest_demo_payload(cat, lvl, sub_type, requested)
+        return _build_guest_open_payload(cat, lvl, sub_type, requested, exclude_ids=payload.exclude_ids)
 
     pool = _load_practice_pool(cat, lvl, sub_type)
     _invalidate_ownership_cache(user_id, mode_key)
     by_id = _index_by_id(pool)
-    existing = await store.get_batch(user_id, mode_key)
-
-    if existing and existing.get("active_ids"):
-        active_ids = [str(qid) for qid in existing["active_ids"] if str(qid) in by_id]
-        if active_ids:
-            _set_ownership_cache(user_id, mode_key, active_ids)
-            cards = [strip_practice_card_answers(by_id[qid]) for qid in active_ids]
-            return {
-                "mode": "signed_in_sticky",
-                "mode_key": mode_key,
-                "cards": cards,
-                "active_ids": active_ids,
-                "total_in_pool": len(pool),
-                "seen_count": len(existing.get("seen_ids") or []),
-                "batch_issued_at": existing.get("batch_issued_at"),
-                "is_rolling": requested > MAX_ACTIVE_BATCH,
-                "requested_amount": requested,
-                "resumed": True,
-            }
-
     target_size = min(requested, MAX_ACTIVE_BATCH, len(pool))
-    if existing is None:
-        await _enforce_session_init_quota(user_id)
-    prior_seen = list(existing.get("seen_ids") or []) if existing else []
-    active_ids, next_seen = _pick_unseen_ids(pool, target_size, prior_seen)
+    excl = {str(x) for x in (payload.exclude_ids or []) if x is not None}
+    active_ids, next_seen = _pick_unseen_ids(pool, target_size, [], exclude_ids=excl)
+    if len(active_ids) < target_size and excl:
+        extra_ids, _ = _pick_unseen_ids(pool, target_size - len(active_ids), [], exclude_ids=set(active_ids))
+        active_ids.extend(extra_ids)
     now_iso = _now_utc().isoformat()
     await store.upsert_batch(
         user_id=user_id,
@@ -585,16 +596,25 @@ async def start_or_resume_practice_session(
         active_ids=active_ids,
         seen_ids=next_seen,
         batch_issued_at=now_iso,
-        metadata={"requested_amount": requested},
+        metadata={"requested_amount": requested, "revealed_ids": []},
     )
-    cards = [strip_practice_card_answers(by_id[qid]) for qid in active_ids if qid in by_id]
+    cards = []
+    for qid in active_ids:
+        raw_card = by_id.get(qid)
+        if not raw_card:
+            continue
+        stripped = strip_practice_card_answers(raw_card)
+        if cat == "all":
+            stripped["_source"] = _infer_card_source(raw_card, cat)
+        cards.append(stripped)
     _set_ownership_cache(user_id, mode_key, active_ids)
     return {
-        "mode": "signed_in_sticky",
+        "mode": "signed_in_open",
         "mode_key": mode_key,
         "cards": cards,
         "active_ids": active_ids,
         "total_in_pool": len(pool),
+        "full_total_in_pool": len(pool),
         "seen_count": len(next_seen),
         "batch_issued_at": now_iso,
         "is_rolling": requested > MAX_ACTIVE_BATCH,
@@ -636,36 +656,20 @@ async def switch_practice_batch(
     cat, lvl, sub_type = _parse_mode_key(mode_key)
     requested = payload.amount if payload.amount is not None else MAX_ACTIVE_BATCH
 
-    claim = await store.claim_switch_pass_slot(
-        user_id=user_id,
-        cooldown_seconds=SWITCH_COOLDOWN_SECONDS,
-    )
-    if claim.get("status") == "SWITCH_COOLDOWN":
-        remaining = int(claim.get("remaining_seconds", 0))
-        raise HTTPException(
-            status_code=429,
-            detail={
-                "code": "SWITCH_COOLDOWN",
-                "remaining_seconds": remaining,
-                "message": f"Free switch pass is on cooldown. Try again in {remaining}s.",
-            },
-        )
-
     pool = _load_practice_pool(cat, lvl, sub_type)
     _invalidate_ownership_cache(user_id, mode_key)
     by_id = _index_by_id(pool)
     existing = await store.get_batch(user_id, mode_key)
     prior_active = set(str(x) for x in (existing.get("active_ids") or [])) if existing else set()
-    prior_seen = list(existing.get("seen_ids") or []) if existing else []
 
     target_size = min(requested, MAX_ACTIVE_BATCH, len(pool))
-    new_ids, next_seen = _pick_unseen_ids(pool, target_size, prior_seen, exclude_ids=prior_active)
+    new_ids, next_seen = _pick_unseen_ids(pool, target_size, [], exclude_ids=prior_active)
     if len(new_ids) < target_size and prior_active:
         extra_needed = target_size - len(new_ids)
         fallback_pool = [qid for qid in prior_active if qid not in set(new_ids)]
         new_ids.extend(fallback_pool[:extra_needed])
 
-    now_iso = claim.get("last_free_switch_at") or _now_utc().isoformat()
+    now_iso = _now_utc().isoformat()
     await store.upsert_batch(
         user_id=user_id,
         mode_key=mode_key,
@@ -675,16 +679,48 @@ async def switch_practice_batch(
         metadata={"requested_amount": requested, "revealed_ids": []},
     )
     cards = [strip_practice_card_answers(by_id[qid]) for qid in new_ids if qid in by_id]
+    _set_ownership_cache(user_id, mode_key, new_ids)
     return {
-        "mode": "signed_in_sticky",
+        "mode": "signed_in_open",
         "mode_key": mode_key,
         "cards": cards,
         "active_ids": new_ids,
         "total_in_pool": len(pool),
         "switched": True,
-        "next_free_switch_in_seconds": SWITCH_COOLDOWN_SECONDS,
+        "next_free_switch_in_seconds": 0,
         "batch_issued_at": now_iso,
     }
+
+
+@router.post("/cards-by-ids")
+async def get_cards_by_ids(
+    response: Response,
+    payload: CardsByIdsRequest,
+    user_id: Optional[str] = Depends(get_optional_verified_user),
+):
+    """Hydrate up to 100 cards by ID for Browser-Local SRS (obfuscated `_ab` for guests)."""
+    _apply_cache_headers(response, is_public=False)
+    hydrated: list[dict] = []
+    seen: set[tuple[str, str]] = set()
+    for item in payload.items[:100]:
+        raw_id = str(item.item_id or "").strip()
+        if not raw_id:
+            continue
+        raw_cat = (item.category or "kanji").strip().lower()
+        key = (raw_cat, raw_id)
+        if key in seen:
+            continue
+        seen.add(key)
+        try:
+            card, eff_cat, _base_id, _sub_key = _find_card_for_grading(raw_cat, raw_id)
+        except HTTPException:
+            continue
+        if user_id is None:
+            out_card = build_guest_obfuscated_card(card, eff_cat)
+        else:
+            out_card = strip_practice_card_answers(card)
+        hydrated.append({**out_card, "_source": eff_cat})
+    return {"cards": hydrated, "count": len(hydrated)}
 
 
 @router.post("/srs-due")
@@ -967,7 +1003,7 @@ async def submit_kanji_batch(
     user_id: str = Depends(verify_supabase_user),
     store: BaseBatchStore = Depends(get_batch_store),
 ):
-    """Grade and record up to 5 Kanji answers in a single batched request (1 XP/correct + 5q streak)."""
+    """Grade and record up to 3 Kanji/Kana answers in a single batched request (integer XP + 5q streak)."""
     _apply_cache_headers(response, is_public=False)
     clean_mk = (payload.mode_key or "").strip()
     cat, _lvl, _sub_type = _parse_mode_key(clean_mk)
@@ -980,7 +1016,7 @@ async def submit_kanji_batch(
     latest_streak = None
     stat_items: list[tuple[str, str, bool]] = []
 
-    for item in payload.items[:5]:
+    for item in payload.items[:KANJI_BATCH_MAX]:
         res, stat_entry = await _process_practice_item(
             store=store,
             background_tasks=background_tasks,
@@ -1009,7 +1045,7 @@ async def submit_kanji_batch(
         background_tasks.add_task(store.record_study_stats, user_id, stat_items)
 
     return {
-        "processed": len(payload.items[:5]),
+        "processed": len(payload.items[:KANJI_BATCH_MAX]),
         "xp_awarded": total_xp,
         "new_xp": latest_xp,
         "new_level": latest_level,
@@ -1024,7 +1060,7 @@ async def fetch_kanji_answer_window(
     user_id: str = Depends(verify_supabase_user),
     store: BaseBatchStore = Depends(get_batch_store),
 ):
-    """Return obfuscated reveal/grading blobs for at most 5 owned Kanji cards at a time."""
+    """Return obfuscated reveal/grading blobs for at most 3 owned Kanji/Kana cards at a time."""
     _apply_cache_headers(response, is_public=False)
     clean_mk = (payload.mode_key or "").strip()
     cat, lvl, _sub_type = _parse_mode_key(clean_mk)
@@ -1037,7 +1073,7 @@ async def fetch_kanji_answer_window(
         else None
     )
     answers: dict[str, str] = {}
-    for raw_id in payload.item_ids[:5]:
+    for raw_id in payload.item_ids[:KANJI_BATCH_MAX]:
         qid = str(raw_id or "").strip()
         if not qid:
             continue

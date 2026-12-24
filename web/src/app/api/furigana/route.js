@@ -5,9 +5,9 @@ import path from 'path';
 import { BaseApiRoute } from '@/lib/BaseApiRoute';
 import { consumeUpstashDailyQuota, getClientIp, rateLimitDistributed } from '@/lib/rateLimit';
 
-const ANON_FURIGANA_RATE_LIMIT = 10;
-const ANON_BATCH_MAX_ITEMS = 20;
-const ANON_BATCH_MAX_CHARS = 2000;
+const ANON_FURIGANA_RATE_LIMIT = 30;
+const ANON_BATCH_MAX_ITEMS = 100;
+const ANON_BATCH_MAX_CHARS = 10000;
 const AUTH_BATCH_MAX_ITEMS = 100;
 const AUTH_BATCH_MAX_CHARS = 10000;
 const AUTH_DAILY_CACHE_ROW_LIMIT = 200;

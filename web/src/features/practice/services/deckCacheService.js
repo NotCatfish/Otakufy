@@ -1,5 +1,6 @@
 import localforage from 'localforage';
 import { supabase } from '../../auth/frontend/supabaseClient';
+import { fetchWithGuestPass } from '../../../lib/guestPassClient';
 
 export const DECK_CACHE_VERSION = 'v22';
 export const JLPT_LEVELS = ['N1', 'N2', 'N3', 'N4', 'N5'];
@@ -87,24 +88,20 @@ export async function fetchPracticeMeta({ category = null, level = null, subType
   return reqPromise;
 }
 
-export async function startOrResumePracticeSession({ category, level, subType = null, amount = null }) {
-  const headers = await getAuthHeaders();
-  let res;
-  if (!headers.Authorization) {
-    const params = new URLSearchParams({
-      category: category || 'kanji',
-      level: level || 'N5',
-    });
-    if (subType) params.set('sub_type', subType);
-    if (amount !== null && amount !== undefined) params.set('amount', String(amount));
-    res = await fetch(`/api/practice/demo?${params.toString()}`, { headers });
-  } else {
-    res = await fetch('/api/practice/session', {
-      method: 'POST',
-      headers: { ...headers, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ category, level, sub_type: subType, amount }),
-    });
-  }
+export async function startOrResumePracticeSession({ category, level, subType = null, amount = null, excludeIds = [] }) {
+  const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
+  const fetcher = headers.Authorization ? fetch : fetchWithGuestPass;
+  const res = await fetcher('/api/practice/session', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      category,
+      level,
+      sub_type: subType,
+      amount,
+      exclude_ids: Array.isArray(excludeIds) ? excludeIds.slice(0, 200) : [],
+    }),
+  });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const err = new Error(data?.detail?.message || data?.detail || `Practice session error (${res.status})`);
@@ -113,6 +110,24 @@ export async function startOrResumePracticeSession({ category, level, subType = 
     throw err;
   }
   return data;
+}
+
+export async function fetchCardsByIds(items = []) {
+  if (!Array.isArray(items) || items.length === 0) return [];
+  const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
+  const fetcher = headers.Authorization ? fetch : fetchWithGuestPass;
+  const res = await fetcher('/api/practice/cards-by-ids', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ items: items.slice(0, 100) }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data?.detail?.message || data?.detail || `Cards hydration error (${res.status})`);
+    err.status = res.status;
+    throw err;
+  }
+  return Array.isArray(data?.cards) ? data.cards : [];
 }
 
 export async function advancePracticeBatch({ modeKey, completedIds }) {
@@ -167,7 +182,7 @@ export async function fetchKanjiWindow({ modeKey, itemIds }) {
   if (!modeKey || !Array.isArray(itemIds) || itemIds.length === 0) return {};
   const data = await postAuthedPracticeJson('/api/practice/kanji-window', {
     mode_key: modeKey,
-    item_ids: itemIds.slice(0, 5).map(String),
+    item_ids: itemIds.slice(0, 3).map(String),
   });
   return data?.answers && typeof data.answers === 'object' ? data.answers : {};
 }

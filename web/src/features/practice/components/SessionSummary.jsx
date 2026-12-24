@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { supabase } from '../../auth/frontend/supabaseClient';
 import { addCardsToSrs } from '../services/deckCacheService';
+import { addGuestSrsItems } from '../../guest/guestStore';
 import Toast from '@/components/ui/Toast';
 import { useLanguage } from '@/context/LanguageContext';
 
@@ -46,16 +47,23 @@ export default function SessionSummary({ engineState }) {
       
       try {
           const { data: { user } } = await supabase.auth.getUser();
-          if (!user) {
-              setToast({ message: "You must be signed in to save cards to your SRS review deck!", type: "info" });
-              return;
-          }
-          
           const payloads = itemsToAdd.map(item => ({
               item_id: String(item.parent_id || item.id),
               category: item._source || 'kanji',
               level: item.jlpt_level || 'N5-N1',
           }));
+
+          if (!user) {
+              addGuestSrsItems(payloads);
+              setAddedToSRS(prev => {
+                  const newSet = new Set(prev);
+                  itemsToAdd.forEach(item => newSet.add(item.parent_id || item.id));
+                  return newSet;
+              });
+              setSelectedForSRS(new Set());
+              setToast({ message: `Saved ${itemsToAdd.length} cards to your browser SRS queue!`, type: "success" });
+              return;
+          }
 
           await addCardsToSrs(payloads);
           setAddedToSRS(prev => {

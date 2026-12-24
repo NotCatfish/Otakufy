@@ -18,7 +18,7 @@ export async function proxy(request) {
     request: { headers: requestHeaders },
   })
 
-  const protectedPaths = ['/profile', '/friends']
+  const protectedPaths = ['/friends']
   const isProtectedRoute = protectedPaths.some(p => pathname.startsWith(p))
   const isLoginRoute = pathname.startsWith('/login')
 

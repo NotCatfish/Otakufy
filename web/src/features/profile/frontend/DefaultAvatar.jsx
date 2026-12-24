@@ -26,10 +26,15 @@ function getColorFromSeed(seed) {
   return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
 }
 
-export default function DefaultAvatar({ src, avatarUrl, name, seed, size = 32, className = '', imgClassName = 'w-full h-full object-cover rounded-full' }) {
+const SAFE_LOCAL_RASTER_DATA_URL_RE = /^data:image\/(?:webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/;
+
+export default function DefaultAvatar({ src, avatarUrl, name, seed, size = 32, className = '', imgClassName = 'w-full h-full object-cover rounded-full', allowLocalDataUrl = false }) {
   const [imgError, setImgError] = React.useState(false);
   const rawUrl = src || avatarUrl;
-  const imageUrl = (!imgError && isSafeAvatarUrl(rawUrl)) ? rawUrl.trim() : null;
+  const isSafe =
+    isSafeAvatarUrl(rawUrl) ||
+    (allowLocalDataUrl && typeof rawUrl === 'string' && SAFE_LOCAL_RASTER_DATA_URL_RE.test(rawUrl.trim()));
+  const imageUrl = (!imgError && isSafe) ? rawUrl.trim() : null;
   const imgRef = React.useRef(null);
 
   const [prevSrcUrl, setPrevSrcUrl] = React.useState(src || avatarUrl);

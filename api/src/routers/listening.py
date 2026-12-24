@@ -211,16 +211,6 @@ async def get_listening_audio(
     user_id: Optional[str] = Depends(get_optional_verified_user),
     store: BaseBatchStore = Depends(get_batch_store),
 ):
-    _, demo_ids = _load_demo_bank()
-    is_demo = str(question_id) in demo_ids
-    if user_id is None:
-        if not is_demo:
-            raise HTTPException(status_code=401, detail="Sign in to access full listening audio.")
-    elif store is not None and isinstance(store, object) and hasattr(store, "get_user_authorized_listening_ids"):
-        if not is_demo:
-            allowed_ids = await store.get_user_authorized_listening_ids(user_id)
-            if str(question_id) not in allowed_ids:
-                raise HTTPException(status_code=403, detail="Listening audio is not in your active batches or exams.")
     by_id = _QUESTIONS_BY_ID if _QUESTIONS_BY_ID is not None else get_deck_index("listening_questions.json")
     question = by_id.get(question_id)
     if not question:
@@ -232,8 +222,7 @@ async def get_listening_audio(
     if (settings.listening_audio_cdn_url or "").strip() and not cache_file.exists():
         signed_url = await _sign_storage_audio_url(f"{question_id}.mp3")
         if signed_url:
-            is_signed = "/storage/v1/object/sign/" in signed_url
-            headers = {"Cache-Control": "private, max-age=180", "Vary": "Authorization"} if (is_signed or not is_demo) else AUDIO_CACHE_HEADERS
+            headers = {"Cache-Control": "private, max-age=180", "Vary": "Authorization"}
             return RedirectResponse(url=signed_url, status_code=307, headers=headers)
 
     if not cache_file.exists() or cache_file.stat().st_size == 0:
@@ -245,7 +234,7 @@ async def get_listening_audio(
         tmp_file.write_bytes(combined)
         tmp_file.replace(cache_file)
 
-    return _audio_response(cache_file, is_public=is_demo)
+    return _audio_response(cache_file, is_public=False)
 
 
 MONDAI_ANNOUNCEMENTS = {
@@ -372,7 +361,7 @@ async def _extract_response_audio_bytes(resp) -> bytes:
     return Path(resp.path).read_bytes()
 
 
-_GUEST_BATCH_MAX_URLS = 15
+_GUEST_BATCH_MAX_URLS = 100
 batch_pack_rate_limiter = RateLimiter(seconds=5, detail="Please wait before packing another audio batch.", scope="batch-pack")
 
 
@@ -445,27 +434,8 @@ async def get_listening_batch_pack(
     __: None = Depends(batch_pack_rate_limiter.enforce),
 ):
     urls = payload.get("urls") or []
-    if not isinstance(urls, list) or len(urls) > 100:
+    if not isinstance(urls, list) or len(urls) > _GUEST_BATCH_MAX_URLS:
         raise HTTPException(status_code=400, detail="Invalid urls list")
-    _, demo_ids = _load_demo_bank()
-    if user_id is None:
-        if len(urls) > _GUEST_BATCH_MAX_URLS:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Guest batch limit exceeded (max {_GUEST_BATCH_MAX_URLS} URLs). Sign in for larger packs.",
-            )
-        for url in urls:
-            qid = _extract_audio_qid(url) if isinstance(url, str) else None
-            if qid is not None and qid not in demo_ids:
-                raise HTTPException(status_code=401, detail="Sign in to access full listening audio.")
-    else:
-        requested_qids = [
-            qid for qid in (_extract_audio_qid(u) for u in urls if isinstance(u, str)) if qid is not None
-        ]
-        if any(str(qid) not in demo_ids for qid in requested_qids):
-            allowed_ids = demo_ids | await store.get_user_authorized_listening_ids(user_id)
-            if any(str(qid) not in allowed_ids for qid in requested_qids):
-                raise HTTPException(status_code=403, detail="One or more listening audio IDs are not in your active batches or exams.")
     clips = await asyncio.gather(*(_fetch_clip_safe(u, user_id, request, store=store) for u in urls))
     frames = [struct.pack(">I", len(clip)) + clip for clip in clips]
     return Response(content=b"".join(frames), media_type="application/octet-stream")
@@ -543,9 +513,35 @@ def _enforce_tts_cache_budget(tts_dir: Path) -> None:
             pass
 
 
+def _is_text_in_corpus_card(clean_text: str, cat: str, card_id: str) -> bool:
+    """O(1) lookup verifying that TTS text belongs to an actual JLPT/Kana deck card."""
+    norm_cat = (cat or "").strip().lower()
+    raw_id = (card_id or "").strip()
+    if not norm_cat or not raw_id:
+        return False
+    base_id = raw_id.rsplit("_", 1)[0] if norm_cat == "comprehension" and "_" in raw_id else raw_id
+    if norm_cat == "listening":
+        card = get_deck_index("listening_questions.json").get(base_id)
+        return bool(card and clean_text in _extract_tts_variants(card))
+    if norm_cat == "kana":
+        for lvl in ("Hiragana", "Katakana"):
+            card = get_deck_index(f"decks/kana_{lvl}.json").get(base_id)
+            if card:
+                return clean_text in _extract_tts_variants(card)
+        return False
+    if norm_cat in ("kanji", "vocabulary", "grammar", "comprehension"):
+        for lvl in ("N5", "N4", "N3", "N2", "N1"):
+            card = get_deck_index(f"decks/{norm_cat}_{lvl}.json").get(base_id)
+            if card:
+                return clean_text in _extract_tts_variants(card)
+    return False
+
+
 @router.get("/tts")
 async def get_japanese_tts(
     text: str = Query(..., min_length=1, max_length=600),
+    cat: Optional[str] = Query(default=None),
+    id: Optional[str] = Query(default=None),
     user_id: Optional[str] = Depends(get_optional_verified_user),
     _: None = Depends(tts_rate_limiter.enforce),
 ):
@@ -554,9 +550,14 @@ async def get_japanese_tts(
     if not clean_text:
         raise HTTPException(status_code=400, detail="Text is required")
 
-    is_demo_tts = clean_text in _get_demo_tts_allowlist()
-    if user_id is None and not is_demo_tts:
-        raise HTTPException(status_code=401, detail="Sign in to synthesize full curriculum audio.")
+    is_corpus_verified = False
+    if cat and id:
+        is_corpus_verified = _is_text_in_corpus_card(clean_text, cat, id)
+    if not is_corpus_verified:
+        is_corpus_verified = clean_text in _get_demo_tts_allowlist()
+
+    if user_id is None and not is_corpus_verified:
+        raise HTTPException(status_code=403, detail="TTS is limited to curriculum card text.")
 
     tts_dir = CACHE_DIR / "tts"
     tts_dir.mkdir(parents=True, exist_ok=True)
@@ -577,4 +578,4 @@ async def get_japanese_tts(
         except OSError:
             pass
 
-    return _audio_response(cache_path, is_public=is_demo_tts)
+    return _audio_response(cache_path, is_public=False)

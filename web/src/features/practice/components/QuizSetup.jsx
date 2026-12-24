@@ -89,21 +89,15 @@ export default function QuizSetup({ category, currentTheme, engineState }) {
 
   const handleStart = async () => {
     if (isExiting) return;
-    const requested = parseInt(cardAmount, 10);
-    if (engineState.isGuest && requested > 30 && level !== 'SRS') {
-      startNewSession();
-      return;
-    }
     await triggerExitTransition();
     startNewSession();
   };
 
   const handleUseDemoLimit = async () => {
     engineState.setGateModalState?.((prev) => ({ ...prev, isOpen: false }));
-    setCardAmount(30);
     if (isExiting) return;
     await triggerExitTransition();
-    startNewSession(30);
+    startNewSession();
   };
 
   const handleLoadSave = async (index) => {
@@ -198,14 +192,6 @@ export default function QuizSetup({ category, currentTheme, engineState }) {
             {lang === 'ja' ? '' : ' '}{category === 'vocabulary' ? tLocal('questions') : tLocal('cards')}. {tLocal("How many would you like to study?")}
           </SmoothFade>
 
-          {level !== 'SRS' && engineState.isGuest && (
-            <span className="inline-block text-xs tracking-wide px-4 py-1.5 rounded-full border border-[var(--strong-border)] bg-[var(--surface)] text-[var(--muted-text)]">
-              {lang === 'ja'
-                ? 'デモモード：30問セットに制限中 — ログインで全問解放'
-                : 'Demo Mode: Limited to 30-question set — Sign in to unlock all access'}
-            </span>
-          )}
-
           <SmoothFade delay={0.1} className="flex items-center gap-6 mt-4">
             <input
               type="text"
@@ -219,9 +205,7 @@ export default function QuizSetup({ category, currentTheme, engineState }) {
                   setCardAmount('');
                 } else {
                   const num = parseInt(val, 10);
-                  const maxLimit = engineState.isGuest
-                    ? 9999
-                    : engineState.totalDbCount || deckData?.length || 9999;
+                  const maxLimit = engineState.totalDbCount || deckData?.length || 9999;
                   setCardAmount(num > maxLimit ? maxLimit : num);
                 }
               }}

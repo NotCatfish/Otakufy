@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { supabase } from '../../auth/frontend/supabaseClient';
 import ProfileRepository from '../repositories/ProfileRepository';
 import DefaultAvatar from './DefaultAvatar';
@@ -13,6 +14,14 @@ import PrivacyVisibilityCard from './PrivacyVisibilityCard';
 import GdprAccountSection from './GdprAccountSection';
 import { validateAndSanitizeAvatarFile } from '@/lib/avatarSecurity';
 import { maskEmail } from '@/lib/sanitize';
+import {
+  getGuestProfile,
+  getGuestProgress,
+  getGuestStudyStats,
+  removeGuestAvatar,
+  saveGuestAvatarFile,
+  saveGuestProfile,
+} from '@/features/guest/guestStore';
 
 export default function ProfileSettings() {
   const { t } = useLanguage();
@@ -375,7 +384,209 @@ export default function ProfileSettings() {
   }
 
   if (!session) {
-    return <div className="text-center py-20 text-sm tracking-widest text-white/50">403 | UNAUTHORIZED</div>;
+    const gp = getGuestProfile();
+    const gProg = getGuestProgress();
+    const gStats = getGuestStudyStats();
+    const gLevel = calculateLevelStats(gProg.xp || 0);
+    const displayGuestName = username || gp.username;
+
+    const handleGuestSaveName = () => {
+      const saved = saveGuestProfile({ username: username || 'Guest Learner' });
+      setUsername(saved.username);
+      setProfile((prev) => ({ ...(prev || {}), username: saved.username, avatar_url: saved.avatar_url }));
+      setMessage('Saved locally in this browser.');
+      setTimeout(() => setMessage(''), 3000);
+    };
+
+    const handleGuestAvatarUpload = async (event) => {
+      const inputEl = event.target;
+      try {
+        setUploading(true);
+        setMessage('');
+        const file = inputEl.files?.[0];
+        if (!file) throw new Error('You must select an image to upload.');
+        const saved = await saveGuestAvatarFile(file);
+        setProfile((prev) => ({ ...(prev || {}), username: saved.username, avatar_url: saved.avatar_url }));
+        setMessage('Avatar saved locally in this browser.');
+        setTimeout(() => setMessage(''), 3000);
+      } catch (err) {
+        setMessage(err?.message || 'Could not process image locally.');
+      } finally {
+        if (inputEl) inputEl.value = '';
+        setUploading(false);
+      }
+    };
+
+    const handleGuestAvatarRemove = () => {
+      const saved = removeGuestAvatar();
+      setProfile((prev) => ({ ...(prev || {}), username: saved.username, avatar_url: null }));
+      setMessage('Local avatar removed.');
+      setTimeout(() => setMessage(''), 3000);
+    };
+
+    const guestAvatarUrl = profile?.avatar_url !== undefined ? profile.avatar_url : gp.avatar_url;
+
+    return (
+      <div className="font-medium text-white max-w-5xl mx-auto space-y-10 pb-16">
+        <header className="pb-8 border-b border-[var(--strong-border)] flex flex-col sm:flex-row justify-between items-start sm:items-end gap-6">
+          <div>
+            <h1 className="text-4xl font-semibold tracking-tight text-white mb-2">{t('Local Guest Profile')}</h1>
+            <p className="text-[15px] text-white/60 max-w-2xl">
+              {t('Saved only in this browser — never uploaded to our servers, never shown on global leaderboards, and never merged if you later sign in or create an account.')}
+            </p>
+          </div>
+          <Link
+            href="/login"
+            className="px-6 py-2.5 rounded-xl bg-white text-black font-semibold text-xs uppercase tracking-wider hover:bg-white/90 transition-all shrink-0"
+          >
+            {t('Sign In for Cloud & Badges')}
+          </Link>
+        </header>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          <div className="lg:col-span-7 bg-[var(--surface)] border border-[var(--strong-border)] rounded-2xl p-6 sm:p-8 shadow-xl flex flex-col justify-between space-y-8">
+            <div>
+              <h2 className="text-[22px] font-bold text-white mb-1">{t('Display Name & Local Avatar')}</h2>
+              <p className="text-[14px] text-white/50">{t('Customize how your browser-local profile looks on this device.')}</p>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-center gap-6">
+              <div className="flex flex-col items-center shrink-0">
+                <label className="relative w-24 h-24 rounded-full overflow-hidden border border-white/15 cursor-pointer bg-[var(--input-bg)] flex items-center justify-center transition-all duration-300 hover:border-white/40 group shadow-md">
+                  <DefaultAvatar
+                    src={guestAvatarUrl}
+                    name={displayGuestName}
+                    seed="guest-local"
+                    size={96}
+                    allowLocalDataUrl
+                  />
+                  <div className="absolute inset-0 bg-black/70 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center transition-opacity text-white">
+                    <span className="text-[10px] uppercase tracking-widest font-semibold">{t('Change')}</span>
+                  </div>
+                  <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={handleGuestAvatarUpload} disabled={uploading} />
+                </label>
+                {guestAvatarUrl && (
+                  <button
+                    type="button"
+                    onClick={handleGuestAvatarRemove}
+                    disabled={uploading}
+                    className="mt-2 text-[10px] uppercase tracking-widest font-semibold text-[var(--muted-text)] hover:text-[var(--danger-text)] transition-colors"
+                  >
+                    {t('Remove Photo')}
+                  </button>
+                )}
+              </div>
+
+              <div className="flex-1 w-full space-y-4">
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-widest text-white/40 mb-1.5">
+                    {t('Local Display Name')}
+                  </label>
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="text"
+                      value={username || gp.username}
+                      onChange={(e) => setUsername(e.target.value.slice(0, 20))}
+                      placeholder="Guest Learner"
+                      className="w-full bg-[var(--input-bg)] border border-[var(--strong-border)] rounded-xl px-4 py-2.5 text-sm font-medium text-white focus:outline-none focus:border-[var(--divider)]"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleGuestSaveName}
+                      className="px-5 py-2.5 bg-white text-black font-semibold rounded-xl text-xs uppercase tracking-wider hover:bg-white/90 transition-all shrink-0 cursor-pointer"
+                    >
+                      {t('Save')}
+                    </button>
+                  </div>
+                </div>
+                {message && <p className="text-xs text-[var(--foreground)]/80">{message}</p>}
+              </div>
+            </div>
+          </div>
+
+          <div className="lg:col-span-5 bg-[var(--surface)] border border-[var(--strong-border)] rounded-2xl p-6 sm:p-8 shadow-xl flex flex-col justify-between space-y-6">
+            <div>
+              <h2 className="text-[22px] font-bold text-white mb-1">{t('Local Progression')}</h2>
+              <p className="text-[14px] text-white/50">{t('Tracked locally on this device only.')}</p>
+            </div>
+            <div className="space-y-4">
+              <div className="flex justify-between items-center">
+                <span className="text-xs uppercase tracking-widest text-white/50 font-semibold">{t('LEVEL')} {gLevel.calculatedLevel}</span>
+                <span className="font-mono text-sm text-white font-bold">{gLevel.currentLevelXp} / {gLevel.xpForNext} XP</span>
+              </div>
+              <div className="w-full bg-[var(--surface-hover)] h-2 rounded-full relative overflow-hidden">
+                <div className="absolute top-0 left-0 h-full bg-white rounded-full transition-all duration-1000" style={{ width: `${gLevel.xpPercent}%` }} />
+              </div>
+              <div className="flex justify-between text-xs text-white/60">
+                <span>{t('Total Local XP')}: <strong className="text-white font-mono">{gProg.xp.toLocaleString()}</strong></span>
+                <span>{t('Streak')}: <strong className="text-white font-mono">{gProg.streak}d</strong></span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-[var(--surface)] border border-[var(--strong-border)] rounded-2xl p-6 sm:p-8 shadow-xl space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-xl font-bold text-[var(--foreground)] dark:text-white">{t('Local Study Breakdown')}</h2>
+              <p className="text-xs text-[var(--muted-text)]">{t('Stored only in this browser. Clearing site data resets these stats.')}</p>
+            </div>
+            {(() => {
+              let totA = 0;
+              let totC = 0;
+              Object.values(gStats).forEach((lvls) =>
+                Object.values(lvls || {}).forEach((v) => {
+                  totA += v.attempts || 0;
+                  totC += v.correct || 0;
+                })
+              );
+              const overall = totA > 0 ? Math.round((totC * 1000) / totA) / 10 : null;
+              return (
+                <span className="px-3 py-1 rounded-full border border-[var(--strong-border)] bg-[var(--card-bg)] dark:bg-[#262626] text-xs font-mono font-semibold text-[var(--foreground)] dark:text-white">
+                  {overall !== null ? `Overall: ${overall}% (${totC}/${totA})` : 'No cards logged yet'}
+                </span>
+              );
+            })()}
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {[
+              { key: 'kana', label: 'Kana', levels: ['Hiragana', 'Katakana'] },
+              { key: 'kanji', label: 'Kanji', levels: ['N5', 'N4', 'N3', 'N2', 'N1'] },
+              { key: 'vocabulary', label: 'Vocabulary', levels: ['N5', 'N4', 'N3', 'N2', 'N1'] },
+              { key: 'grammar', label: 'Grammar', levels: ['N5', 'N4', 'N3', 'N2', 'N1'] },
+              { key: 'comprehension', label: 'Reading', levels: ['N5', 'N4', 'N3', 'N2', 'N1'] },
+              { key: 'listening', label: 'Listening', levels: ['N5', 'N4', 'N3', 'N2', 'N1'] },
+            ].map((sec) => {
+              const catMap = gStats[sec.key] || {};
+              const secTotal = sec.levels.reduce((acc, l) => acc + (catMap[l]?.attempts || 0), 0);
+              return (
+                <div key={sec.key} className="rounded-xl border border-[var(--strong-border)] bg-[var(--card-bg)] dark:bg-[#262626] p-4 space-y-2.5">
+                  <div className="flex items-center justify-between border-b border-[var(--strong-border)]/60 pb-2">
+                    <span className="text-sm font-bold text-[var(--foreground)] dark:text-white">{sec.label}</span>
+                    <span className="text-[11px] font-mono text-[var(--muted-text)]">{secTotal} {secTotal === 1 ? 'card' : 'cards'}</span>
+                  </div>
+                  <div className="space-y-1">
+                    {sec.levels.map((lvl) => {
+                      const row = catMap[lvl];
+                      return (
+                        <div key={lvl} className="flex items-center justify-between text-xs font-mono">
+                          <span className="text-[var(--muted-text)]">{lvl}</span>
+                          {row && row.attempts > 0 ? (
+                            <span className="text-[var(--foreground)] dark:text-white">{row.correct}/{row.attempts} ({row.accuracy}%)</span>
+                          ) : (
+                            <span className="text-[var(--muted-text)] opacity-60">0/0 (—)</span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
   }
 
   const identities = Array.isArray(session?.user?.identities) ? session.user.identities : [];

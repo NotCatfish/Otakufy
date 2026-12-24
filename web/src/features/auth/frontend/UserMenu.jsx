@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { supabase } from './supabaseClient';
 import DefaultAvatar from '../../profile/frontend/DefaultAvatar';
 import { useLanguage } from '@/context/LanguageContext';
+import { getGuestProfile } from '@/features/guest/guestStore';
 
 const PRESERVED_TELEMETRY_KEYS = new Set(['otakufy_analytics_consent', 'otakufy_analytics_opt_out']);
 
@@ -16,7 +17,15 @@ export default function UserMenu() {
   const [imgError, setImgError] = useState(false);
   const [needsConsentModal, setNeedsConsentModal] = useState(false);
   const [savingConsent, setSavingConsent] = useState(false);
+  const [guestProfile, setGuestProfile] = useState({ username: 'Guest Learner', avatar_url: null });
   const checkedOAuthUidsRef = useRef(new Set());
+
+  useEffect(() => {
+    const syncGuest = () => setGuestProfile(getGuestProfile());
+    syncGuest();
+    window.addEventListener('otakufy_guest_updated', syncGuest);
+    return () => window.removeEventListener('otakufy_guest_updated', syncGuest);
+  }, []);
 
   const fetchProfileData = useCallback(async (userId) => {
     if (!userId) return;
@@ -210,7 +219,7 @@ export default function UserMenu() {
         const keysToRemove = [];
         for (let i = 0; i < localStorage.length; i++) {
           const key = localStorage.key(i);
-          if (key && !PRESERVED_TELEMETRY_KEYS.has(key) && (key.startsWith('sb-') || key.startsWith('otakufy_'))) {
+          if (key && !PRESERVED_TELEMETRY_KEYS.has(key) && !key.startsWith('otakufy_guest_') && (key.startsWith('sb-') || key.startsWith('otakufy_'))) {
             keysToRemove.push(key);
           }
         }
@@ -230,12 +239,67 @@ export default function UserMenu() {
 
   if (!user) {
     return (
-      <Link 
-        href="/login"
-        className="min-h-[40px] px-4.5 py-2 rounded-xl bg-sakura/10 hover:bg-sakura/20 text-sakura border border-sakura/30 dark:bg-white/10 dark:hover:bg-white/20 dark:text-white dark:border-white/20 flex items-center justify-center text-[13px] font-medium tracking-wide transition-all shadow-sm hover:shadow-sakura/10 dark:hover:shadow-none"
-      >
-        {t("Sign In")}
-      </Link>
+      <div className="relative flex items-center gap-2">
+        <Link 
+          href="/login"
+          className="min-h-[40px] px-4 py-2 rounded-xl bg-sakura/10 hover:bg-sakura/20 text-sakura border border-sakura/30 dark:bg-white/10 dark:hover:bg-white/20 dark:text-white dark:border-white/20 flex items-center justify-center text-[13px] font-medium tracking-wide transition-all shadow-sm hover:shadow-sakura/10 dark:hover:shadow-none"
+        >
+          {t("Sign In")}
+        </Link>
+        <button
+          type="button"
+          data-trigger="true"
+          onClick={() => setDropdownOpen(!dropdownOpen)}
+          className="min-w-[40px] min-h-[40px] flex items-center justify-center cursor-pointer group focus:outline-none"
+          aria-label="Guest profile menu"
+          aria-expanded={dropdownOpen}
+        >
+          <div className={`rounded-full flex items-center justify-center ring-2 transition-all overflow-hidden w-9 h-9 ${
+            dropdownOpen
+              ? 'ring-[var(--theme-color)] ring-offset-2 ring-offset-[var(--background)]'
+              : 'ring-[var(--strong-border)] hover:ring-[var(--theme-color)]'
+          }`}>
+            <DefaultAvatar src={guestProfile.avatar_url} name={guestProfile.username} seed="guest-local" size={36} allowLocalDataUrl />
+          </div>
+        </button>
+
+        {dropdownOpen && (
+          <div
+            data-dropdown="true"
+            className="absolute top-full right-0 mt-3 w-64 bg-[var(--surface)] border border-[var(--strong-border)] rounded-2xl shadow-2xl overflow-hidden z-[100] animate-slide-up font-serif divide-y divide-[var(--divider)]"
+          >
+            <div className="p-4 bg-[var(--surface)] flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full shrink-0 overflow-hidden ring-1 ring-[var(--strong-border)]">
+                <DefaultAvatar src={guestProfile.avatar_url} name={guestProfile.username} seed="guest-local" size={40} allowLocalDataUrl />
+              </div>
+              <div className="min-w-0 flex-1 flex flex-col items-start gap-1.5">
+                <div className="text-[14px] font-bold text-[var(--foreground)] truncate font-sans w-full">
+                  {guestProfile.username}
+                </div>
+                <span className="inline-block text-[9px] uppercase font-mono tracking-wider text-[var(--muted-text)] bg-[var(--card-bg)] border border-[var(--strong-border)] px-2 py-0.5 rounded-full shrink-0">
+                  {t("Local Guest")}
+                </span>
+              </div>
+            </div>
+            <div className="p-2 flex flex-col gap-1 font-sans">
+              <Link
+                href="/profile"
+                onClick={() => setDropdownOpen(false)}
+                className="group w-full px-4 py-3 rounded-xl flex items-center justify-start gap-4 text-[14px] font-medium text-[var(--muted-text)] hover:text-[var(--foreground)] hover:bg-[var(--background)] transition-all"
+              >
+                <span className="flex-1 text-left">{t("Local Profile")}</span>
+              </Link>
+              <Link
+                href="/help"
+                onClick={() => setDropdownOpen(false)}
+                className="group w-full px-4 py-3 rounded-xl flex items-center justify-start gap-4 text-[14px] font-medium text-[var(--muted-text)] hover:text-[var(--foreground)] hover:bg-[var(--background)] transition-all"
+              >
+                <span className="flex-1 text-left">{t("Help & Support")}</span>
+              </Link>
+            </div>
+          </div>
+        )}
+      </div>
     );
   }
 

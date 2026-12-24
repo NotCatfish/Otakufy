@@ -9,6 +9,7 @@ import { LanguageProvider } from "@/context/LanguageContext";
 import DynamicSeasonalAnimation from "@/components/DynamicSeasonalAnimation";
 import TelemetryWrapper from "@/components/TelemetryWrapper";
 import SmoothScroll from "@/components/SmoothScroll";
+import GuestTurnstileProvider from "@/components/GuestTurnstileProvider";
 import { serializeJsonLd } from "@/lib/sanitize";
 
 const notoSerif = Noto_Serif_JP({
@@ -127,6 +128,7 @@ export default function RootLayout({ children }) {
             </main>
 
             <Footer />
+            <GuestTurnstileProvider />
           </TransitionProvider>
         </LanguageProvider>
         <TelemetryWrapper />

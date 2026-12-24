@@ -5,6 +5,7 @@ import { Play, Pause, Volume2, Loader2, Lock } from 'lucide-react';
 import { formatTimer } from '../utils/mockScoring';
 import { buildTimeline, playPinPonChime } from '../utils/listeningBroadcast';
 import { getAuthHeaders } from '@/features/practice/services/deckCacheService';
+import { fetchWithGuestPass } from '@/lib/guestPassClient';
 
 const getNowMs = () => Date.now();
 const getPerfNowMs = () => performance.now();
@@ -135,7 +136,8 @@ export default function ContinuousListeningBar({
           continue;
         }
         try {
-          const res = await fetch('/api/listening/batch-pack', {
+          const fetcher = authHeaders.Authorization ? fetch : fetchWithGuestPass;
+          const res = await fetcher('/api/listening/batch-pack', {
             method: 'POST',
             headers: authHeaders,
             body: JSON.stringify({ urls: missing }),
@@ -231,7 +233,8 @@ export default function ContinuousListeningBar({
       setIsBuffering(true);
       try {
         const headers = await getAuthHeaders();
-        const res = await fetch(seg.url, { headers });
+        const fetcher = headers.Authorization ? fetch : fetchWithGuestPass;
+        const res = await fetcher(seg.url, { headers });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const arrBuf = await res.arrayBuffer();
         const ctx = getAudioCtx();
