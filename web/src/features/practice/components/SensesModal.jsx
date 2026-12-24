@@ -43,6 +43,21 @@ export default function SensesModal({ card, isOpen, onClose, tLocal = (s) => s }
   const senses = card.senses || [];
   const primaryReading = (card.reading && (Array.isArray(card.reading) ? card.reading[0] : card.reading)) || 
                          (card.readings && card.readings[0]) || '';
+  const allReadings = Array.isArray(card.reading)
+    ? card.reading
+    : Array.isArray(card.readings)
+      ? card.readings
+      : card.reading
+        ? [card.reading]
+        : [];
+  const allMeanings = Array.isArray(card.meaning)
+    ? card.meaning
+    : Array.isArray(card.meanings)
+      ? card.meanings
+      : card.meaning
+        ? [card.meaning]
+        : [];
+  const fallbackExample = card.example || (Array.isArray(card.examples) && card.examples[0]) || null;
 
   return (
     <div
@@ -137,9 +152,65 @@ export default function SensesModal({ card, isOpen, onClose, tLocal = (s) => s }
               );
             })
           ) : (
-            <div className="text-center py-8 text-[var(--background)]/75 dark:text-white/75 text-sm">
-              <BookOpen size={24} className="mx-auto mb-2 opacity-50" />
-              {tLocal("This card contains a single primary nuance.")}
+            <div className="p-4 rounded-xl border border-[var(--strong-border)] bg-[var(--card-bg)] dark:bg-[#262626] text-[var(--foreground)] dark:text-white space-y-3 shadow-xs">
+              {allReadings.length > 0 && (
+                <div>
+                  <span className="text-xs uppercase tracking-[0.18em] text-[var(--muted-text)] font-semibold block mb-1.5">
+                    {tLocal("Reading")}
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    {allReadings.map((r, rIdx) => (
+                      <span
+                        key={rIdx}
+                        className="px-3 py-1 rounded-full text-sm font-medium bg-[var(--surface)] dark:bg-[#1c1c1e] text-[var(--foreground)] dark:text-white border border-[var(--strong-border)]"
+                      >
+                        {r}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {allMeanings.length > 0 && (
+                <div>
+                  <span className="text-xs uppercase tracking-[0.18em] text-[var(--muted-text)] font-semibold block mb-1.5">
+                    {tLocal("Meaning")}
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    {allMeanings.map((m, mIdx) => (
+                      <span
+                        key={mIdx}
+                        className="px-3.5 py-1.5 rounded-full text-sm font-medium tracking-wide bg-[var(--surface)] dark:bg-[#1c1c1e] text-[var(--foreground)] dark:text-white border border-[var(--strong-border)]"
+                      >
+                        {m}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {fallbackExample?.ja && (
+                <div className="pt-3 border-t border-[var(--strong-border)]/60 flex flex-col gap-1.5">
+                  <span className="text-xs uppercase tracking-[0.18em] text-[var(--muted-text)] font-semibold">
+                    {tLocal("Example")}
+                  </span>
+                  <p className="text-base text-[var(--theme-color,#F59E0B)] font-serif tracking-wide leading-relaxed">
+                    {String(fallbackExample.ja).replace(/[{}]/g, '')}
+                  </p>
+                  {fallbackExample.en && (
+                    <p className="text-sm text-[var(--foreground)]/85 dark:text-white/85 font-light italic leading-relaxed">
+                      {String(fallbackExample.en).replace(/[{}]/g, '')}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {allReadings.length === 0 && allMeanings.length === 0 && !fallbackExample?.ja && (
+                <div className="text-center py-6 text-[var(--muted-text)] text-sm">
+                  <BookOpen size={24} className="mx-auto mb-2 opacity-50" />
+                  {tLocal("This card contains a single primary nuance.")}
+                </div>
+              )}
             </div>
           )}
         </div>

@@ -9,6 +9,7 @@ import SensesModal from './SensesModal';
 import FlashcardPrompt from './FlashcardPrompt';
 import FlashcardChoicePanel from './FlashcardChoicePanel';
 import FlashcardRevealSection from './FlashcardRevealSection';
+import KanjiQuizFeed from './KanjiQuizFeed';
 import { createLocalTranslator, getDisplayMeaning, getDisplayReading, parseCardSenses, renderVocabText } from '../utils/flashcardHelpers';
 import { getAuthHeaders } from '../services/deckCacheService';
 import { useFlashcardAudio } from '../hooks/useFlashcardAudio';
@@ -70,12 +71,18 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
   const [showRomaji, setShowRomaji] = useState(() => getSetting(SETTINGS_KEYS.SHOW_ROMAJI, false));
   const [skipEnglish, setSkipEnglish] = useState(() => getSetting(SETTINGS_KEYS.SKIP_ENGLISH_MEANING, false));
   const [toastMessage, setToastMessage] = useState('');
+  const [kanjiHistory, setKanjiHistory] = useState([]);
+  const [inspectedCard, setInspectedCard] = useState(null);
   const readingInputRef = useRef(null);
   const submitButtonClickedRef = useRef(false);
   const preloadedFuriganaKeysRef = useRef(new Set());
+  const lastTurnSkippedRef = useRef(false);
+  const recordedTurnKeyRef = useRef('');
+  const historyAudioRef = useRef(null);
 
   const currentCard = queue[currentIndex];
   const displayCategory = currentCard ? (category === 'random' ? currentCard._source || 'kanji' : category) : '';
+  const isKanjiFeed = category === 'kanji';
   const isChoiceCategory =
     displayCategory === 'vocabulary' ||
     displayCategory === 'grammar' ||
@@ -133,8 +140,39 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
   useEffect(() => {
     submitButtonClickedRef.current = false;
     stopAudio();
-    window.scrollTo(0, 0);
-  }, [currentIndex]);
+    if (!isKanjiFeed) window.scrollTo(0, 0);
+  }, [currentIndex, isKanjiFeed]);
+
+  const playHistoryCardAudio = async (card) => {
+    const url = getCardAudioUrl(card);
+    if (!url) return;
+    try {
+      stopAudio();
+      if (historyAudioRef.current) {
+        historyAudioRef.current.pause();
+        historyAudioRef.current = null;
+      }
+      const headers = await getAuthHeaders();
+      const res = await fetch(url, { headers });
+      if (!res.ok) return;
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      const audio = new Audio(objUrl);
+      historyAudioRef.current = audio;
+      audio.onended = () => URL.revokeObjectURL(objUrl);
+      audio.onerror = () => URL.revokeObjectURL(objUrl);
+      await audio.play();
+    } catch {}
+  };
+
+  useEffect(() => {
+    return () => {
+      if (historyAudioRef.current) {
+        historyAudioRef.current.pause();
+        historyAudioRef.current = null;
+      }
+    };
+  }, []);
 
   const handleNextAndKeepKeyboard = () => {
     submitButtonClickedRef.current = false;
@@ -210,12 +248,44 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
     ? currentCard.example || (currentCard.examples?.length > 0 ? currentCard.examples[0] : null)
     : null;
 
-  const handleSkipRef = useRef(handleSkip);
+  const handleKanjiAwareSkip = () => {
+    if (isKanjiFeed) lastTurnSkippedRef.current = true;
+    handleSkip();
+  };
+
+  const handleSkipRef = useRef(handleKanjiAwareSkip);
   const handleNextRef = useRef(handleNextAndKeepKeyboard);
   useEffect(() => {
-    handleSkipRef.current = handleSkip;
+    handleSkipRef.current = handleKanjiAwareSkip;
     handleNextRef.current = handleNextAndKeepKeyboard;
   });
+
+  // In Kanji Kotoba-style rapid-fire feed, append compact result card & auto-advance immediately
+  useEffect(() => {
+    if (!isKanjiFeed || status === 'idle' || !currentCard) return;
+    const turnKey = `${currentCard.id}:${currentIndex}:${status}`;
+    if (recordedTurnKeyRef.current === turnKey) return;
+    recordedTurnKeyRef.current = turnKey;
+    const wasSkipped = lastTurnSkippedRef.current;
+    lastTurnSkippedRef.current = false;
+
+    const entry = {
+      uid: `${turnKey}:${Date.now()}`,
+      card: currentCard,
+      status,
+      userReading: readingInput,
+      userMeaning: meaningInput,
+      wasSkipped,
+      senses: currentCardSenses,
+      example: displayExample,
+    };
+
+    const timer = setTimeout(() => {
+      setKanjiHistory((prev) => [...prev.slice(-29), entry]);
+      handleNextRef.current?.();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [isKanjiFeed, status, currentCard, currentIndex, readingInput, meaningInput, currentCardSenses, displayExample]);
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -311,7 +381,7 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
           </button>
         )}
 
-        {!isChoiceCategory && (
+        {!isChoiceCategory && !isKanjiFeed && (
           <button
             type="button"
             onClick={() => {
@@ -377,9 +447,21 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
       />
 
       <SensesModal
-        card={currentCard ? { ...currentCard, senses: currentCardSenses } : null}
+        card={
+          inspectedCard
+            ? { ...inspectedCard.card, senses: inspectedCard.senses, example: inspectedCard.example }
+            : currentCard
+              ? { ...currentCard, senses: currentCardSenses }
+              : null
+        }
         isOpen={showSensesModal}
-        onClose={() => setShowSensesModal(false)}
+        onClose={() => {
+          setShowSensesModal(false);
+          setInspectedCard(null);
+          if (isKanjiFeed && readingInputRef.current) {
+            requestAnimationFrame(() => readingInputRef.current?.focus({ preventScroll: true }));
+          }
+        }}
         tLocal={tLocal}
       />
 
@@ -424,13 +506,158 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
         )}
       </div>
 
-      <div className="h-6 sm:h-8 mb-2 sm:mb-4 flex items-center justify-center text-xs sm:text-sm uppercase tracking-[0.2em] font-bold">
-        {status === 'correct' && <span className="text-green-400 animate-fade-in">{tLocal('Correct')}</span>}
-        {status === 'partial' && <span className="text-yellow-400 animate-fade-in">{tLocal('Partial')}</span>}
-        {status === 'incorrect' && <span className="text-red-400 animate-fade-in">{tLocal('Incorrect')}</span>}
-      </div>
+      {isKanjiFeed ? (
+        <KanjiQuizFeed
+          history={kanjiHistory}
+          currentCard={currentCard}
+          levelLabel={engineState.level || currentCard?.jlpt_level || 'N5'}
+          status={status}
+          skipEnglish={effectiveSkipEnglish}
+          showRomaji={showRomaji}
+          effectiveShowFurigana={effectiveShowFurigana}
+          resolveAudioUrl={resolveAudioUrl}
+          onSelectHistoryCard={(entry) => {
+            setInspectedCard(entry);
+            setShowSensesModal(true);
+          }}
+          onPlayCardAudio={playHistoryCardAudio}
+          tLocal={tLocal}
+        >
+          <form
+            onSubmit={(e) => {
+              if (status !== 'idle') {
+                e.preventDefault();
+                handleNextAndKeepKeyboard();
+                return;
+              }
+              const viaSubmitButton = submitButtonClickedRef.current;
+              submitButtonClickedRef.current = false;
 
-      <div className="flex flex-col items-center justify-center w-full mb-8 sm:mb-10 min-h-[84px] sm:min-h-[150px]">
+              if (!viaSubmitButton && !effectiveSkipEnglish && document.activeElement?.id === 'reading-input') {
+                e.preventDefault();
+                document.getElementById('meaning-input')?.focus({ preventScroll: true });
+                return;
+              }
+
+              handleSubmit(e);
+            }}
+            className="w-full max-w-md flex flex-col relative"
+          >
+            {validationError && (
+              <div className="mb-2 text-center text-red-400 text-xs tracking-widest uppercase animate-fade-in">
+                {validationError}
+              </div>
+            )}
+
+            <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3 mb-3">
+              <input
+                ref={readingInputRef}
+                id="reading-input"
+                type="text"
+                inputMode="text"
+                enterKeyHint={effectiveSkipEnglish ? 'send' : 'next'}
+                placeholder={tLocal('Reading (Romaji / Kana)')}
+                value={readingInput}
+                onChange={(e) => {
+                  if (status !== 'idle' || showSaveModal) return;
+                  setReadingInput(wanakana.toKana(e.target.value.toLowerCase(), { IMEMode: true }));
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && status === 'idle' && !effectiveSkipEnglish) {
+                    e.preventDefault();
+                    document.getElementById('meaning-input')?.focus({ preventScroll: true });
+                  }
+                }}
+                disabled={status !== 'idle' || showSaveModal}
+                tabIndex={status !== 'idle' || showSaveModal ? -1 : 0}
+                autoFocus
+                autoCapitalize="none"
+                autoComplete="off"
+                autoCorrect="off"
+                spellCheck="false"
+                className="flex-1 bg-[var(--surface)] dark:bg-[#111214] border border-[var(--strong-border)] dark:border-white/15 rounded-lg px-3.5 py-2.5 text-center sm:text-left text-[15px] sm:text-[16px] font-medium text-[var(--foreground)] placeholder:text-[var(--foreground)]/40 focus:outline-none focus:border-[var(--heading-color)] dark:focus:border-[var(--heading-color)] transition-colors"
+              />
+              {!effectiveSkipEnglish && (
+                <input
+                  id="meaning-input"
+                  type="text"
+                  inputMode="text"
+                  enterKeyHint="send"
+                  placeholder={tLocal('English Meaning')}
+                  value={meaningInput}
+                  onChange={(e) => {
+                    if (status !== 'idle' || showSaveModal) return;
+                    setMeaningInput(e.target.value);
+                  }}
+                  disabled={status !== 'idle' || showSaveModal}
+                  tabIndex={status !== 'idle' || showSaveModal ? -1 : 0}
+                  autoCapitalize="none"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  spellCheck="false"
+                  className="flex-1 bg-[var(--surface)] dark:bg-[#111214] border border-[var(--strong-border)] dark:border-white/15 rounded-lg px-3.5 py-2.5 text-center sm:text-left text-[15px] sm:text-[16px] font-medium text-[var(--foreground)] placeholder:text-[var(--foreground)]/40 focus:outline-none focus:border-[var(--heading-color)] dark:focus:border-[var(--heading-color)] transition-colors"
+                />
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex gap-2 flex-1">
+                <button
+                  type="submit"
+                  disabled={isGrading}
+                  onPointerDown={() => {
+                    submitButtonClickedRef.current = true;
+                  }}
+                  className={`flex-1 py-2 px-4 rounded-lg border border-[var(--strong-border)] dark:border-white/20 bg-[var(--surface)] dark:bg-[#2b2d31] text-[var(--foreground)] dark:text-white hover:bg-[var(--foreground)] hover:text-[var(--background)] hover:border-[var(--foreground)] dark:hover:bg-[color-mix(in_srgb,var(--heading-color)_65%,#0b1220)] dark:hover:text-white dark:hover:border-[var(--heading-color)] transition-all text-xs uppercase tracking-[0.16em] font-bold cursor-pointer ${isGrading ? 'opacity-60 cursor-wait' : ''}`}
+                >
+                  {isGrading ? tLocal('Checking...') : tLocal('Submit')}
+                </button>
+                <button
+                  type="button"
+                  disabled={isGrading}
+                  onClick={() => handleKanjiAwareSkip()}
+                  className={`py-2 px-4 rounded-lg border border-[var(--strong-border)] dark:border-white/15 bg-transparent text-[var(--muted-text)] hover:text-[var(--foreground)] dark:hover:text-white hover:border-[var(--foreground)]/50 transition-all text-xs uppercase tracking-[0.16em] font-bold cursor-pointer ${isGrading ? 'opacity-60 cursor-wait' : ''}`}
+                >
+                  {tLocal('Skip')}
+                </button>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowSaveModal(true)}
+                  className="py-2 px-3 rounded-lg border border-[var(--strong-border)] dark:border-white/15 text-[var(--muted-text)] hover:text-[var(--foreground)] dark:hover:text-white transition-all text-[11px] uppercase tracking-[0.14em] font-semibold cursor-pointer"
+                >
+                  {tLocal('Save')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setValidationError('');
+                    engineState.navigateBack();
+                  }}
+                  className="py-2 px-3 rounded-lg border border-[var(--strong-border)] dark:border-white/15 text-[var(--muted-text)] hover:bg-red-500 hover:text-white hover:border-red-500 transition-all text-[11px] uppercase tracking-[0.14em] font-semibold cursor-pointer"
+                >
+                  {tLocal('Quit')}
+                </button>
+              </div>
+            </div>
+            <p className="hidden sm:block text-center text-[11px] uppercase tracking-widest text-[var(--muted-text)]/80 mt-2.5">
+              <kbd className="px-1.5 py-0.5 border border-[var(--strong-border)] dark:border-white/20 rounded mx-1 font-mono">Enter</kbd>
+              {tLocal('Submit')} &nbsp;•&nbsp;
+              <kbd className="px-1.5 py-0.5 border border-[var(--strong-border)] dark:border-white/20 rounded mx-1 font-mono">&rarr;</kbd>
+              {tLocal('Skip')}
+            </p>
+          </form>
+        </KanjiQuizFeed>
+      ) : (
+        <>
+          <div className="h-6 sm:h-8 mb-2 sm:mb-4 flex items-center justify-center text-xs sm:text-sm uppercase tracking-[0.2em] font-bold">
+            {status === 'correct' && <span className="text-green-400 animate-fade-in">{tLocal('Correct')}</span>}
+            {status === 'partial' && <span className="text-yellow-400 animate-fade-in">{tLocal('Partial')}</span>}
+            {status === 'incorrect' && <span className="text-red-400 animate-fade-in">{tLocal('Incorrect')}</span>}
+          </div>
+
+          <div className="flex flex-col items-center justify-center w-full mb-8 sm:mb-10 min-h-[84px] sm:min-h-[150px]">
         {!isChoiceCategory && status !== 'idle' ? (
           <>
             <div
@@ -734,6 +961,8 @@ export default function FlashcardView({ category, engineState, renderWithUnderli
             tLocal={tLocal}
           />
         </div>
+      )}
+        </>
       )}
     </div>
   );
