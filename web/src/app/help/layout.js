@@ -3,7 +3,7 @@ import { serializeJsonLd } from '@/lib/sanitize';
 export const metadata = {
   title: 'Help & FAQ — JLPT SRS, Furigana & Mock Exams',
   description:
-    'Answers to frequently asked questions about Otakufy: JLPT N5–N1 levels, adaptive Spaced Repetition (SRS), 10,000+ dynamic mock exams, furigana masking, and daily XP.',
+    'Answers to common questions about Otakufy: JLPT N5–N1 levels, adaptive SRS, 10,000+ free mock exams, furigana toggles, XP, and daily streaks.',
   alternates: {
     canonical: '/help',
   },

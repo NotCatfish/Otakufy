@@ -8,7 +8,7 @@ const CATEGORY_SEO = {
   kana: {
     title: 'Free Hiragana & Katakana Practice Flashcards',
     description:
-      'Master all 107 Hiragana and 138 Katakana characters—including basic gojuon, dakuten, yoon combinations, and extended katakana—with instant Kotoba-style quizzes and SRS, no login required.',
+      'Master all 245 Hiragana & Katakana characters (gojuon, dakuten, yoon, extended katakana) with instant Kotoba-style quizzes and SRS — free, no login.',
     heading: 'Japanese Kana Practice Guide (Hiragana & Katakana)',
     intro:
       'Build instant recognition and typing fluency across all 245 Hiragana and Katakana combinations, including dakuten, yoon digraphs, and extended loanword katakana. Practice completely free with no login required.',
@@ -20,7 +20,7 @@ const CATEGORY_SEO = {
   kanji: {
     title: 'Free JLPT Kanji Practice & SRS Flashcards (N5–N1)',
     description:
-      'Master 5,910+ Japanese kanji readings (onyomi & kunyomi), meanings, and JLPT N5–N1 compounds with Kotoba-style rapid flashcards and adaptive spaced repetition — 100% free, no login required.',
+      'Master 5,910+ JLPT N5–N1 Japanese kanji readings and meanings with Kotoba-style rapid flashcards and adaptive SRS — 100% free, no login required.',
     heading: 'Japanese Kanji Practice Guide (JLPT N5–N1)',
     intro:
       'Build lasting kanji recall across 5,910 JLPT N5 through N1 cards using rapid-fire reading & meaning quizzes and adaptive spaced repetition (SRS). Free to use with no account required.',
@@ -135,9 +135,9 @@ export default async function PracticePage({ params }) {
         >
           <div className="mb-card mb-card-static rounded-2xl p-5 sm:p-8 space-y-5">
             <div>
-              <h2 className="text-xl sm:text-2xl font-bold text-[var(--heading-color)] mb-2">
+              <h1 className="text-xl sm:text-2xl font-bold text-[var(--heading-color)] mb-2">
                 {seo.heading}
-              </h2>
+              </h1>
               <p className="text-sm sm:text-[15px] text-[var(--muted-text)] leading-relaxed">
                 {seo.intro}
               </p>
